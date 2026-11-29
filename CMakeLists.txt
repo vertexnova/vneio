@@ -339,6 +339,11 @@ function(_vneio_add_assimp)
         set(ASSIMP_INSTALL OFF CACHE BOOL "" FORCE)
         add_subdirectory("${VNEIO_EXTERNAL_DIR}/assimp" "${PROJECT_BINARY_DIR}/deps/external/assimp" EXCLUDE_FROM_ALL)
     endif()
+    # The tinyusdz headers Assimp fetches use uint32_t / uint8_t without including <cstdint>; newer libstdc++
+    # (GCC 15) no longer provides it indirectly. Force it for C++ only; the same sources are compiled as C too.
+    if(VNEIO_BUILD_USD AND TARGET assimp AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(assimp PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:SHELL:-include cstdint>")
+    endif()
 endfunction()
 
 set(VNEIO_ASSIMP_TARGET "")
