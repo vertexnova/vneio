@@ -28,10 +28,6 @@
 #include <fstream>
 #include <string>
 
-#ifndef VNEIO_TESTDATA_DIR
-#define VNEIO_TESTDATA_DIR "testdata"
-#endif
-
 namespace vne::io::examples {
 
 // Helper: compute min/max over a uint8 volume buffer

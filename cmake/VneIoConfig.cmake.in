@@ -1,0 +1,34 @@
+#==============================================================================
+# Copyright (c) 2026 Ajeet Singh Yadav. All rights reserved.
+# Licensed under the Apache License, Version 2.0 (the "License")
+#
+# Author:    Ajeet Singh Yadav
+# Created:   November 2026
+#
+# Autodoc:   yes
+#==============================================================================
+
+# Package config for find_package(VneIo). Targets: vne::io (all components), vne::io::mesh, vne::io::image,
+# vne::io::AssetIO, vne::io::dicom.
+
+@PACKAGE_INIT@
+
+include(CMakeFindDependencyMacro)
+
+set(VNEIO_LIB_TYPE "@VNEIO_LIB_TYPE@")
+
+find_dependency(Threads)
+if(NOT TARGET vne::logging)
+    find_dependency(VneLogging)
+endif()
+# Static libraries carry their private dependencies in their link interface.
+if(@VNEIO_CONFIG_NEEDS_ZLIB@)
+    find_dependency(ZLIB)
+endif()
+if(@VNEIO_CONFIG_NEEDS_ASSIMP@ AND NOT TARGET assimp::assimp)
+    find_dependency(assimp CONFIG)
+endif()
+
+include("${CMAKE_CURRENT_LIST_DIR}/VneIoTargets.cmake")
+
+check_required_components(VneIo)

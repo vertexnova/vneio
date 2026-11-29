@@ -10,9 +10,7 @@
  */
 
 #include "vertexnova/io/image/image.h"
-#include "vertexnova/io/utils/path_utils.h"
-
-#include <vneio_config.h>
+#include "common/test_paths.h"
 
 #include <filesystem>
 #include <string>
@@ -22,7 +20,7 @@
 #include <gmock/gmock.h>
 
 using namespace vne::image;
-using vne::io::utils::getTestdataPath;
+using vne::io::test::getTestdataPath;
 
 namespace {
 const std::string kTestImagePath = getTestdataPath("textures/sample.png");

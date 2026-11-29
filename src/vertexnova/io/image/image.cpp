@@ -16,25 +16,13 @@
 #include <cstring>
 #include <mutex>
 
-/* When using external/stb_image we link to the library; when using FetchContent stb we embed the impl */
-#ifdef VNEIO_STB_HEADER_ONLY
-#define STB_IMAGE_IMPLEMENTATION
-#define STB_IMAGE_WRITE_IMPLEMENTATION
-#endif
+// stb implementations are compiled once, in deps/external/stb_image/src/*.cpp (merged into vneio_image).
 #include "stb_image.h"
+#include "stb_image_resize2.h"
 #include "stb_image_write.h"
-
-// Optional (better) resize. Enable by defining VNEIO_USE_STB_IMAGE_RESIZE.
-#if defined(VNEIO_USE_STB_IMAGE_RESIZE)
-#ifdef VNEIO_STB_HEADER_ONLY
-#define STB_IMAGE_RESIZE_IMPLEMENTATION
-#endif
-#include "stb_image_resize.h"
-#endif
 
 namespace {
 
-constexpr float kByteClampMax = 255.0f;
 constexpr int kDefaultJpegQuality = 90;
 
 }  // namespace
@@ -130,57 +118,35 @@ bool Image::resize(int new_width, int new_height) {
         static_cast<size_t>(new_width) * static_cast<size_t>(new_height) * static_cast<size_t>(channels_);
     std::vector<uint8_t> resized_data(new_size);
 
-    // Prefer stb_image_resize if enabled; otherwise use a simple bilinear fallback.
-#if defined(VNEIO_USE_STB_IMAGE_RESIZE)
-    const int ok =
-        stbir_resize_uint8(data_.data(), width_, height_, 0, resized_data.data(), new_width, new_height, 0, channels_);
-    if (ok == 0) {
+    stbir_pixel_layout layout = STBIR_1CHANNEL;
+    switch (channels_) {
+        case 1:
+            layout = STBIR_1CHANNEL;
+            break;
+        case 2:
+            layout = STBIR_RA;  // gray + straight (not premultiplied) alpha
+            break;
+        case 3:
+            layout = STBIR_RGB;
+            break;
+        case 4:
+            layout = STBIR_RGBA;  // straight alpha: colour is weighted by alpha while filtering
+            break;
+        default:
+            return false;
+    }
+    if (stbir_resize_uint8_linear(data_.data(),
+                                  width_,
+                                  height_,
+                                  0,
+                                  resized_data.data(),
+                                  new_width,
+                                  new_height,
+                                  0,
+                                  layout)
+        == nullptr) {
         return false;
     }
-#else
-    // Bilinear resize (uint8). Good enough when stb_image_resize isn't available.
-    const auto sx = static_cast<float>(width_) / static_cast<float>(new_width);
-    const auto sy = static_cast<float>(height_) / static_cast<float>(new_height);
-    for (int y = 0; y < new_height; ++y) {
-        const float fy = (static_cast<float>(y) + 0.5f) * sy - 0.5f;
-        const int y0 = std::max(0, std::min(height_ - 1, static_cast<int>(fy)));
-        const int y1 = std::max(0, std::min(height_ - 1, y0 + 1));
-        const float ty = std::min(1.0f, std::max(0.0f, fy - static_cast<float>(y0)));
-        for (int x = 0; x < new_width; ++x) {
-            const float fx = (static_cast<float>(x) + 0.5f) * sx - 0.5f;
-            const int x0 = std::max(0, std::min(width_ - 1, static_cast<int>(fx)));
-            const int x1 = std::max(0, std::min(width_ - 1, x0 + 1));
-            const float tx = std::min(1.0f, std::max(0.0f, fx - static_cast<float>(x0)));
-
-            const uint8_t* p00 = data_.data()
-                                 + (static_cast<size_t>(y0) * static_cast<size_t>(width_) + static_cast<size_t>(x0))
-                                       * static_cast<size_t>(channels_);
-            const uint8_t* p10 = data_.data()
-                                 + (static_cast<size_t>(y0) * static_cast<size_t>(width_) + static_cast<size_t>(x1))
-                                       * static_cast<size_t>(channels_);
-            const uint8_t* p01 = data_.data()
-                                 + (static_cast<size_t>(y1) * static_cast<size_t>(width_) + static_cast<size_t>(x0))
-                                       * static_cast<size_t>(channels_);
-            const uint8_t* p11 = data_.data()
-                                 + (static_cast<size_t>(y1) * static_cast<size_t>(width_) + static_cast<size_t>(x1))
-                                       * static_cast<size_t>(channels_);
-
-            uint8_t* dst = resized_data.data()
-                           + (static_cast<size_t>(y) * static_cast<size_t>(new_width) + static_cast<size_t>(x))
-                                 * static_cast<size_t>(channels_);
-            for (int c = 0; c < channels_; ++c) {
-                const auto v00 = static_cast<float>(p00[c]);
-                const auto v10 = static_cast<float>(p10[c]);
-                const auto v01 = static_cast<float>(p01[c]);
-                const auto v11 = static_cast<float>(p11[c]);
-                const float v0 = v00 + (v10 - v00) * tx;
-                const float v1 = v01 + (v11 - v01) * tx;
-                const float v = v0 + (v1 - v0) * ty;
-                dst[c] = static_cast<uint8_t>(std::max(0.0f, std::min(kByteClampMax, v)));
-            }
-        }
-    }
-#endif
 
     data_ = std::move(resized_data);
     width_ = new_width;

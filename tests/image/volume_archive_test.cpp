@@ -24,7 +24,7 @@
 #include "vertexnova/io/image/volume.h"
 #include "vertexnova/io/mesh/mesh.h"
 #include "vertexnova/io/mesh/mesh_exporter.h"
-#include "vertexnova/io/utils/path_utils.h"
+#include "common/test_paths.h"
 
 #include <chrono>
 #include <climits>
@@ -40,7 +40,7 @@
 
 using namespace vne::image;
 using vne::io::ErrorCode;
-using vne::io::utils::getTestdataPath;
+using vne::io::test::getTestdataPath;
 namespace fs = std::filesystem;
 
 namespace {

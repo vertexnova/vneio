@@ -27,10 +27,6 @@
 
 #include <string>
 
-#ifndef VNEIO_TESTDATA_DIR
-#define VNEIO_TESTDATA_DIR "testdata"
-#endif
-
 namespace vne::io::examples {
 
 int runMeshLoadingExample() {

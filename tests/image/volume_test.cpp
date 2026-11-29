@@ -13,7 +13,7 @@
 #include "vertexnova/io/image/nrrd_loader.h"
 #include "vertexnova/io/image/mhd_loader.h"
 #include "vertexnova/io/image/volume_exporter.h"
-#include "vertexnova/io/utils/path_utils.h"
+#include "common/test_paths.h"
 
 #include <cmath>
 #include <cstdint>
@@ -24,7 +24,7 @@
 #include <gtest/gtest.h>
 
 using namespace vne::image;
-using vne::io::utils::getTestdataPath;
+using vne::io::test::getTestdataPath;
 
 namespace {
 

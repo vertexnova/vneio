@@ -95,11 +95,17 @@ jobs:
         run: |
           DIRS=(src include)
           [[ -d tests ]] && DIRS+=(tests)
+          [[ -d examples ]] && DIRS+=(examples)
+          [[ -d ci ]] && DIRS+=(ci)
           find "${DIRS[@]}" \
             -type f \( -name '*.h' -o -name '*.hpp' -o -name '*.cpp' -o -name '*.c' \) \
             -print0 \
           | xargs -0 -r clang-format --dry-run --Werror \
               --style=file --fallback-style=Google
+
+      # Build options and platforms are chosen by CMake compiling different files, never by #if in sources.
+      - name: Check for preprocessor conditionals
+        run: bash scripts/check_no_ifdef.sh
 
   commit-lint:
     name: "Pre-checks / commit messages"
@@ -366,6 +372,24 @@ jobs:
       - name: Build
         run: cmake --build build/shared/Release --parallel
 
+  build-linux-usd:
+    name: "Build+Test / Linux GCC (USD, vendored Assimp, static)"
+    needs: [detect-release, pre-checks-gate]
+    if: needs.pre-checks-gate.result == 'success' && needs.detect-release.outputs.is_release != 'true'
+    uses: ./.github/workflows/build-reusable.yml
+    with:
+      runner:             ubuntu-latest
+      c_compiler:         gcc
+      cpp_compiler:       g++
+      platform:           linux-usd
+      build_type:         Release
+      lib_type:           static
+      enable_coverage:    false
+      warnings_as_errors: true
+      vendored_assimp:    true
+      extra_cmake_flags:  "-DVNEIO_BUILD_USD=ON"
+    secrets: inherit
+
   build-linux-asan:
     name: "Build+Test / Linux ASan+UBSan"
     needs: [detect-release, pre-checks-gate]
@@ -447,6 +471,7 @@ jobs:
       - build-linux-gcc
       - build-linux-clang
       - build-linux-clang-static
+      - build-linux-usd
       - build-linux-asan
       - build-macos
       - build-windows
@@ -464,6 +489,7 @@ jobs:
             "build-linux-gcc=${{ needs.build-linux-gcc.result }}"
             "build-linux-clang=${{ needs.build-linux-clang.result }}"
             "build-linux-clang-static=${{ needs.build-linux-clang-static.result }}"
+            "build-linux-usd=${{ needs.build-linux-usd.result }}"
             "build-linux-asan=${{ needs.build-linux-asan.result }}"
             "build-macos=${{ needs.build-macos.result }}"
             "build-windows=${{ needs.build-windows.result }}"
@@ -497,6 +523,7 @@ jobs:
           echo "| build-linux-gcc | ${{ needs.build-linux-gcc.result }} |" >> "$GITHUB_STEP_SUMMARY"
           echo "| build-linux-clang | ${{ needs.build-linux-clang.result }} |" >> "$GITHUB_STEP_SUMMARY"
           echo "| build-linux-clang-static | ${{ needs.build-linux-clang-static.result }} |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| build-linux-usd | ${{ needs.build-linux-usd.result }} |" >> "$GITHUB_STEP_SUMMARY"
           echo "| build-linux-asan | ${{ needs.build-linux-asan.result }} |" >> "$GITHUB_STEP_SUMMARY"
           echo "| build-macos | ${{ needs.build-macos.result }} |" >> "$GITHUB_STEP_SUMMARY"
           echo "| build-windows | ${{ needs.build-windows.result }} |" >> "$GITHUB_STEP_SUMMARY"

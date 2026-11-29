@@ -14,14 +14,14 @@
 #include "vertexnova/io/image/mhd_loader.h"
 #include "vertexnova/io/image/stb_image_loader.h"
 #include "vertexnova/io/mesh/assimp_loader.h"
-#include "vertexnova/io/utils/path_utils.h"
+#include "common/test_paths.h"
 
 #include <filesystem>
 
 #include <gtest/gtest.h>
 
 using namespace vne::io;
-using vne::io::utils::getTestdataPath;
+using vne::io::test::getTestdataPath;
 
 TEST(AssetIOTest, LoadVolumeViaRegistry) {
     AssetIO io;

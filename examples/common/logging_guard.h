@@ -14,16 +14,12 @@
  * @file logging_guard.h
  * @brief Common logging configuration for VneIo examples (headless I/O demos).
  *
- * Mirrors vneinteraction/examples/common/logging_guard.h; requires
- * VNEIO_EXAMPLES_HAS_LOGGING when using the real implementation (set by
- * examples CMake when vnelogging headers are available).
+ * Mirrors vneinteraction/examples/common/logging_guard.h. The examples always link vnelogging.
  */
-
-#if defined(VNEIO_EXAMPLES_HAS_LOGGING)
 
 #include <vertexnova/logging/logging.h>
 
-CREATE_VNE_LOGGER_CATEGORY("vneio.examples");
+CREATE_VNE_LOGGER_CATEGORY("vne.io.examples")
 
 namespace vne::io::examples {
 
@@ -64,57 +60,3 @@ class LoggingGuard {
 };
 
 }  // namespace vne::io::examples
-
-#else
-
-#include <iostream>
-#include <sstream>
-
-namespace vne::io::examples {
-
-/**
- * @brief Streams one log line to cout/cerr when vnelogging is absent.
- *
- * Matches the `VNE_LOG_INFO << ...` usage pattern from vertexnova/logging.
- */
-class ExampleLogStream {
-   public:
-    explicit ExampleLogStream(std::ostream& out, const char* prefix = nullptr)
-        : out_(out)
-        , prefix_(prefix) {}
-
-    template<typename T>
-    ExampleLogStream& operator<<(const T& msg) {
-        oss_ << msg;
-        return *this;
-    }
-
-    ~ExampleLogStream() {
-        if (prefix_) {
-            out_ << prefix_;
-        }
-        out_ << oss_.str() << '\n';
-    }
-
-    ExampleLogStream(const ExampleLogStream&) = delete;
-    ExampleLogStream& operator=(const ExampleLogStream&) = delete;
-
-   private:
-    std::ostringstream oss_;
-    std::ostream& out_;
-    const char* prefix_;
-};
-
-/** No-op RAII when vnelogging is not linked; console stubs still work below. */
-struct LoggingGuard {};
-
-}  // namespace vne::io::examples
-
-#define VNE_LOG_TRACE ::vne::io::examples::ExampleLogStream(std::cout, "[TRACE] ")
-#define VNE_LOG_DEBUG ::vne::io::examples::ExampleLogStream(std::cout, "[DEBUG] ")
-#define VNE_LOG_INFO ::vne::io::examples::ExampleLogStream(std::cout)
-#define VNE_LOG_WARN ::vne::io::examples::ExampleLogStream(std::cerr, "[WARN] ")
-#define VNE_LOG_ERROR ::vne::io::examples::ExampleLogStream(std::cerr, "[ERROR] ")
-#define VNE_LOG_FATAL ::vne::io::examples::ExampleLogStream(std::cerr, "[FATAL] ")
-
-#endif

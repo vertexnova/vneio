@@ -1,21 +1,28 @@
 /* ---------------------------------------------------------------------
  * Copyright (c) 2025 Ajeet Singh Yadav. All rights reserved.
  * Licensed under the Apache License, Version 2.0 (the "License")
+ *
+ * Author:    Ajeet Singh Yadav
+ * Created:   January 2026
+ *
+ * Autodoc:   yes
  * ---------------------------------------------------------------------- */
 
-#include "vertexnova/io/common/compression.h"
+/**
+ * @file compression_zlib.cpp
+ * @brief zlib/gzip decompression (compiled when CMake finds zlib; see compression_none.cpp otherwise).
+ */
 
-#include "vertexnova/io/common/binary_io.h"
+#include "vertexnova/io/common/compression.h"
 
 #include <algorithm>
 #include <cstdint>
 #include <string>
 #include <vector>
 
-#if defined(VNEIO_HAS_ZLIB)
 #include <limits>
+
 #include <zlib.h>
-#endif
 
 namespace {
 constexpr std::size_t kDecompressChunkBytes = 65536U;
@@ -26,23 +33,12 @@ namespace io {
 namespace compression {
 
 bool gzipSupported() noexcept {
-#if defined(VNEIO_HAS_ZLIB)
     return true;
-#else
-    return false;
-#endif
 }
 
 LoadResult<std::vector<std::uint8_t>> decompressGzip(std::span<const std::uint8_t> compressed,
                                                      std::uint64_t max_output_bytes) {
     LoadResult<std::vector<std::uint8_t>> result;
-#if !defined(VNEIO_HAS_ZLIB)
-    result.status = Status::make(ErrorCode::eNotImplemented,
-                                 "gzip decompression requires ZLIB (VNEIO_HAS_ZLIB)",
-                                 {},
-                                 "Compression");
-    return result;
-#else
     if (compressed.empty()) {
         result.status = Status::make(ErrorCode::eInvalidArgument, "empty gzip input", {}, "Compression");
         return result;
@@ -113,19 +109,11 @@ LoadResult<std::vector<std::uint8_t>> decompressGzip(std::span<const std::uint8_
     result.value = std::move(out);
     result.status = Status::okStatus();
     return result;
-#endif
 }
 
 LoadResult<std::vector<std::uint8_t>> inflateExact(std::span<const std::uint8_t> compressed,
                                                    std::size_t expected_bytes) {
     LoadResult<std::vector<std::uint8_t>> result;
-#if !defined(VNEIO_HAS_ZLIB)
-    (void)compressed;
-    (void)expected_bytes;
-    result.status =
-        Status::make(ErrorCode::eNotImplemented, "decompression requires ZLIB (VNEIO_HAS_ZLIB)", {}, "Compression");
-    return result;
-#else
     if (compressed.empty() || compressed.size() > static_cast<std::size_t>(std::numeric_limits<uInt>::max())) {
         result.status =
             Status::make(ErrorCode::eInvalidArgument, "compressed input empty or too large", {}, "Compression");
@@ -205,23 +193,6 @@ LoadResult<std::vector<std::uint8_t>> inflateExact(std::span<const std::uint8_t>
     inflateEnd(&stream);
     result.value = std::move(out);
     result.status = Status::okStatus();
-    return result;
-#endif
-}
-
-LoadResult<std::vector<std::uint8_t>> decompressGzipFile(const std::string& path, std::uint64_t max_output_bytes) {
-    LoadResult<std::vector<std::uint8_t>> result;
-    std::vector<std::uint8_t> file_bytes;
-    const Status read_st = binaryio::readFile(path, file_bytes);
-    if (!read_st.ok()) {
-        result.status = read_st;
-        result.status.subsystem = "Compression";
-        return result;
-    }
-    result = decompressGzip(file_bytes, max_output_bytes);
-    if (!result.ok()) {
-        result.status.path = path;
-    }
     return result;
 }
 

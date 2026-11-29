@@ -60,6 +60,11 @@ on:
         required: false
         type: string
         default: ""
+      vendored_assimp:
+        description: "Build Assimp from deps/external/assimp instead of the system package (needed for USD)"
+        required: false
+        type: boolean
+        default: false
     secrets:
       codecov_token:
         description: "Codecov upload token (when enable_coverage is true)"
@@ -127,10 +132,14 @@ jobs:
 
       - name: Install Linux build dependencies
         if: runner.os == 'Linux'
-        run: sudo apt-get update -qq && sudo apt-get install -y build-essential cmake libassimp-dev
+        run: sudo apt-get update -qq && sudo apt-get install -y build-essential cmake zlib1g-dev
+
+      - name: Install system Assimp (Linux)
+        if: runner.os == 'Linux' && !inputs.vendored_assimp
+        run: sudo apt-get install -y libassimp-dev
 
       - name: Use system Assimp on Linux (avoid vendored build)
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && !inputs.vendored_assimp
         shell: bash
         run: rm -rf deps/external/assimp
 
@@ -139,11 +148,11 @@ jobs:
         run: sudo apt-get install -y lcov
 
       - name: Install Assimp via Homebrew (macOS)
-        if: runner.os == 'macOS'
+        if: runner.os == 'macOS' && !inputs.vendored_assimp
         run: brew install assimp
 
       - name: Use system Assimp on macOS
-        if: runner.os == 'macOS'
+        if: runner.os == 'macOS' && !inputs.vendored_assimp
         shell: bash
         run: rm -rf deps/external/assimp
 
@@ -241,6 +250,28 @@ jobs:
             --output-junit test-results.xml \
             -C "$EFFECTIVE_BUILD_TYPE"
 
+      # Install into a fresh prefix and build ci/package_consumer against it with find_package(VneIo).
+      # Skipped for coverage / sanitizer builds, whose instrumented libraries a plain consumer cannot link.
+      - name: Package consumer test (install + find_package)
+        if: ${{ !inputs.enable_coverage && !contains(inputs.extra_cmake_flags, 'ENABLE_ASAN=ON') }}
+        shell: bash
+        run: |
+          PREFIX="$RUNNER_TEMP/vneio-prefix"
+          cmake --install "$BUILD_DIR" --config "$EFFECTIVE_BUILD_TYPE" --prefix "$PREFIX"
+          PREFIX_PATH="$PREFIX"
+          if [[ "${{ runner.os }}" == "macOS" ]]; then
+              PREFIX_PATH="$PREFIX;$(brew --prefix)"
+          fi
+          cmake -S ci/package_consumer -B "$RUNNER_TEMP/vneio-consumer" \
+            -DCMAKE_BUILD_TYPE="$EFFECTIVE_BUILD_TYPE" \
+            -DCMAKE_PREFIX_PATH="$PREFIX_PATH" \
+            -DVNEIO_TESTDATA_DIR="$GITHUB_WORKSPACE/testdata"
+          cmake --build "$RUNNER_TEMP/vneio-consumer" --config "$EFFECTIVE_BUILD_TYPE"
+          if [[ "${{ runner.os }}" == "Windows" ]]; then
+              export PATH="$PREFIX/bin:$PATH"
+          fi
+          ctest --test-dir "$RUNNER_TEMP/vneio-consumer" -C "$EFFECTIVE_BUILD_TYPE" --output-on-failure
+
       - name: Verify .gcda (coverage only, Linux)
         if: runner.os == 'Linux' && inputs.enable_coverage
         shell: bash
@@ -279,18 +310,22 @@ jobs:
 
       - name: Generate lcov coverage report
         if: runner.os == 'Linux' && inputs.enable_coverage
+        # GCC 14+/gcov 15 report function end lines that lcov 2.x flags as "inconsistent" (seen on
+        # GoogleTest TEST bodies, which are removed below anyway), and unexecuted blocks on lines with
+        # hits inside libstdc++ headers. Neither affects VneIo's own coverage numbers.
         run: |
+          LCOV_IGNORE="mismatch,unused,empty,inconsistent"
           lcov --capture --directory "$BUILD_DIR" --output-file coverage.info \
-            --ignore-errors mismatch,unused,empty
+            --rc geninfo_unexecuted_blocks=1 --ignore-errors "$LCOV_IGNORE"
           lcov --remove coverage.info \
             '/usr/*' '*/tests/*' '*/examples/*' '*/deps/external/*' '*/deps/internal/*' \
             '*/_deps/*' '*/googletest/*' '*/googlemock/*' \
-            --output-file coverage.info --ignore-errors mismatch,unused
-          lcov --list coverage.info --ignore-errors mismatch,unused
+            --output-file coverage.info --ignore-errors "$LCOV_IGNORE"
+          lcov --list coverage.info --ignore-errors "$LCOV_IGNORE"
 
       - name: Generate HTML coverage report
         if: runner.os == 'Linux' && inputs.enable_coverage
-        run: genhtml coverage.info --output-directory coverage-html
+        run: genhtml coverage.info --output-directory coverage-html --ignore-errors inconsistent,unused
 
       - name: Upload coverage HTML
         if: runner.os == 'Linux' && inputs.enable_coverage
