@@ -80,7 +80,7 @@ The design is **layered**: the application constructs a `LoadRequest` and calls 
 | Swimlane | Contents |
 |----------|----------|
 | Public API | `vneio.h` (umbrella), `common/` (status, binary_io, load_request), `mesh/` headers, `image/` headers, `dicom/` headers, `asset_io.h`. |
-| Implementation | Per-component `.cpp` files: `assimp_loader.cpp`, `stb_image_loader.cpp`, `nrrd_loader.cpp`, `mhd_loader.cpp`, exporters, `asset_io.cpp`, `path_utils.cpp`. |
+| Implementation | Per-component `.cpp` files: `assimp_loader.cpp`, `stb_image_loader.cpp`, `nrrd_loader.cpp`, `mhd_loader.cpp`, exporters, `tar_slice_volume_loader.cpp`, `gzip_flat_volume_loader.cpp`, `asset_io.cpp`. |
 | External | Assimp, stb_image, NrrdIO (DICOM decode is external to this repo). |
 
 Export `diagrams/component.drawio` → `diagrams/component.png`.
@@ -138,11 +138,11 @@ OBJ export is included. Call `exportMesh(Mesh, path)` → `Status`.
 
 #### `Image`
 
-Self-contained 2D image class. Loads on construction (`Image img("texture.png")`) or via `loadFromFile`. Provides `getData()`, `getWidth()`, `getHeight()`, `getChannels()`, `resize(w, h)`, `flipVertically()`, `saveToFile(path)`, and `isEmpty()`.
+Self-contained 2D image class. Loads on construction (`Image img("texture.png")`) or via `loadFromFile`. Provides `getData()`, `getWidth()`, `getHeight()`, `getChannels()`, `resize(w, h)`, `flipVertically()`, `convertChannels(n)` (gray / gray+alpha / RGB / RGBA), `saveToFile(path)`, and `isEmpty()`. `loadFromFile(path, flip, desired_channels)` can convert while decoding. An `Image` moves instead of copying and is not thread-safe for mutation (loading into separate objects from several threads is fine).
 
 #### `StbImageLoader`
 
-Implements `IImageLoader` using stb_image. Returns `LoadResult<Image>`. Supported formats: PNG, JPG, BMP, TGA, HDR. Enable `VNEIO_USE_STB_IMAGE_RESIZE` for quality-preserving resize.
+Implements `IImageLoader` using stb_image. Returns `LoadResult<Image>`. Supported formats: PNG, JPG, BMP, TGA, HDR. `Image::resize` uses stb_image_resize2 (alpha-aware for 2 and 4 channels).
 
 #### `Volume`
 
@@ -201,7 +201,11 @@ auto volume = io.loadVolume(LoadRequest{AssetType::eVolume, "ct.nrrd"});
 | `image/image.h` | `Image` class. |
 | `image/volume.h` | `Volume`, `VolumePixelType` enum. |
 | `dicom/dicom_series.h` | `DicomSeries` struct. |
-| `utils/path_utils.h` | Path manipulation helpers. |
+| `image/volume_utils.h` | `computeValueRange`, `windowToUint8`, `resolveVolumeArchiveVariant`, `volume_presets` (Stanford CThead / MRbrain, BrainWeb). |
+| `mesh/mesh_utils.h` | `smoothNormals`, `filterByMaterial` / `extractMaterial` / `excludeMaterials`, `recomputeBounds`. |
+| `font/font_atlas.h`, `font/msdf_atlas_loader.h`, `font/ttf_sdf_baker.h` | Font atlas data model, msdf-atlas-gen loader, TTF SDF baker. |
+| `video/video_source.h`, `video/video_source_factory.h`, `video/video_frame.h` | Video file and camera source producing RGBA frames. |
+| `version.h` | Generated: `VNEIO_VERSION_STRING`, `kVersionMajor/Minor/Patch`. |
 
 ## Quick start
 
@@ -270,23 +274,28 @@ vneio is intentionally **independent of vnescene, vnemath, and vneevents** — i
 | Option | Default | Description |
 |--------|---------|-------------|
 | `VNEIO_BUILD_MESH` | ON | Build mesh component (requires Assimp). |
-| `VNEIO_BUILD_IMAGE` | ON | Build image + volume component (stb_image fetched if absent; NrrdIO required for Volume). |
+| `VNEIO_BUILD_IMAGE` | ON | Build image + volume component (stb_image and NrrdIO are vendored under `deps/external`; zlib is used when found). |
+| `VNEIO_BUILD_FONT` | ON | Build the font component (msdf-atlas-gen loader, TTF SDF baker); needs the image component. |
+| `VNEIO_BUILD_VIDEO` | OFF | Build the video component. |
+| `VNEIO_VIDEO_BACKEND` | `auto` | `auto`, `ffmpeg`, `avfoundation`, `web`, `null`. CMake compiles exactly one backend; set `FFMPEG_ROOT` to pick an FFmpeg install. |
+| `VNEIO_BUILD_USD` | OFF | USD import via Assimp + tinyusdz (network needed at first configure). |
+| `VNEIO_SKIP_INSTALL` | OFF | Emit no install rules, also for the internal deps vneio adds. |
 | `VNEIO_BUILD_TESTS` | OFF | Build GoogleTest unit tests. |
 | `VNEIO_BUILD_EXAMPLES` | OFF | Build headless example programs. |
 | `VNEIO_DEV` | ON (top-level) | Dev preset: tests and examples enabled. |
 | `VNEIO_CI` | OFF | CI preset: tests ON, examples OFF. |
 | `VNEIO_LIB_TYPE` | `static` | Library type: `static` or `shared`. |
-| `VNEIO_USE_STB_IMAGE_RESIZE` | OFF | Use stb_image_resize for quality-preserving resize. |
 | `ENABLE_DOXYGEN` | OFF | Generate Doxygen HTML API docs. |
 | `ENABLE_COVERAGE` | OFF | Enable code coverage reporting. |
-| `ENABLE_ASAN` | OFF | AddressSanitizer + UBSan (GCC/Clang, Linux/macOS). |
+| `ENABLE_ASAN` | OFF | AddressSanitizer + UBSan (GCC/Clang, Linux/macOS; top-level only). |
+| `ENABLE_TSAN` | OFF | ThreadSanitizer (GCC/Clang, Linux/macOS; top-level only; not with ASan). |
 | `VNEIO_UPDATE_SUBMODULES` | OFF | **Top-level VneIo only** (`PROJECT_IS_TOP_LEVEL` / CMake ≥ 3.21, else source-dir heuristic): if ON, configure runs `git submodule update` and submodule path checks via `cmake/GitSubmodule.cmake`. Leave OFF when vneio is used via `add_subdirectory` / FetchContent, or use `git clone --recursive` / CI checkout instead. |
 | `VNEIO_GIT_SUBMODULE` | ON | Only when `GitSubmodule.cmake` is included: perform update and marker verification (set OFF to skip while keeping `VNEIO_UPDATE_SUBMODULES=ON`). |
 
 ### Static vs shared
 
-- **`static`** (default) — Embeds `vnelogging` into the archive when the logging submodule is present; no separate dylib to ship.
-- **`shared`** — Suitable for plugins or multiple executables; on Windows uses `VNEIO_API` for correct export/import decoration. `vne::logging` is linked externally.
+- **`static`** (default) — Component archives; consumers also link `vne::logging`, Assimp (installed with a static vneio) and, for video, the platform backend (AVFoundation frameworks or FFmpeg).
+- **`shared`** — Suitable for plugins or multiple executables; on Windows uses `VNEIO_API` for correct export/import decoration (one `VNEIO_BUILDING_DLL` per component, so a class is exported only by the DLL that defines it). `VNE_LOGGING_LIB_TYPE` follows `VNEIO_LIB_TYPE`, so there is one shared logger. Assimp, NrrdIO, stb and FFmpeg stay private to their component.
 
 ### CMake targets
 
@@ -295,15 +304,27 @@ vneio is intentionally **independent of vnescene, vnemath, and vneevents** — i
 | `vne::io` | Aggregate interface: links all enabled components. |
 | `vne::io::mesh` | Mesh component only. |
 | `vne::io::image` | Image + Volume component only. |
+| `vne::io::font` | Font atlas loading and baking (needs `vne::io::image`). |
+| `vne::io::video` | Video source (only when `VNEIO_BUILD_VIDEO=ON`). |
+| `vne::io::AssetIO` | The `AssetIO` registry (needs mesh and image). |
 | `vne::io::dicom` | DICOM headers only (`IDicomLoader`, `DicomSeries`); no in-tree backend. |
 
 ### Dependency layout
 
-Assimp, stb_image, and NrrdIO can each be provided in three ways (checked in order):
+Third-party code and where it comes from:
 
-1. Git submodule under `deps/external/<lib>` or `3rd_party/<lib>` with its own `CMakeLists.txt`.
-2. System install via `find_package(<lib>)`.
-3. FetchContent fallback (stb_image only, from `nothings/stb`).
+| Library | Source |
+|---|---|
+| Assimp | A parent's `assimp` target if present; else `deps/external/assimp` (submodule); else a system install via `find_package(assimp)`. |
+| stb_image, stb_image_write, stb_image_resize2 | `deps/external/stb_image` (committed). |
+| stb_truetype 1.26 | `deps/external/stb_truetype` (committed; compiled with `STBTT_STATIC`, so its symbols cannot clash with another copy). Font baking is for trusted fonts only. |
+| RapidJSON 1.1.0 | `deps/external/rapidjson` (committed copy of the version Assimp pins). Used by the font atlas loader. |
+| NrrdIO | A parent's `NrrdIO` target; else `deps/external/nrrdio`; else `find_package(nrrdio)`. |
+| zlib | System ZLIB, else Assimp's `zlibstatic`, else the Emscripten port. If none exists, `compression_none.cpp` is compiled and `gzipSupported()` is false. |
+| FFmpeg (video, optional) | System install or `FFMPEG_ROOT`. LGPL (or GPL, depending on how it was built): link it dynamically. |
+| vnelogging, vnecommon | A parent's targets if present; else `deps/internal`. |
+
+**Backends are chosen by CMake, not by `#if`.** Optional behaviour is a different `.cpp` file, for example `compression_zlib.cpp` / `compression_none.cpp`, one `video_factory_<backend>.cpp`, and one `ffmpeg_camera_<platform>.cpp`. The only header with preprocessor conditionals is `export.h`; `scripts/check_no_ifdef.sh` enforces this in CI.
 
 ## API documentation (Doxygen)
 
@@ -313,7 +334,7 @@ HTML output (when generated) lands under `${CMAKE_BINARY_DIR}/docs/html/` by def
 
 ## Testing
 
-GoogleTest-based tests cover mesh loading, image loading, volume loading, and registry dispatch. After configuring with `-DVNEIO_BUILD_TESTS=ON`, build and run:
+GoogleTest-based tests cover mesh, image, volume, font and video loading, registry dispatch, hostile inputs (overflowing headers, path traversal, bombs, truncated archives and fonts), concurrency, and the helper utilities. Test files for optional features are added by CMake only when the feature is built. Missing fixtures fail the test (they are committed to the repository). After configuring with `-DVNEIO_BUILD_TESTS=ON`, build and run:
 
 ```bash
 cmake --build build

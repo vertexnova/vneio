@@ -20,7 +20,8 @@ namespace vne::dicom {
 
 /**
  * @file dicom_loader.h
- * @brief DICOM loader interface; implementations (GDCM/DCMTK) selected at link time.
+ * @brief DICOM loader interface. VneIo ships no decoder: implement it yourself (for example on GDCM or DCMTK) and
+ * register it with AssetIO.
  */
 
 /**

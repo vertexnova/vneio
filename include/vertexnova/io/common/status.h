@@ -87,6 +87,16 @@ struct VNEIO_API Status {
 };
 
 /**
+ * @brief A failure code that can never mean success: @p code itself, or eUnknown when it is eOk.
+ *
+ * Loaders remember the code of their last failure. Building a failed Status from a code that was never set
+ * would otherwise produce `Status{eOk, "message"}`, which callers read as success.
+ */
+[[nodiscard]] constexpr ErrorCode failureCode(ErrorCode code) noexcept {
+    return code == ErrorCode::eOk ? ErrorCode::eUnknown : code;
+}
+
+/**
  * @struct Result
  * @brief Typed result: value plus status. Use ok() to check success; value is valid when ok().
  */

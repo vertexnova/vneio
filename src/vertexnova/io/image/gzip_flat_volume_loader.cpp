@@ -237,9 +237,11 @@ vne::io::LoadResult<Volume> GzipFlatVolumeLoader::loadVolume(const vne::io::Load
     } else {
         loaded = load(request.uri, result.value);
     }
-    result.status = loaded
-                        ? vne::io::Status::okStatus()
-                        : vne::io::Status::make(last_error_code_, getLastError(), request.uri, "GzipFlatVolumeLoader");
+    result.status = loaded ? vne::io::Status::okStatus()
+                           : vne::io::Status::make(vne::io::failureCode(last_error_code_),
+                                                   getLastError(),
+                                                   request.uri,
+                                                   "GzipFlatVolumeLoader");
     return result;
 }
 

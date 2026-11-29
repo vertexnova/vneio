@@ -234,7 +234,7 @@ TEST(VolumeTest, NrrdLoaderLoadTestdataVolume) {
     // Use a small 1D NRRD from testdata (loader supports 1D, 2D, 3D)
     std::string path = getTestdataPath("volumes/an-hist.nrrd");
     if (!std::filesystem::exists(path)) {
-        GTEST_SKIP() << "Test volume not found: " << path << " (run from project root with testdata/volumes present)";
+        FAIL() << "Missing test fixture (volume): " << path << " (testdata/volumes is committed to the repository)";
     }
 
     NrrdLoader loader;
@@ -253,7 +253,7 @@ TEST(VolumeTest, NrrdLoaderLoadFoolNrrd) {
     // 2D NRRD from testdata (fool.nrrd), loaded as 3D with depth padded to 1
     std::string path = getTestdataPath("volumes/fool.nrrd");
     if (!std::filesystem::exists(path)) {
-        GTEST_SKIP() << "Test volume not found: " << path << " (run from project root with testdata/volumes present)";
+        FAIL() << "Missing test fixture (volume): " << path << " (testdata/volumes is committed to the repository)";
     }
 
     NrrdLoader loader;
@@ -275,7 +275,7 @@ TEST(VolumeTest, NrrdLoaderLoadSmall3dNrrd) {
     // 3D NRRD from testdata (small3d.nrrd), Teem-style: 4x4x4 uchar raw
     std::string path = getTestdataPath("volumes/small3d.nrrd");
     if (!std::filesystem::exists(path)) {
-        GTEST_SKIP() << "Test volume not found: " << path << " (run from project root with testdata/volumes present)";
+        FAIL() << "Missing test fixture (volume): " << path << " (testdata/volumes is committed to the repository)";
     }
 
     NrrdLoader loader;
@@ -297,7 +297,7 @@ TEST(VolumeTest, MhdLoaderLoadSmall3dMhd) {
     // Detached MetaImage in testdata (small3d.mhd + small3d.raw), same 4x4x4 uchar ramp as small3d.nrrd
     std::string path = getTestdataPath("volumes/small3d.mhd");
     if (!std::filesystem::exists(path)) {
-        GTEST_SKIP() << "Test volume not found: " << path << " (run from project root with testdata/volumes present)";
+        FAIL() << "Missing test fixture (volume): " << path << " (testdata/volumes is committed to the repository)";
     }
 
     MhdLoader loader;
@@ -316,7 +316,7 @@ TEST(VolumeTest, MhdLoaderLoadSmall3dMhd) {
 TEST(VolumeTest, MhdLoaderLoadSmall3dMha) {
     std::string path = getTestdataPath("volumes/small3d.mha");
     if (!std::filesystem::exists(path)) {
-        GTEST_SKIP() << "Test volume not found: " << path << " (run from project root with testdata/volumes present)";
+        FAIL() << "Missing test fixture (volume): " << path << " (testdata/volumes is committed to the repository)";
     }
 
     MhdLoader loader;

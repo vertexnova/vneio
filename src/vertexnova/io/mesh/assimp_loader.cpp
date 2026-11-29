@@ -92,7 +92,8 @@ namespace mesh {
 vne::io::LoadResult<Mesh> AssimpLoader::loadMesh(const vne::io::LoadRequest& request) {
     vne::io::LoadResult<Mesh> result;
     if (!loadFile(request.uri, result.value, options_)) {
-        result.status = vne::io::Status::make(last_error_code_, getLastError(), request.uri, "AssimpLoader");
+        result.status =
+            vne::io::Status::make(vne::io::failureCode(last_error_code_), getLastError(), request.uri, "AssimpLoader");
         return result;
     }
     result.status = vne::io::Status::okStatus();

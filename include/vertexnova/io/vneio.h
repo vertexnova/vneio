@@ -31,7 +31,7 @@
 #include "vertexnova/io/mesh/mesh_exporter.h"
 #include "vertexnova/io/mesh/mesh_utils.h"
 
-// Image (requires stb; tar-slice loader requires tar library; gzip-flat/compression require ZLIB)
+// Image (stb_image and NrrdIO are built in; gzip-flat and compressed volumes need zlib)
 #include "vertexnova/io/image/image.h"
 #include "vertexnova/io/image/volume.h"
 #include "vertexnova/io/image/image_loader.h"
@@ -52,6 +52,6 @@
 #include "vertexnova/io/video/video_source.h"
 #include "vertexnova/io/video/video_source_factory.h"
 
-// DICOM (optional backends: GDCM/DCMTK)
+// DICOM (interface only; no decoder is built in, register your own IDicomLoader)
 #include "vertexnova/io/dicom/dicom_series.h"
 #include "vertexnova/io/dicom/dicom_loader.h"

@@ -31,8 +31,12 @@ It is independent of **vnescene**, **vnemath**, and **vneevents**. **vnelogging*
 - **Image** — `StbImageLoader` and the `Image` class wrap [stb_image](https://github.com/nothings/stb); supports PNG, JPG, BMP, TGA, HDR. `Image` provides resize, flip, and raw pixel access for GPU upload.
 - **Volume** — `NrrdLoader` and `MhdLoader` implement `IVolumeLoader` using [Teem NrrdIO](https://teem.sourceforge.net/nrrd/lib.html); loads 3D voxel data with full spatial metadata (dims, spacing, origin, direction matrix, pixel type). NRRD export and MHD export included.
 - **DICOM** — `vneio` ships the `IDicomLoader` interface and `DicomSeries` type (Volume + metadata map). No GDCM/DCMTK or other DICOM decoder is built in-tree. Use `AssetIO::registerDicomLoader()` to register an externally provided backend if your project supplies one.
+- **Font** — `vne::io::font` (`VNEIO_BUILD_FONT`, on by default): `loadMsdfAtlas` reads the JSON + PNG pair written by [msdf-atlas-gen](https://github.com/Chlumsky/msdf-atlas-gen) (glyph metrics, kerning, bottom- or top-origin atlases, all validated), and `bakeSdfAtlas` rasterizes a TTF/OTF into a signed-distance-field atlas with stb_truetype. **Trusted fonts only** for the baker: stb_truetype does no range checking of the font's internal offsets.
+- **Video** — `vne::io::video` (`VNEIO_BUILD_VIDEO`, **off** by default): `IVideoSource` decodes a file or captures the default camera into RGBA frames. One backend per build, chosen by CMake: AVFoundation (Apple), the HTML video element (Emscripten), or FFmpeg (elsewhere, when found; LGPL, link dynamically).
+- **Helpers** — `Image::convertChannels`, `volume_utils.h` (value range, windowing to 8 bits, `.tar`/`.tar.gz` lookup, Stanford CThead / MRbrain / BrainWeb layouts) and `mesh_utils.h` (crease-angle normal smoothing, split by material, bounds), so applications do not each re-implement them.
+- **Hostile input** — Volume headers and archives are checked before anything is allocated (overflow-safe size products, a 4 GiB cap, sidecar files must stay beside the header, decompression is bounded). See [production readiness](docs/vertexnova/io/production-readiness.md).
 - **Unified registry** — `AssetIO` registers any combination of loaders and routes `LoadRequest` by asset type and file extension.
-- **Stable error model** — Every call returns `LoadResult<T>` with `Status` (stable `ErrorCode` enum, message, path, subsystem). No exceptions.
+- **Stable error model** — Every call returns `LoadResult<T>` with `Status` (stable `ErrorCode` enum, message, path, subsystem). No exception leaves a loader; allocation failures become `eOutOfMemory`.
 - **Cross-platform** — Linux, macOS, Windows; mobile and Web follow vnescene / vnemath toolchains where those targets are enabled.
 
 System, class, component, and runtime pipeline diagrams live in [Architecture & usage](docs/vertexnova/io/vneio.md) (sources under [`docs/vertexnova/io/diagrams/`](docs/vertexnova/io/diagrams/)).
@@ -43,7 +47,7 @@ System, class, component, and runtime pipeline diagrams live in [Architecture & 
 
 ```bash
 git submodule add https://github.com/vertexnova/vneio.git deps/vneio
-# Ensure Assimp, stb_image, and NrrdIO are available (see deps/external/ layout).
+git submodule update --init --recursive deps/vneio
 ```
 
 In your `CMakeLists.txt`:
@@ -51,8 +55,12 @@ In your `CMakeLists.txt`:
 ```cmake
 add_subdirectory(deps/vneio)
 target_link_libraries(your_target PRIVATE vne::io)
-# Or selectively: vne::io::mesh, vne::io::image
+# Or selectively: vne::io::mesh, vne::io::image, vne::io::font, vne::io::video, vne::io::AssetIO, vne::io::dicom
 ```
+
+Adding vneio twice in one build (for example through two libraries that both depend on it) is safe: the second
+`add_subdirectory` reuses the first. If your project already provides `vne::logging`, vneio uses it instead of
+adding its own.
 
 ### Option 2: FetchContent
 
@@ -78,6 +86,18 @@ cmake --build build
 cmake --install build
 ```
 
+Then, from another project:
+
+```cmake
+find_package(VneIo 1.8 REQUIRED)
+target_link_libraries(your_target PRIVATE vne::io)   # or vne::io::mesh, vne::io::image, ...
+```
+
+The installed package also provides VneLogging (vneio's logging dependency). Static installs additionally install
+Assimp and look for ZLIB; a static install built with FFmpeg video support records the FFmpeg libraries it was built
+with, so it is not relocatable to a machine with FFmpeg elsewhere. `-DVNEIO_SKIP_INSTALL=ON` omits all install rules
+(for use as a subproject). `ci/package_consumer` is a minimal consumer that CI builds against an installed prefix.
+
 ## Building
 
 ```bash
@@ -102,19 +122,30 @@ Helper scripts (Linux, macOS, Windows): see [scripts/README.md](scripts/README.m
 |--------|---------|-------------|
 | `VNEIO_BUILD_MESH` | `ON` | Build mesh component (requires Assimp) |
 | `VNEIO_BUILD_IMAGE` | `ON` | Build image + volume component (stb_image + NrrdIO) |
+| `VNEIO_BUILD_FONT` | `ON` | Build the font component (needs the image component) |
+| `VNEIO_BUILD_VIDEO` | `OFF` | Build the video component (needs a platform backend, see below) |
+| `VNEIO_VIDEO_BACKEND` | `auto` | `auto`, `ffmpeg`, `avfoundation`, `web` or `null`. `auto` = AVFoundation on Apple, web on Emscripten, FFmpeg if found elsewhere, else null. `FFMPEG_ROOT` selects an FFmpeg install |
+| `VNEIO_BUILD_USD` | `OFF` | USD import (`.usd/.usda/.usdc/.usdz`) via Assimp + tinyusdz; needs network at first configure |
+| `VNEIO_SKIP_INSTALL` | `OFF` | Generate no install rules (also for the internal deps vneio adds) |
 | `VNEIO_BUILD_TESTS` | `OFF` | Build unit tests (GoogleTest) |
 | `VNEIO_BUILD_EXAMPLES` | `OFF` | Build headless example programs |
 | `VNEIO_DEV` | `ON` (top-level) | Dev preset: tests and examples ON |
 | `VNEIO_CI` | `OFF` | CI preset: tests ON, examples OFF |
 | `VNEIO_LIB_TYPE` | `static` | Library type: `static` or `shared` |
-| `VNEIO_USE_STB_IMAGE_RESIZE` | `OFF` | stb_image_resize for quality resize |
 | `ENABLE_DOXYGEN` | `OFF` | Build API documentation (Doxygen) |
 | `ENABLE_COVERAGE` | `OFF` | Enable code coverage reporting |
-| `ENABLE_ASAN` | `OFF` | AddressSanitizer + UBSan (GCC/Clang, Linux/macOS) |
+| `ENABLE_ASAN` | `OFF` | AddressSanitizer + UBSan (GCC/Clang, Linux/macOS; top-level only) |
+| `ENABLE_TSAN` | `OFF` | ThreadSanitizer (GCC/Clang, Linux/macOS; top-level only; not with ASan) |
+
+`Image::resize` always uses stb_image_resize2 (the old `VNEIO_USE_STB_IMAGE_RESIZE` option is gone).
 
 ## Library type
 
-Default is **`static`** (`VNEIO_LIB_TYPE=static`). Use **`shared`** for a separate dylib/DLL. In static mode, `vnelogging` is embedded in the archive when the submodule is present.
+Default is **`static`** (`VNEIO_LIB_TYPE=static`). Use **`shared`** for separate dylibs/DLLs. vneio links `vne::logging` like any other dependency, and its library type follows `VNEIO_LIB_TYPE`, so a shared build has a single logger that the application configures. In-tree Assimp is always built static; a shared vneio embeds it.
+
+## Using vneio from vnerhi, vnegfx and other VertexNova libraries
+
+vneio keeps what those projects set and reference: the `VNEIO_*` cache options (`VNEIO_CI`, `VNEIO_DEV`, `VNEIO_LIB_TYPE`, `VNEIO_BUILD_TESTS`, `VNEIO_BUILD_EXAMPLES`, `VNEIO_BUILD_MESH`, `VNEIO_BUILD_IMAGE`, `VNEIO_BUILD_USD`, `VNEIO_DEPS_INTERNAL_DIR`), the aliases `vne::io`, `vne::io::mesh`, `vne::io::image`, and the targets `vneio_mesh`, `vneio_image`, `stb_image`, `NrrdIO`, `assimp`, `zlibstatic`. A library switches to a newer vneio by moving its `deps/internal/vneio` submodule pointer; no code change is needed. To try a local checkout first, replace that submodule directory with a symlink to your vneio clone and undo it with `git submodule update --force`.
 
 ## Quick Start
 

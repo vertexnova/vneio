@@ -36,8 +36,8 @@ Each was reproduced with a small program linked against the Debug build.
 | R1 (partly done) | **Not reproducible with OBJ**: Assimp's own OBJ importer already rejects an out-of-range face index, so the tests pass without vneio's check too. Added anyway as defense in depth (`aiProcess_ValidateDataStructure`, per-index and material-index checks). Unverified for PLY/STL/glTF. Original finding: `AssimpLoader` copies face indices without checking `index < mNumVertices`, and does not use `aiProcess_ValidateDataStructure`. A malformed mesh can produce out-of-range indices that consumers (GPU upload, mass properties) read past the vertex buffer. `mMaterialIndex` is not checked either. | P0 |
 | R2 ✅ (NRRD) / partial (MetaImage) | `Volume` had no anatomical coordinate system. NRRD `space` (LPS vs RAS) and MetaImage `AnatomicalOrientation` are dropped, so the same scan can land in two different places with no way to tell. | P0 for medical use (vneusd M3 depends on it) |
 | R3 | MetaImage details: `CompressedData = True` is not handled (gives a misleading short-read error instead of decompressing or refusing clearly); `ElementByteOrderMSB = true` (lower case) is read as false; a bad `ElementSpacing` is silently ignored and spacing ≤ 0 or NaN is not rejected; `HeaderSize`, `BinaryDataByteOrderMSB` (alias) and `ElementDataFile = LIST`/pattern forms are not supported. | P1 |
-| R4 | NrrdIO's `biff` error reporting is global state. `NrrdLoader` has no lock, so loading NRRD on two threads at once can race. | P1 |
-| R5 | stb_image is guarded by a global mutex around `stbi_set_flip_vertically_on_load`. stb 2.30 has `stbi_set_flip_vertically_on_load_thread`, which removes the serialization. `STBI_MAX_DIMENSIONS` is left at the default (2²⁴), so a small PNG header can request a huge allocation. | P1 |
+| R4 ✅ | NrrdIO's `biff` error state is global; `NrrdLoader` now serialises loads with a mutex (tested with parallel loads). | P1 |
+| R5 (partly ✅) | The global stb flip mutex is replaced by stb's thread-local flip flag (tested with concurrent loads of both orientations). `STBI_MAX_DIMENSIONS` is still the default (2²⁴), so a small PNG header can still request a large allocation. | P1 |
 | R6 | Decompression and allocation limits are hard-coded (16 GB gzip cap) rather than set by the caller. | P1 |
 | R7 | Tar slice loader parses slice numbers with `std::atoi` (undefined on overflow). | P2 |
 | R8 | API inconsistency: types live in `vne::io`, `vne::image`, `vne::mesh`, `vne::dicom`; loaders expose both `bool load(...) + getLastError()` and `LoadResult<T>`. | P2 (do in 2.0) |
@@ -66,21 +66,24 @@ Each was reproduced with a small program linked against the Debug build.
 
 ## 5. Consolidation: I/O that should move into vneio
 
-These were found in other repositories (excluding `deps/` and build folders).
+Status, "Landed" means it exists in vneio with tests; the consumer repositories have
+**not** been changed (they adopt it by moving their vneio submodule pointer and deleting their copy).
 
-| Today | What it does | vneio home | Notes |
-|---|---|---|---|
-| `vnegfx/samples/framework/video/` (`IVideoSource`, FFmpeg 780 lines, AVFoundation `.mm`, Web, Null, factory, `VideoFrame`) | Video file and camera decode | `vne::io::video` (new component `vneio_video`, opt-in `VNEIO_BUILD_VIDEO`) | Keep backends optional. FFmpeg is LGPL/GPL depending on build; link dynamically and document licensing. Camera capture may belong in a platform library rather than vneio; decide before moving. |
-| `vnegfx/samples/framework/renderer/volume/volume_file.cpp` (186), `vnerhi/samples/framework/geometry/volume/volume_data.cpp` (487) | Hand-written volume loading, separate from vneio | delete; use vneio volume loaders | Do after D1–D4 so the replacement loads real files. |
-| `vnegfx/samples/framework/renderer/fiber/fiber_file.cpp`, `vnegfx/samples/framework/geometry/fiber/fiber_bundle_loader.cpp`, `vnexr/samples/05_fiber_tracts/fiber_bundle.cpp` | The same `VNEFIB` binary fiber-tract format parsed three times | `vne::io::fiber` (reader + writer + format spec doc) | One bounds-checked reader. Later: TrackVis `.trk`, MRtrix `.tck`. |
-| `vnegfx/samples/framework/renderer/text/font_file.cpp`, `vnegfx/samples/framework/geometry/font/msdf_font_loader.cpp`, `vnexr/samples/framework/render/font_atlas.cpp` (stb_truetype) | TTF loading, glyph rasterization, MSDF atlas JSON | `vne::io::font` (TTF via stb_truetype, atlas JSON + image) | vnexr already has a TODO to take stb_truetype from vneio. |
-| `vnexr/samples/framework/render/gfx/obj_mesh.cpp`, `stl_mesh.cpp` | Hand-written OBJ/STL parsers | vneio mesh: add lightweight `StlLoader` and `ObjLoader` that need no Assimp | Lets XR, Android and Web builds load meshes without Assimp's size. |
-| `vnerhi/src/vertexnova/rhi/shader_file_loader.cpp`, `shader_bundle_loader.cpp`, `vnegfx/.../application.cpp`, Android `fopen` paths in vnegfx/vnerhi, `vnexr/.../android/asset_extractor.cpp`, `vnetestbed/.../gl/shader.cpp`, `vnegfx/.../testdata/testdata_paths.cpp` | Reading text/binary files; Android assets; finding test data | `vne::io::fs`: `readTextFile`, `readBinaryFile`, `writeFileAtomic`, `IFileSystem` with desktop, Android `AAssetManager`, Emscripten and iOS-bundle backends | Only the byte access moves. The `.vneshader` bundle format stays in vnerhi. |
-| stb_image_write (already vendored in vneio, partly used) | PNG/JPG writing for screenshots and test goldens | `vne::io::image` export | Consumers stop vendoring their own stb copies. |
+| Code in other repos | vneio home | Status |
+|---|---|---|
+| vnegfx `samples/framework/video/` (FFmpeg, AVFoundation, Web, Null) | `vne::io::video`, component `vneio_video`, opt-in `VNEIO_BUILD_VIDEO` | **Landed.** Backends compile and pass on macOS (AVFoundation and FFmpeg) and compile under Emscripten. dshow/v4l2 camera files and live cameras are untested. |
+| vnegfx `renderer/text/font_file.cpp`, `geometry/font/msdf_font_loader.cpp` (two substring-scanning JSON parsers) | `vne::io::font::loadMsdfAtlas` | **Landed**, now with `yOrigin`, kerning and validation. |
+| vnexr `render/font_atlas.cpp` (stb_truetype) | `vne::io::font::bakeSdfAtlas` | **Landed.** Trusted fonts only. |
+| Hand-written RGB to RGBA loops in five places | `Image::convertChannels`, `loadFromFile(..., desired_channels)` | **Landed.** |
+| Volume range / auto-window / `.tar.gz` fallback / Stanford presets (vnegfx and vnerhi, twice each) | `volume_utils.h` | **Landed.** |
+| Normal smoothing (vnerhi), material split (vnegfx, twice) | `mesh_utils.h` | **Landed.** |
+| `vnegfx/.../volume_file.cpp`, `vnerhi/.../volume_data.cpp` hand-written volume loading | vneio volume loaders | Possible now (D1-D4 are fixed); consumers still to change. |
+| `VNEFIB` fiber-tract format parsed three times (vnegfx, vnexr) | `vne::io::fiber` | Not started. |
+| vnexr `obj_mesh.cpp`, `stl_mesh.cpp` | lightweight OBJ/STL loaders without Assimp | Not started. |
+| Whole-file readers (shader files, Android assets, test data paths) | `vne::io::fs` | Not started. |
 
-**Dependency rule.** vnerhi core must not pull in Assimp or FFmpeg just to read a file. So
-`vneio_fs` is a component with no third-party dependencies, and vnerhi links only that. vneio
-stays GPU-free and returns plain structs.
+**Dependency rule.** vnerhi core must not pull in Assimp or FFmpeg just to read a file, so any future `vneio_fs`
+must stay free of third-party dependencies.
 
 ## 6. Phases
 
@@ -88,9 +91,9 @@ stays GPU-free and returns plain structs.
 |---|---|---|
 | **P0 Safety** | D1–D4, R1, R2, R7; real-world fixtures; tests that use standard files | next release |
 | **P1 Hardening** | R3–R6, R9 (fuzz harnesses + CI job); thread-safety tests | after P0 |
-| **P2 New components** | `font`, `video` (opt-in), then `vneio_fs`, lightweight STL/OBJ, `fiber` | following releases |
+| **P2 New components** | `font` and `video` (opt-in): landed. Then `vneio_fs`, lightweight STL/OBJ, `fiber` | following releases |
 | **P3 Migration** | One PR per consumer repo: vnerhi (fs, volume), vnegfx (video, fiber, font, volume), vnexr (meshes, fiber, font), vnetestbed (fs) | consumer releases |
-| **P4 API 2.0** | R8: one namespace (`vne::io::image`, `vne::io::mesh`, …), `LoadResult` only, deprecations removed; `find_package` consumer test; docs | 2.0.0 |
+| **P4 API 2.0** | R8: one namespace (`vne::io::image`, `vne::io::mesh`, …), `LoadResult` only, deprecations removed | 2.0.0 (the `find_package` consumer test and package config already landed) |
 
 ## 7. P0 design note
 

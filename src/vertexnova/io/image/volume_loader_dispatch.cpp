@@ -115,7 +115,8 @@ bool VolumeLoader::load(const std::string& path, Volume& out_volume, const Volum
         last_error_ = std::string("VolumeLoader: route hint '") + volumeLoadRouteName(hints.format)
                       + "' does not match detected '" + volumeLoadRouteName(detected) + "' ("
                       + describeVolumePath(path_desc) + ") for '" + path + "'";
-        VNE_LOG_WARN << last_error_;
+        last_error_code_ = vne::io::ErrorCode::eInvalidArgument;
+        VNE_LOG_DEBUG << last_error_;
         return false;
     }
 
@@ -225,7 +226,8 @@ vne::io::LoadResult<Volume> VolumeLoader::loadVolume(const vne::io::LoadRequest&
     }
 
     if (!load(request.uri, result.value, hints)) {
-        result.status = vne::io::Status::make(last_error_code_, getLastError(), request.uri, "VolumeLoader");
+        result.status =
+            vne::io::Status::make(vne::io::failureCode(last_error_code_), getLastError(), request.uri, "VolumeLoader");
         return result;
     }
     result.status = vne::io::Status::okStatus();

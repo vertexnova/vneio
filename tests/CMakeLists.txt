@@ -70,6 +70,7 @@ set(TEST_SOURCES
     common/safe_size_test.cpp
     image/image_test.cpp
     image/volume_archive_test.cpp
+    image/volume_format_test.cpp
     image/volume_safety_test.cpp
     image/volume_test.cpp
     mesh/mesh_loader_test.cpp

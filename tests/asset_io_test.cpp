@@ -34,7 +34,7 @@ TEST(AssetIOTest, LoadVolumeViaRegistry) {
 
     std::string path = getTestdataPath("volumes/small3d.nrrd");
     if (!std::filesystem::exists(path)) {
-        GTEST_SKIP() << "Test volume not found: " << path;
+        FAIL() << "Missing test fixture (volume): " << path;
     }
 
     LoadRequest request;
@@ -54,7 +54,7 @@ TEST(AssetIOTest, LoadImageViaRegistry) {
 
     std::string path = getTestdataPath("textures/sample.png");
     if (!std::filesystem::exists(path)) {
-        GTEST_SKIP() << "Test image not found: " << path;
+        FAIL() << "Missing test fixture (image): " << path;
     }
 
     LoadRequest request;
@@ -72,7 +72,7 @@ TEST(AssetIOTest, LoadMeshViaRegistry) {
 
     std::string path = getTestdataPath("meshes/minimal.stl");
     if (!std::filesystem::exists(path)) {
-        GTEST_SKIP() << "Test mesh not found: " << path;
+        FAIL() << "Missing test fixture (mesh): " << path;
     }
 
     LoadRequest request;
@@ -97,7 +97,7 @@ TEST(AssetIOTest, LoadMeshViaRegistryWithOptions) {
 
     std::string path = getTestdataPath("meshes/minimal.stl");
     if (!std::filesystem::exists(path)) {
-        GTEST_SKIP() << "Test mesh not found: " << path;
+        FAIL() << "Missing test fixture (mesh): " << path;
     }
 
     LoadRequest request;

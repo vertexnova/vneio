@@ -37,7 +37,8 @@ class ImageTest : public ::testing::Test {
    protected:
     void SetUp() override {
         if (!std::filesystem::exists(kTestImagePath)) {
-            GTEST_SKIP() << "Test image not found: " << kTestImagePath << " (run from project root)";
+            FAIL() << "Missing test fixture (image): " << kTestImagePath
+                   << " (testdata is committed to the repository)";
         }
     }
 

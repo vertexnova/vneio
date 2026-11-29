@@ -316,9 +316,11 @@ bool TarSliceVolumeLoader::detectLayout(const std::string& path, TarSliceVolumeL
 
 vne::io::LoadResult<Volume> TarSliceVolumeLoader::loadVolume(const vne::io::LoadRequest& request) {
     vne::io::LoadResult<Volume> result;
-    result.status = load(request.uri, result.value)
-                        ? vne::io::Status::okStatus()
-                        : vne::io::Status::make(last_error_code_, getLastError(), request.uri, "TarSliceVolumeLoader");
+    result.status = load(request.uri, result.value) ? vne::io::Status::okStatus()
+                                                    : vne::io::Status::make(vne::io::failureCode(last_error_code_),
+                                                                            getLastError(),
+                                                                            request.uri,
+                                                                            "TarSliceVolumeLoader");
     return result;
 }
 

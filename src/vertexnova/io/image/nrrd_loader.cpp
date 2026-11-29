@@ -98,7 +98,8 @@ bool NrrdLoader::canLoad(const vne::io::LoadRequest& request) const {
 vne::io::LoadResult<vne::image::Volume> NrrdLoader::loadVolume(const vne::io::LoadRequest& request) {
     vne::io::LoadResult<vne::image::Volume> result;
     if (!load(request.uri, result.value)) {
-        result.status = vne::io::Status::make(last_error_code_, getLastError(), request.uri, "NrrdLoader");
+        result.status =
+            vne::io::Status::make(vne::io::failureCode(last_error_code_), getLastError(), request.uri, "NrrdLoader");
         return result;
     }
     result.status = vne::io::Status::okStatus();

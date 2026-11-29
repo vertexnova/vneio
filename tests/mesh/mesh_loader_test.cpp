@@ -37,7 +37,7 @@ class MeshLoaderTest : public ::testing::Test {
    protected:
     void SetUp() override {
         if (!std::filesystem::exists(kMeshPath)) {
-            GTEST_SKIP() << "Test mesh not found: " << kMeshPath << " (run from project root)";
+            FAIL() << "Missing test fixture (mesh): " << kMeshPath << " (testdata is committed to the repository)";
         }
     }
     void TearDown() override {}
