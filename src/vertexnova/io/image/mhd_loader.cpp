@@ -471,7 +471,7 @@ bool MhdLoader::loadImpl(const std::string& path, Volume& out_volume) {
 
     // Where the payload lives: this file (after the header) for .mha, or a file beside it for .mhd.
     std::string data_path = path;
-    std::uint64_t data_offset = static_cast<std::uint64_t>(data_start_offset);
+    auto data_offset = static_cast<std::uint64_t>(data_start_offset);
     if (!is_inline_data) {
         if (element_data_file_upper == "LIST" || element_data_file.find('%') != std::string::npos) {
             return fail(ErrorCode::eUnsupportedFeature,

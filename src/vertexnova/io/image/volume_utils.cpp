@@ -29,6 +29,16 @@ namespace {
 
 using vne::image::TarSliceVolumeLayout;
 using vne::image::Volume;
+
+// Stanford volume rendering datasets and BrainWeb T1 phantom: published, fixed sizes.
+constexpr int kStanfordSliceSide = 256;
+constexpr float kStanfordSliceSpacingZ = 2.0f;
+constexpr int kStanfordCtHeadSlices = 113;
+constexpr int kStanfordMrBrainSlices = 109;
+constexpr int kBrainWebWidth = 180;
+constexpr int kBrainWebHeight = 216;
+constexpr int kBrainWebDepth = 180;
+constexpr double kMaxByteValue = 255.0;
 using vne::image::VolumePixelType;
 
 /** Calls @p fn(static_cast<T>*) for the volume's scalar type; returns false for an unknown type. */
@@ -78,14 +88,14 @@ double readAs(const Volume& v, std::size_t i) {
 TarSliceVolumeLayout stanfordSlices(const char* prefix, int depth) {
     TarSliceVolumeLayout layout;
     layout.member_prefix = prefix;
-    layout.width = 256;
-    layout.height = 256;
+    layout.width = kStanfordSliceSide;
+    layout.height = kStanfordSliceSide;
     layout.depth = depth;
     layout.pixel_type = VolumePixelType::eUint16;
     layout.big_endian = true;
     layout.spacing[0] = 1.0f;
     layout.spacing[1] = 1.0f;
-    layout.spacing[2] = 2.0f;
+    layout.spacing[2] = kStanfordSliceSpacingZ;
     return layout;
 }
 
@@ -128,11 +138,14 @@ std::vector<std::uint8_t> windowToUint8(const Volume& volume, double low, double
         for (std::size_t i = 0; i < count; ++i) {
             // Divide first: (v - low) / range is exactly 0 and 1 at the window ends, whereas multiplying by a
             // precomputed 255 / range can land just below 255 and truncate to 254.
-            const double t = (readAs<T>(volume, i) - low) / range * 255.0;
-            out[i] = static_cast<std::uint8_t>(std::isnan(t) ? 0.0 : std::clamp(t, 0.0, 255.0));
+            const double t = (readAs<T>(volume, i) - low) / range * kMaxByteValue;
+            out[i] = static_cast<std::uint8_t>(std::isnan(t) ? 0.0 : std::clamp(t, 0.0, kMaxByteValue));
         }
     });
-    return is_known_type ? out : std::vector<std::uint8_t>{};
+    if (!is_known_type) {
+        return {};
+    }
+    return out;
 }
 
 std::vector<std::uint8_t> autoWindowToUint8(const Volume& volume) {
@@ -141,7 +154,8 @@ std::vector<std::uint8_t> autoWindowToUint8(const Volume& volume) {
         return {};
     }
     if (!(range->max > range->min)) {
-        return std::vector<std::uint8_t>(volume.voxelCount(), 0U);  // constant volume
+        std::vector<std::uint8_t> flat(volume.voxelCount(), 0U);  // constant volume: all black
+        return flat;
     }
     return windowToUint8(volume, range->min, range->max);
 }
@@ -168,18 +182,18 @@ std::string resolveVolumeArchiveVariant(const std::string& path) {
 namespace volume_presets {
 
 TarSliceVolumeLayout stanfordCTHead() {
-    return stanfordSlices("CThead.", 113);
+    return stanfordSlices("CThead.", kStanfordCtHeadSlices);
 }
 
 TarSliceVolumeLayout stanfordMRBrain() {
-    return stanfordSlices("MRbrain.", 109);
+    return stanfordSlices("MRbrain.", kStanfordMrBrainSlices);
 }
 
 FlatVolumeLayout brainWebT1() {
     FlatVolumeLayout layout;
-    layout.width = 180;
-    layout.height = 216;
-    layout.depth = 180;
+    layout.width = kBrainWebWidth;
+    layout.height = kBrainWebHeight;
+    layout.depth = kBrainWebDepth;
     layout.pixel_type = VolumePixelType::eUint8;
     return layout;
 }

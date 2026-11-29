@@ -202,6 +202,8 @@ using vne::io::video::IVideoSource;
 using vne::io::video::kMaxVideoFrameSide;
 using vne::io::video::VideoFrame;
 
+constexpr double kMillisecondsPerSecond = 1000.0;
+
 /** @brief HTMLVideoElement-backed source for the wasm target. */
 class WebVideoSource final : public IVideoSource {
    public:
@@ -372,7 +374,7 @@ std::optional<VideoFrame> WebVideoSource::pollFrame() {
     }
     frame_.width = static_cast<std::uint32_t>(w);
     frame_.height = static_cast<std::uint32_t>(h);
-    frame_.timestamp_s = static_cast<double>(vneWebVideoTimeMs()) / 1000.0;
+    frame_.timestamp_s = static_cast<double>(vneWebVideoTimeMs()) / kMillisecondsPerSecond;
     return std::move(frame_);
 }
 

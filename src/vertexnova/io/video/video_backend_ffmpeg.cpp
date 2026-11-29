@@ -51,6 +51,10 @@ using vne::io::video::IVideoSource;
 using vne::io::video::kMaxVideoFrameSide;
 using vne::io::video::VideoFrame;
 
+/** How long the worker sleeps while paused, and between retries when no frame was ready. */
+constexpr std::chrono::milliseconds kPausedWait{10};
+constexpr std::chrono::milliseconds kRetryDelay{5};
+
 [[nodiscard]] std::string avErrorString(const int err) {
     char buf[AV_ERROR_MAX_STRING_SIZE];
     if (av_strerror(err, buf, sizeof(buf)) == 0) {
@@ -503,7 +507,7 @@ struct FfmpegVideoSource::Impl {
         while (worker_running.load()) {
             if (!is_playing.load() || mode.load() == Mode::eNone || format_ctx == nullptr) {
                 std::unique_lock<std::mutex> lock(worker_mutex);
-                worker_cv.wait_for(lock, std::chrono::milliseconds(10), [this]() {
+                worker_cv.wait_for(lock, kPausedWait, [this]() {
                     return !worker_running.load()
                            || (is_playing.load() && mode.load() != Mode::eNone && format_ctx != nullptr);
                 });
@@ -518,14 +522,14 @@ struct FfmpegVideoSource::Impl {
                 if (auto decoded = decodeOneFrameImmediate()) {
                     storeFrame(std::move(*decoded));
                 } else {
-                    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+                    std::this_thread::sleep_for(kRetryDelay);
                 }
                 continue;
             }
 
             // File: decode ahead, then publish only when the PTS is due.
             if (!has_pending_file_frame && !decodeNextFileSampleIntoPending()) {
-                std::this_thread::sleep_for(std::chrono::milliseconds(5));
+                std::this_thread::sleep_for(kRetryDelay);
                 continue;
             }
             if (!waitUntilPendingFileFrameDue()) {

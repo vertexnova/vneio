@@ -48,6 +48,30 @@ constexpr int kMaxGlyphSide = 4096;
 constexpr std::size_t kMaxKerningGlyphs = 1024U;  // pair lookups grow with the square
 constexpr int kOnEdgeValue = 128;
 
+// Big-endian field decoding and the sfnt table directory layout (OpenType spec, "Organization of an OpenType Font").
+constexpr unsigned kByteBits = 8U;
+constexpr std::size_t kTagBytes = 4U;
+constexpr std::uint64_t kSfntHeaderBytes = 12U;
+constexpr std::uint64_t kCollectionHeaderBytes = 16U;
+constexpr std::uint64_t kCollectionFirstFontField = 12U;
+constexpr std::uint64_t kTableRecordBytes = 16U;
+constexpr std::uint64_t kRecordOffsetField = 8U;
+constexpr std::uint64_t kRecordLengthField = 12U;
+constexpr std::uint32_t kMaxTables = 128U;
+constexpr std::uint32_t kTrueTypeVersion = 0x00010000U;
+constexpr std::uint64_t kHeadMinBytes = 54U;
+constexpr std::uint64_t kHheaMinBytes = 36U;
+constexpr std::uint64_t kMaxpMinBytes = 6U;
+constexpr std::uint64_t kCmapMinBytes = 4U;
+
+// Option limits.
+constexpr float kMinEmPixels = 4.0f;
+constexpr float kMaxEmPixels = 512.0f;
+constexpr int kMaxPadding = 32;
+constexpr int kMinAtlasSide = 64;
+constexpr int kMaxAtlasWidth = 8192;
+constexpr int kMaxAtlasHeight = 16384;
+
 using vne::io::ErrorCode;
 
 [[nodiscard]] vne::io::Status fail(ErrorCode code, std::string message) {
@@ -55,18 +79,18 @@ using vne::io::ErrorCode;
 }
 
 [[nodiscard]] std::uint32_t be16(const std::uint8_t* p) noexcept {
-    return (static_cast<std::uint32_t>(p[0]) << 8U) | p[1];
+    return (static_cast<std::uint32_t>(p[0]) << kByteBits) | p[1];
 }
 
 [[nodiscard]] std::uint32_t be32(const std::uint8_t* p) noexcept {
-    return (static_cast<std::uint32_t>(p[0]) << 24U) | (static_cast<std::uint32_t>(p[1]) << 16U)
-           | (static_cast<std::uint32_t>(p[2]) << 8U) | p[3];
+    return (static_cast<std::uint32_t>(p[0]) << (3U * kByteBits)) | (static_cast<std::uint32_t>(p[1]) << (2U * kByteBits))
+           | (static_cast<std::uint32_t>(p[2]) << kByteBits) | p[3];
 }
 
-[[nodiscard]] std::uint32_t tag(const char (&t)[5]) noexcept {
-    return (static_cast<std::uint32_t>(static_cast<unsigned char>(t[0])) << 24U)
-           | (static_cast<std::uint32_t>(static_cast<unsigned char>(t[1])) << 16U)
-           | (static_cast<std::uint32_t>(static_cast<unsigned char>(t[2])) << 8U)
+[[nodiscard]] std::uint32_t tag(const char (&t)[kTagBytes + 1U]) noexcept {
+    return (static_cast<std::uint32_t>(static_cast<unsigned char>(t[0])) << (3U * kByteBits))
+           | (static_cast<std::uint32_t>(static_cast<unsigned char>(t[1])) << (2U * kByteBits))
+           | (static_cast<std::uint32_t>(static_cast<unsigned char>(t[2])) << kByteBits)
            | static_cast<std::uint32_t>(static_cast<unsigned char>(t[3]));
 }
 
@@ -82,38 +106,38 @@ struct Table {
  * the font's start offset in @p font_offset.
  */
 [[nodiscard]] vne::io::Status validateSfnt(std::span<const std::uint8_t> data, std::uint32_t& font_offset) {
-    if (data.size() < 12U) {
+    if (data.size() < kSfntHeaderBytes) {
         return fail(ErrorCode::eParseError, "too small to be a font");
     }
     const std::uint8_t* d = data.data();
     std::uint64_t base = 0;
     if (be32(d) == tag("ttcf")) {
-        if (data.size() < 16U) {
+        if (data.size() < kCollectionHeaderBytes) {
             return fail(ErrorCode::eDataTruncated, "font collection header is truncated");
         }
-        base = be32(d + 12);  // first font of the collection
-        if (base + 12U > data.size()) {
+        base = be32(d + kCollectionFirstFontField);  // first font of the collection
+        if (base + kSfntHeaderBytes > data.size()) {
             return fail(ErrorCode::eDataTruncated, "font collection entry lies past the end of the file");
         }
     }
     const std::uint32_t version = be32(d + base);
-    if (version != 0x00010000U && version != tag("OTTO") && version != tag("true") && version != tag("typ1")) {
+    if (version != kTrueTypeVersion && version != tag("OTTO") && version != tag("true") && version != tag("typ1")) {
         return fail(ErrorCode::eParseError, "not a TrueType/OpenType font (unknown sfnt version)");
     }
     const std::uint32_t num_tables = be16(d + base + 4U);
-    if (num_tables == 0U || num_tables > 128U) {
+    if (num_tables == 0U || num_tables > kMaxTables) {
         return fail(ErrorCode::eParseError, "implausible table count " + std::to_string(num_tables));
     }
-    const std::uint64_t dir_end = base + 12U + 16ULL * num_tables;
+    const std::uint64_t dir_end = base + kSfntHeaderBytes + kTableRecordBytes * num_tables;
     if (dir_end > data.size()) {
         return fail(ErrorCode::eDataTruncated, "table directory runs past the end of the file");
     }
 
     Table cmap, head, hhea, hmtx, maxp, glyf, loca, cff;
     for (std::uint32_t i = 0; i < num_tables; ++i) {
-        const std::uint8_t* rec = d + base + 12U + 16ULL * i;
-        const std::uint64_t offset = be32(rec + 8);
-        const std::uint64_t length = be32(rec + 12);
+        const std::uint8_t* rec = d + base + kSfntHeaderBytes + kTableRecordBytes * i;
+        const std::uint64_t offset = be32(rec + kRecordOffsetField);
+        const std::uint64_t length = be32(rec + kRecordLengthField);
         if (offset + length > data.size()) {
             return fail(ErrorCode::eDataTruncated, "a font table runs past the end of the file");
         }
@@ -137,7 +161,8 @@ struct Table {
     if (!(cff.is_present || (glyf.is_present && loca.is_present))) {
         return fail(ErrorCode::eParseError, "font has no glyph outlines (glyf+loca or CFF)");
     }
-    if (head.length < 54U || hhea.length < 36U || maxp.length < 6U || cmap.length < 4U) {
+    if (head.length < kHeadMinBytes || hhea.length < kHheaMinBytes || maxp.length < kMaxpMinBytes
+        || cmap.length < kCmapMinBytes) {
         return fail(ErrorCode::eDataTruncated, "a required font table is too short");
     }
     font_offset = static_cast<std::uint32_t>(base);
@@ -145,13 +170,14 @@ struct Table {
 }
 
 [[nodiscard]] vne::io::Status validateOptions(const SdfBakeOptions& o) {
-    if (!(o.em_pixels >= 4.0f && o.em_pixels <= 512.0f)) {
+    if (!(o.em_pixels >= kMinEmPixels && o.em_pixels <= kMaxEmPixels)) {
         return fail(ErrorCode::eInvalidArgument, "em_pixels must be between 4 and 512");
     }
-    if (o.padding < 1 || o.padding > 32) {
+    if (o.padding < 1 || o.padding > kMaxPadding) {
         return fail(ErrorCode::eInvalidArgument, "padding must be between 1 and 32");
     }
-    if (o.atlas_width < 64 || o.atlas_width > 8192 || o.max_atlas_height < 64 || o.max_atlas_height > 16384) {
+    if (o.atlas_width < kMinAtlasSide || o.atlas_width > kMaxAtlasWidth || o.max_atlas_height < kMinAtlasSide
+        || o.max_atlas_height > kMaxAtlasHeight) {
         return fail(ErrorCode::eInvalidArgument, "atlas size out of range (width 64-8192, max height 64-16384)");
     }
     if (o.ranges.empty()) {

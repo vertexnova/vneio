@@ -20,6 +20,7 @@
 #include "vertexnova/io/image/image.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <exception>
@@ -35,6 +36,12 @@
 #include <rapidjson/error/en.h>
 
 namespace {
+
+/** Largest magnitude below which every integer is exact in a double (2^53 is about 9.007e15). */
+constexpr double kMaxExactInteger = 9.0e15;
+constexpr std::array<unsigned char, 3> kUtf8Bom = {0xEF, 0xBB, 0xBF};
+/** lineHeight, ascender, descender, underlineY, underlineThickness. */
+constexpr std::size_t kMetricFieldCount = 5U;
 
 using vne::io::font::FontAtlasType;
 
@@ -86,7 +93,7 @@ struct Failure {
     }
     const double d = it->value.GetDouble();
     // Whole numbers only; the range check also keeps the cast below defined.
-    if (!std::isfinite(d) || d != std::floor(d) || d < -9.0e15 || d > 9.0e15) {
+    if (!std::isfinite(d) || d != std::floor(d) || d < -kMaxExactInteger || d > kMaxExactInteger) {
         err = bad(std::string("\"") + key + "\" must be an integer");
         return false;
     }
@@ -176,7 +183,7 @@ struct Bounds {
     if (!status.ok()) {
         return {};
     }
-    return std::string(bytes.begin(), bytes.end());
+    return {bytes.begin(), bytes.end()};
 }
 
 }  // namespace
@@ -226,7 +233,7 @@ vne::image::Image FontAtlas::toImage() const {
     if (!isValid()) {
         return {};
     }
-    return vne::image::Image(pixels.data(), width, height, channels);
+    return {pixels.data(), width, height, channels};
 }
 
 MsdfAtlasPaths findMsdfAtlas(const std::string& dir, const std::string& basename) {
@@ -252,9 +259,10 @@ vne::io::LoadResult<FontAtlas> parseMsdfAtlasJson(std::string_view json_text) {
         return fail(bad("JSON larger than 16 MiB", vne::io::ErrorCode::eDataCorrupt));
     }
     // Skip a UTF-8 byte order mark: some editors add one and RapidJSON's plain Parse() would reject it.
-    if (json_text.size() >= 3U && static_cast<unsigned char>(json_text[0]) == 0xEF
-        && static_cast<unsigned char>(json_text[1]) == 0xBB && static_cast<unsigned char>(json_text[2]) == 0xBF) {
-        json_text.remove_prefix(3U);
+    if (json_text.size() >= kUtf8Bom.size() && static_cast<unsigned char>(json_text[0]) == kUtf8Bom[0]
+        && static_cast<unsigned char>(json_text[1]) == kUtf8Bom[1]
+        && static_cast<unsigned char>(json_text[2]) == kUtf8Bom[2]) {
+        json_text.remove_prefix(kUtf8Bom.size());
     }
     // Destroying a very deeply nested document recurses, so refuse it before building one.
     if (nestsDeeperThan(json_text, kMaxJsonDepth)) {
@@ -317,7 +325,7 @@ vne::io::LoadResult<FontAtlas> parseMsdfAtlasJson(std::string_view json_text) {
         if (!metrics->IsObject()) {
             return fail(bad("\"metrics\" must be an object"));
         }
-        double v[5] = {0, 0, 0, 0, 0};
+        double v[kMetricFieldCount] = {};
         if (!readNumber(*metrics, "lineHeight", false, v[0], err) || !readNumber(*metrics, "ascender", false, v[1], err)
             || !readNumber(*metrics, "descender", false, v[2], err)
             || !readNumber(*metrics, "underlineY", false, v[3], err)

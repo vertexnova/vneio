@@ -21,6 +21,10 @@
 
 namespace {
 
+using vne::io::ErrorCode;
+using vne::io::LoadResult;
+using vne::io::Status;
+
 LoadResult<std::vector<std::uint8_t>> notAvailable() {
     LoadResult<std::vector<std::uint8_t>> result;
     result.status = Status::make(ErrorCode::eNotImplemented,

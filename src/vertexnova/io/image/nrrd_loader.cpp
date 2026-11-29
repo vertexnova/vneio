@@ -132,14 +132,13 @@ bool NrrdLoader::precheck(const std::string& path) {
         return fail(ErrorCode::eOutOfMemory, "NrrdLoader: failed to create Nrrd header state");
     }
     nrrdIoStateSet(nio.get(), nrrdIoStateSkipData, 1);
-    std::string path_buf = path;  // nrrdLoad takes a mutable char*
-    if (nrrdLoad(header.get(), path_buf.data(), nio.get())) {
+    if (nrrdLoad(header.get(), path.c_str(), nio.get())) {
         return fail(ErrorCode::eParseError, "NrrdLoader: " + takeNrrdError());
     }
 
     // Declared size of the voxels: checked against the same cap as every other loader, before NrrdIO allocates them.
-    const std::uint64_t elements = static_cast<std::uint64_t>(nrrdElementNumber(header.get()));
-    const std::uint64_t element_size = static_cast<std::uint64_t>(nrrdElementSize(header.get()));
+    const auto elements = static_cast<std::uint64_t>(nrrdElementNumber(header.get()));
+    const auto element_size = static_cast<std::uint64_t>(nrrdElementSize(header.get()));
     std::uint64_t bytes = 0;
     const bool is_size_ok = elements > 0U && element_size > 0U && elements <= vne::io::kMaxVolumeBytes / element_size
                             && (bytes = elements * element_size) <= vne::io::kMaxVolumeBytes;
@@ -213,8 +212,7 @@ bool NrrdLoader::loadImpl(const std::string& path, Volume& out_volume) {
     }
     Nrrd* nin = nin_owner.get();
 
-    std::string path_buf = path;  // nrrdLoad takes a mutable char*
-    if (nrrdLoad(nin, path_buf.data(), nullptr)) {
+    if (nrrdLoad(nin, path.c_str(), nullptr)) {
         last_error_ = "NrrdLoader: " + takeNrrdError();
         VNE_LOG_DEBUG << "NrrdLoader: load failed for \"" << path << "\": "
                       << (last_error_.size() > kNrrdLoadErrorLogMaxChars

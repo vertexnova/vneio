@@ -24,6 +24,9 @@ namespace vne {
 namespace io {
 namespace binaryio {
 
+/** Default upper bound for a text header read by readHeaderThroughKey: 1 MiB. */
+inline constexpr std::size_t kDefaultMaxHeaderBytes = 1U << 20U;
+
 /**
  * @file binary_io.h
  * @brief Small IO helpers: read/write full buffers, read header until blank line, byte swap.
@@ -157,7 +160,7 @@ namespace binaryio {
                                                  std::string& header_text,
                                                  std::streamoff& data_offset,
                                                  const std::string& stop_key,
-                                                 std::size_t max_header_bytes = 1U << 20U) {
+                                                 std::size_t max_header_bytes = kDefaultMaxHeaderBytes) {
     header_text.clear();
     data_offset = 0;
     if (!f) {

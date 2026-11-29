@@ -41,7 +41,7 @@ inline constexpr std::uint64_t kMaxVolumeBytes = 4ULL * 1024ULL * 1024ULL * 1024
     if (width <= 0 || height <= 0 || depth <= 0 || bytes_per_voxel <= 0) {
         return false;
     }
-    std::uint64_t total = static_cast<std::uint64_t>(bytes_per_voxel);
+    auto total = static_cast<std::uint64_t>(bytes_per_voxel);
     const std::uint64_t factors[3] = {static_cast<std::uint64_t>(width),
                                       static_cast<std::uint64_t>(height),
                                       static_cast<std::uint64_t>(depth)};

@@ -89,7 +89,7 @@ uint32_t buildAssimpFlags(const vne::mesh::AssimpLoaderOptions& opts) {
 
 /** Extensions (lower case, with the dot) of every importer this Assimp build contains; built once. */
 const std::vector<std::string>& supportedExtensions() {
-    static const std::vector<std::string> extensions = [] {
+    static const std::vector<std::string> kExtensions = [] {
         std::string list;  // "*.obj;*.stl;*.ply"
         Assimp::Importer importer;
         importer.GetExtensionList(list);
@@ -109,7 +109,7 @@ const std::vector<std::string>& supportedExtensions() {
         }
         return out;
     }();
-    return extensions;
+    return kExtensions;
 }
 
 }  // namespace
@@ -189,7 +189,7 @@ bool AssimpLoader::loadFileImpl(const std::string& path, Mesh& out_mesh, const A
                   << " materials";
 
     // Corrupt data: leave no half-filled mesh behind and report a precise code.
-    auto failCorrupt = [this, &out_mesh](const std::string& why) {
+    auto fail_corrupt = [this, &out_mesh](const std::string& why) {
         out_mesh = Mesh{};
         last_error_ = "AssimpLoader: corrupt mesh data: " + why;
         last_error_code_ = vne::io::ErrorCode::eDataCorrupt;
@@ -261,7 +261,7 @@ bool AssimpLoader::loadFileImpl(const std::string& path, Mesh& out_mesh, const A
                       << " faces";
 
         if (scene->mNumMaterials > 0 && am->mMaterialIndex >= scene->mNumMaterials) {
-            return failCorrupt("mesh " + std::to_string(m) + " references material "
+            return fail_corrupt("mesh " + std::to_string(m) + " references material "
                                + std::to_string(am->mMaterialIndex) + " but the scene has "
                                + std::to_string(scene->mNumMaterials));
         }
@@ -358,7 +358,7 @@ bool AssimpLoader::loadFileImpl(const std::string& path, Mesh& out_mesh, const A
             }
 
             if (face.mIndices[0] >= vcount || face.mIndices[1] >= vcount || face.mIndices[2] >= vcount) {
-                return failCorrupt("mesh " + std::to_string(m) + " face " + std::to_string(f)
+                return fail_corrupt("mesh " + std::to_string(m) + " face " + std::to_string(f)
                                    + " has a vertex index outside 0.." + std::to_string(vcount));
             }
             const uint32_t i0 = base_vertex + face.mIndices[0];

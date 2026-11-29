@@ -30,6 +30,9 @@
 namespace {
 
 constexpr float kPi = 3.14159265358979323846F;
+constexpr float kMaxCreaseAngleDegrees = 180.0F;
+constexpr float kMinFaceNormalLength = 1e-20F;
+constexpr double kMinSmoothedNormalLength = 1e-12;
 
 struct PositionKey {
     float x, y, z;
@@ -68,7 +71,7 @@ void recomputeBounds(Mesh& mesh) noexcept {
 }
 
 void smoothNormals(Mesh& mesh, const float max_angle_degrees) {
-    if (!(max_angle_degrees > 0.0f && max_angle_degrees <= 180.0f) || mesh.vertices.empty()
+    if (!(max_angle_degrees > 0.0f && max_angle_degrees <= kMaxCreaseAngleDegrees) || mesh.vertices.empty()
         || mesh.indices.size() < 3U) {
         return;
     }
@@ -126,7 +129,7 @@ void smoothNormals(Mesh& mesh, const float max_angle_degrees) {
         double sum[3] = {0.0, 0.0, 0.0};
         for (const auto& fn : faces_at[vertex_slot[i]]) {
             const float len = std::sqrt((fn[0] * fn[0]) + (fn[1] * fn[1]) + (fn[2] * fn[2]));
-            if (len <= 1e-20F) {
+            if (len <= kMinFaceNormalLength) {
                 continue;  // degenerate triangle
             }
             if (has_ref_normal) {
@@ -140,7 +143,7 @@ void smoothNormals(Mesh& mesh, const float max_angle_degrees) {
             sum[2] += static_cast<double>(fn[2]);
         }
         const double len = std::sqrt((sum[0] * sum[0]) + (sum[1] * sum[1]) + (sum[2] * sum[2]));
-        if (len <= 1e-12) {
+        if (len <= kMinSmoothedNormalLength) {
             continue;  // nothing within the crease angle: keep the original normal
         }
         vn[0] = static_cast<float>(sum[0] / len);

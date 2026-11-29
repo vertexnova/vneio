@@ -156,13 +156,23 @@ struct CodepointRange {
     std::uint32_t last = 0;
 };
 
+/** @name SdfBakeOptions defaults */
+///@{
+inline constexpr float kDefaultSdfEmPixels = 44.0f;
+inline constexpr int kDefaultSdfPadding = 6;
+inline constexpr std::uint32_t kFirstPrintableAscii = 32U;
+inline constexpr std::uint32_t kLastPrintableAscii = 126U;
+inline constexpr int kDefaultAtlasWidth = 1024;
+inline constexpr int kDefaultMaxAtlasHeight = 2048;
+///@}
+
 /** @brief Bake settings; the defaults give a 1024-wide atlas of printable ASCII at 44 px per em. */
 struct SdfBakeOptions {
-    float em_pixels = 44.0f;  //!< Glyph size, 4 to 512.
-    int padding = 6;          //!< Distance-field margin around each glyph in pixels, 1 to 32.
-    std::vector<CodepointRange> ranges = {{32U, 126U}};  //!< Codepoints to bake (at most 20000 in total).
-    int atlas_width = 1024;                              //!< 64 to 8192.
-    int max_atlas_height = 2048;                         //!< The atlas height is the next power of two that fits.
+    float em_pixels = kDefaultSdfEmPixels;  //!< Glyph size, 4 to 512.
+    int padding = kDefaultSdfPadding;       //!< Distance-field margin around each glyph in pixels, 1 to 32.
+    std::vector<CodepointRange> ranges = {{kFirstPrintableAscii, kLastPrintableAscii}};  //!< At most 20000 in total.
+    int atlas_width = kDefaultAtlasWidth;                //!< 64 to 8192.
+    int max_atlas_height = kDefaultMaxAtlasHeight;       //!< The atlas height is the next power of two that fits.
     bool should_include_kerning = true;                  //!< Fill FontAtlas::kerning from the font's kern table.
 };
 
