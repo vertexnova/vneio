@@ -83,8 +83,9 @@ using vne::io::ErrorCode;
 }
 
 [[nodiscard]] std::uint32_t be32(const std::uint8_t* p) noexcept {
-    return (static_cast<std::uint32_t>(p[0]) << (3U * kByteBits)) | (static_cast<std::uint32_t>(p[1]) << (2U * kByteBits))
-           | (static_cast<std::uint32_t>(p[2]) << kByteBits) | p[3];
+    return (static_cast<std::uint32_t>(p[0]) << (3U * kByteBits))
+           | (static_cast<std::uint32_t>(p[1]) << (2U * kByteBits)) | (static_cast<std::uint32_t>(p[2]) << kByteBits)
+           | p[3];
 }
 
 [[nodiscard]] std::uint32_t tag(const char (&t)[kTagBytes + 1U]) noexcept {

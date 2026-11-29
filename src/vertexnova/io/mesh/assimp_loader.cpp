@@ -262,8 +262,8 @@ bool AssimpLoader::loadFileImpl(const std::string& path, Mesh& out_mesh, const A
 
         if (scene->mNumMaterials > 0 && am->mMaterialIndex >= scene->mNumMaterials) {
             return fail_corrupt("mesh " + std::to_string(m) + " references material "
-                               + std::to_string(am->mMaterialIndex) + " but the scene has "
-                               + std::to_string(scene->mNumMaterials));
+                                + std::to_string(am->mMaterialIndex) + " but the scene has "
+                                + std::to_string(scene->mNumMaterials));
         }
 
         // Check vertex attributes
@@ -359,7 +359,7 @@ bool AssimpLoader::loadFileImpl(const std::string& path, Mesh& out_mesh, const A
 
             if (face.mIndices[0] >= vcount || face.mIndices[1] >= vcount || face.mIndices[2] >= vcount) {
                 return fail_corrupt("mesh " + std::to_string(m) + " face " + std::to_string(f)
-                                   + " has a vertex index outside 0.." + std::to_string(vcount));
+                                    + " has a vertex index outside 0.." + std::to_string(vcount));
             }
             const uint32_t i0 = base_vertex + face.mIndices[0];
             const uint32_t i1 = base_vertex + face.mIndices[1];

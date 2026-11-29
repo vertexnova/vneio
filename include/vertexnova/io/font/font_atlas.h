@@ -171,9 +171,9 @@ struct SdfBakeOptions {
     float em_pixels = kDefaultSdfEmPixels;  //!< Glyph size, 4 to 512.
     int padding = kDefaultSdfPadding;       //!< Distance-field margin around each glyph in pixels, 1 to 32.
     std::vector<CodepointRange> ranges = {{kFirstPrintableAscii, kLastPrintableAscii}};  //!< At most 20000 in total.
-    int atlas_width = kDefaultAtlasWidth;                //!< 64 to 8192.
-    int max_atlas_height = kDefaultMaxAtlasHeight;       //!< The atlas height is the next power of two that fits.
-    bool should_include_kerning = true;                  //!< Fill FontAtlas::kerning from the font's kern table.
+    int atlas_width = kDefaultAtlasWidth;                                                //!< 64 to 8192.
+    int max_atlas_height = kDefaultMaxAtlasHeight;  //!< The atlas height is the next power of two that fits.
+    bool should_include_kerning = true;             //!< Fill FontAtlas::kerning from the font's kern table.
 };
 
 /**
