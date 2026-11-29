@@ -20,10 +20,8 @@
 #include "vertexnova/io/common/safe_size.h"
 #include "vertexnova/io/common/status.h"
 #include "vertexnova/io/image/gzip_flat_volume_loader.h"
-#include "vertexnova/io/image/image.h"
 #include "vertexnova/io/image/mhd_loader.h"
 #include "vertexnova/io/image/nrrd_loader.h"
-#include "vertexnova/io/image/stb_image_loader.h"
 #include "vertexnova/io/image/tar_slice_volume_loader.h"
 #include "vertexnova/io/image/volume.h"
 #include "vertexnova/io/image/volume_exporter.h"
@@ -31,10 +29,6 @@
 #include "vertexnova/io/image/volume_loader_dispatch.h"
 #include "vertexnova/io/image/volume_utils.h"
 #include "vertexnova/io/load_request.h"
-#include "vertexnova/io/mesh/assimp_loader.h"
-#include "vertexnova/io/mesh/mesh.h"
-#include "vertexnova/io/mesh/mesh_exporter.h"
-#include "vertexnova/io/mesh/mesh_utils.h"
 
 #include <atomic>
 #include <chrono>
@@ -49,7 +43,6 @@
 #include <set>
 #include <string>
 #include <thread>
-#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -60,7 +53,6 @@ using vne::io::ErrorCode;
 using vne::io::LoadRequest;
 using vne::io::test::getTestdataPath;
 namespace fs = std::filesystem;
-using namespace vne::mesh;
 using vne::io::test::TempDirTest;
 
 namespace {
@@ -304,7 +296,8 @@ void mutate(Rng& rng, std::string& bytes) {
     const std::size_t pos = static_cast<std::size_t>(rng.below(bytes.size()));
     switch (rng.below(8)) {
         case 0:
-            bytes[pos] = static_cast<char>(bytes[pos] ^ (1U << rng.below(8)));
+            bytes[pos] =
+                static_cast<char>(static_cast<unsigned char>(bytes[pos]) ^ (1U << static_cast<unsigned>(rng.below(8))));
             break;
         case 1:
             bytes[pos] = static_cast<char>(rng.next());
