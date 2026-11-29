@@ -84,6 +84,32 @@ uint32_t buildAssimpFlags(const vne::mesh::AssimpLoaderOptions& opts) {
 
     return flags;
 }
+
+/** Extensions (lower case, with the dot) of every importer this Assimp build contains; built once. */
+const std::vector<std::string>& supportedExtensions() {
+    static const std::vector<std::string> extensions = [] {
+        std::string list;  // "*.obj;*.stl;*.ply"
+        Assimp::Importer importer;
+        importer.GetExtensionList(list);
+        std::vector<std::string> out;
+        std::size_t start = 0;
+        while (start <= list.size()) {
+            std::size_t end = list.find(';', start);
+            if (end == std::string::npos) {
+                end = list.size();
+            }
+            std::string token = list.substr(start, end - start);
+            if (token.size() > 1U && token.front() == '*') {
+                token.erase(0, 1);
+                out.push_back(vne::io::detail::toLower(token));
+            }
+            start = end + 1U;
+        }
+        return out;
+    }();
+    return extensions;
+}
+
 }  // namespace
 
 namespace vne {
@@ -483,35 +509,6 @@ bool AssimpLoader::loadFileImpl(const std::string& path, Mesh& out_mesh, const A
 
     return has_geometry;
 }
-
-namespace {
-
-/** Extensions (lower case, with the dot) of every importer this Assimp build contains; built once. */
-const std::vector<std::string>& supportedExtensions() {
-    static const std::vector<std::string> extensions = [] {
-        std::string list;  // "*.obj;*.stl;*.ply"
-        Assimp::Importer importer;
-        importer.GetExtensionList(list);
-        std::vector<std::string> out;
-        std::size_t start = 0;
-        while (start <= list.size()) {
-            std::size_t end = list.find(';', start);
-            if (end == std::string::npos) {
-                end = list.size();
-            }
-            std::string token = list.substr(start, end - start);
-            if (token.size() > 1U && token.front() == '*') {
-                token.erase(0, 1);
-                out.push_back(vne::io::detail::toLower(token));
-            }
-            start = end + 1U;
-        }
-        return out;
-    }();
-    return extensions;
-}
-
-}  // namespace
 
 bool AssimpLoader::isExtensionSupported(const std::string& path) const {
     const std::string ext = vne::io::detail::lowerExtension(path);

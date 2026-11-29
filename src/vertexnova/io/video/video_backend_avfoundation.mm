@@ -10,8 +10,9 @@
 
 /**
  * @file video_backend_avfoundation.mm
- * @brief AVFoundation video backend, also defining createVideoSource() for VNEIO_VIDEO_BACKEND=avfoundation: AVAssetReader for files (decoded on the polling thread) and
- *        AVCaptureSession for the camera (frames arrive on a capture queue).
+ * @brief AVFoundation video backend, also defining createVideoSource() for VNEIO_VIDEO_BACKEND=avfoundation:
+ * AVAssetReader for files (decoded on the polling thread) and AVCaptureSession for the camera (frames arrive on a
+ * capture queue).
  */
 
 #include "vertexnova/io/video/video_source.h"
@@ -43,8 +44,11 @@ CREATE_VNE_LOGGER_CATEGORY("vne.io.video.avfoundation")
 @property(nonatomic, assign) void* owner;
 @end
 
-namespace vne::io::video {
 namespace {
+
+using vne::io::video::IVideoSource;
+using vne::io::video::kMaxVideoFrameSide;
+using vne::io::video::VideoFrame;
 
 [[nodiscard]] bool copyPixelBufferToRgba(CVPixelBufferRef pixel_buffer, VideoFrame& out) {
     if (pixel_buffer == nullptr) {
@@ -332,7 +336,8 @@ struct AvFoundationVideoCaptureBridge {
         CVPixelBufferRef pixel_buffer = CMSampleBufferGetImageBuffer(sample_buffer);
         VideoFrame frame;
         if (copyPixelBufferToRgba(pixel_buffer, frame)) {
-            frame.timestamp_s = std::chrono::duration<double>(std::chrono::steady_clock::now() - owner->camera_start).count();
+            frame.timestamp_s =
+                std::chrono::duration<double>(std::chrono::steady_clock::now() - owner->camera_start).count();
             owner->storeFrame(std::move(frame));
         }
     }
@@ -542,6 +547,8 @@ bool AvFoundationVideoSource::isPlaying() const noexcept {
 
 }  // namespace
 
+namespace vne::io::video {
+
 std::unique_ptr<IVideoSource> createVideoSource() {
     return std::make_unique<AvFoundationVideoSource>();
 }
@@ -556,6 +563,6 @@ const char* videoBackendName() noexcept {
 - (void)captureOutput:(AVCaptureOutput*)output
     didOutputSampleBuffer:(CMSampleBufferRef)sampleBuffer
            fromConnection:(AVCaptureConnection*)connection {
-    vne::io::video::AvFoundationVideoCaptureBridge::onSample(self.owner, sampleBuffer);
+    AvFoundationVideoCaptureBridge::onSample(self.owner, sampleBuffer);
 }
 @end

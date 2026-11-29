@@ -19,9 +19,10 @@
 
 CREATE_VNE_LOGGER_CATEGORY("vne.io.video.null_source")
 
-namespace vne::io::video {
-
 namespace {
+
+using vne::io::video::IVideoSource;
+using vne::io::video::VideoFrame;
 
 /** Always fails open*(); used when no backend is available. */
 class NullVideoSource final : public IVideoSource {
@@ -43,6 +44,8 @@ class NullVideoSource final : public IVideoSource {
 };
 
 }  // namespace
+
+namespace vne::io::video {
 
 std::unique_ptr<IVideoSource> createNullVideoSource() {
     return std::make_unique<NullVideoSource>();

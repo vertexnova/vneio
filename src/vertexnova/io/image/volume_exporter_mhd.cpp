@@ -29,11 +29,8 @@ CREATE_VNE_LOGGER_CATEGORY("vne.io.image.volume_exporter_mhd")
 
 constexpr int kMetaImageSpatialDims = 3;
 
-}  // namespace
-
-namespace vne::image {
-
-namespace {
+using vne::image::Volume;
+using vne::image::VolumePixelType;
 
 void setError(std::string* out_error, const std::string& msg) {
     if (out_error) {
@@ -71,6 +68,8 @@ std::string dirname(const std::string& p) {
 }
 
 }  // namespace
+
+namespace vne::image {
 
 bool exportMhd(const std::string& mhd_or_mha_path,
                const Volume& vol,

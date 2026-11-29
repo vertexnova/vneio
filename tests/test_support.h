@@ -23,6 +23,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <random>
 #include <string>
 #include <vector>
 
@@ -64,8 +65,10 @@ class TempDirTest : public ::testing::Test {
    protected:
     void SetUp() override {
         const auto* info = ::testing::UnitTest::GetInstance()->current_test_info();
+        // The per-process id keeps parallel test processes (ctest -j, several build trees) out of each other's way.
+        static const std::string run_id = std::to_string(std::random_device{}());
         dir_ = std::filesystem::temp_directory_path()
-               / (std::string("vneio_") + info->test_suite_name() + "_" + info->name());
+               / (std::string("vneio_") + run_id + "_" + info->test_suite_name() + "_" + info->name());
         std::filesystem::remove_all(dir_);
         std::filesystem::create_directories(dir_);
     }

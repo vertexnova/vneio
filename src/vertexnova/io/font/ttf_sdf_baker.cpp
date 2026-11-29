@@ -36,9 +36,10 @@
 #define STB_TRUETYPE_IMPLEMENTATION
 #include "stb_truetype.h"
 
-namespace vne::io::font {
-
 namespace {
+
+using vne::io::font::FontGlyph;
+using vne::io::font::SdfBakeOptions;
 
 constexpr std::size_t kMaxFontBytes = 64U * 1024U * 1024U;
 constexpr std::size_t kMaxCodepoints = 20000U;
@@ -178,6 +179,8 @@ struct BakedGlyph {
 }
 
 }  // namespace
+
+namespace vne::io::font {
 
 vne::io::LoadResult<FontAtlas> bakeSdfAtlas(std::span<const std::uint8_t> ttf, const SdfBakeOptions& options) {
     vne::io::LoadResult<FontAtlas> result;

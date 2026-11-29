@@ -196,12 +196,12 @@ EM_JS(int, vneWebVideoReadFrame, (std::uint8_t* dst, int capacity), {
     return 1;
 });
 
-}  // namespace
 // clang-format on
 
-namespace vne::io::video {
+using vne::io::video::IVideoSource;
+using vne::io::video::kMaxVideoFrameSide;
+using vne::io::video::VideoFrame;
 
-namespace {
 /** @brief HTMLVideoElement-backed source for the wasm target. */
 class WebVideoSource final : public IVideoSource {
    public:
@@ -377,6 +377,8 @@ std::optional<VideoFrame> WebVideoSource::pollFrame() {
 }
 
 }  // namespace
+
+namespace vne::io::video {
 
 std::unique_ptr<IVideoSource> createVideoSource() {
     return std::make_unique<WebVideoSource>();

@@ -47,6 +47,37 @@ using namespace vne::image;
 using vne::io::test::getTestdataPath;
 using vne::io::test::TempDirTest;
 
+namespace {
+
+const std::string kFlat = getTestdataPath("volumes/archives/flat_4x4x4_uint8.bin-gz");
+const std::string kBomb = getTestdataPath("volumes/archives/bomb_4x4x4_uint8.bin-gz");
+
+std::vector<std::uint8_t> readAll(const std::string& path) {
+    std::ifstream f(path, std::ios::binary);
+    return {std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>()};
+}
+
+/** Independent reference for volumeByteCount: exact limb arithmetic with early exit, no division. */
+bool referenceVolumeBytes(std::int64_t w, std::int64_t h, std::int64_t d, std::int64_t bpv, std::uint64_t& out) {
+    if (w <= 0 || h <= 0 || d <= 0 || bpv <= 0) {
+        return false;
+    }
+    std::uint64_t total = static_cast<std::uint64_t>(bpv);
+    for (const std::int64_t factor : {w, h, d}) {
+        std::uint64_t hi = 0;
+        std::uint64_t lo = 0;
+        vne::io::test::mulFull(total, static_cast<std::uint64_t>(factor), hi, lo);
+        if (hi != 0U || lo > vne::io::kMaxVolumeBytes) {
+            return false;
+        }
+        total = lo;
+    }
+    out = total;
+    return true;
+}
+
+}  // namespace
+
 TEST(SafeSize, NormalVolume) {
     std::uint64_t out = 0;
     EXPECT_TRUE(volumeByteCount(512, 512, 300, 2, out));
@@ -118,18 +149,6 @@ TEST(ReferencedPath, DotsInsideNamesAreFine) {
     EXPECT_TRUE(resolveReferencedPath("data/scan.mhd", "./scan.raw").ok());
 }
 
-namespace {
-
-const std::string kFlat = getTestdataPath("volumes/archives/flat_4x4x4_uint8.bin-gz");
-const std::string kBomb = getTestdataPath("volumes/archives/bomb_4x4x4_uint8.bin-gz");
-
-std::vector<std::uint8_t> readAll(const std::string& path) {
-    std::ifstream f(path, std::ios::binary);
-    return {std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>()};
-}
-
-}  // namespace
-
 // ---- Compression ----
 
 TEST(Compression, InflateExactRejectsCutTrailer) {
@@ -157,29 +176,6 @@ TEST(Compression, DecompressGzipHonorsOutputCap) {
 }
 
 // ---- Property tests (deterministic seeds) ----
-
-namespace {
-
-/** Independent reference for volumeByteCount: exact limb arithmetic with early exit, no division. */
-bool referenceVolumeBytes(std::int64_t w, std::int64_t h, std::int64_t d, std::int64_t bpv, std::uint64_t& out) {
-    if (w <= 0 || h <= 0 || d <= 0 || bpv <= 0) {
-        return false;
-    }
-    std::uint64_t total = static_cast<std::uint64_t>(bpv);
-    for (const std::int64_t factor : {w, h, d}) {
-        std::uint64_t hi = 0;
-        std::uint64_t lo = 0;
-        vne::io::test::mulFull(total, static_cast<std::uint64_t>(factor), hi, lo);
-        if (hi != 0U || lo > vne::io::kMaxVolumeBytes) {
-            return false;
-        }
-        total = lo;
-    }
-    out = total;
-    return true;
-}
-
-}  // namespace
 
 TEST(VolumeByteCountProperty, MatchesAnIndependentReferenceOnRandomAndBoundaryInputs) {
     vne::io::test::Rng rng(0xB17E5);

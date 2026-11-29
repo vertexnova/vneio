@@ -69,7 +69,21 @@ if [[ -n "$ascii_hits" ]]; then
     status=1
 fi
 
+# 4. One anonymous namespace per file, at the top, before any named namespace ----------------------------
+while IFS= read -r -d '' f; do
+    count="$(grep -c '^namespace {' "$f" || true)"
+    first_anon="$(grep -n '^namespace {' "$f" | head -1 | cut -d: -f1 || true)"
+    first_named="$(grep -n '^namespace [A-Za-z_][A-Za-z_:]* {' "$f" | head -1 | cut -d: -f1 || true)"
+    if ((count > 1)); then
+        echo "FAIL: $f has $count anonymous namespaces (merge them into one at the top)"
+        status=1
+    elif ((count == 1)) && [[ -n "$first_named" ]] && ((first_anon > first_named)); then
+        echo "FAIL: $f: the anonymous namespace must come before the named namespace"
+        status=1
+    fi
+done < <(find src tests examples \( -name '*.cpp' -o -name '*.mm' \) -print0)
+
 if ((status == 0)); then
-    echo "OK: no preprocessor conditionals, standard banners, ASCII-only text"
+    echo "OK: no preprocessor conditionals, standard banners, one anonymous namespace per file, ASCII-only text"
 fi
 exit $status

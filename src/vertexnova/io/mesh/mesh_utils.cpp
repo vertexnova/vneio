@@ -27,8 +27,6 @@
 #include <unordered_set>
 #include <utility>
 
-namespace vne::mesh {
-
 namespace {
 
 constexpr float kPi = 3.14159265358979323846F;
@@ -46,6 +44,8 @@ struct PositionKeyHash {
 };
 
 }  // namespace
+
+namespace vne::mesh {
 
 void recomputeBounds(Mesh& mesh) noexcept {
     if (mesh.vertices.empty()) {

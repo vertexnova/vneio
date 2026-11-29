@@ -69,6 +69,24 @@ class MsdfFixture : public TempDirTest {
     fs::path dir_;
 };
 
+const std::string kGoodBody = R"("atlas":{"type":"sdf","width":8,"height":8},"glyphs":[{"unicode":65,"advance":1}])";
+
+ErrorCode parseCode(const std::string& json) {
+    return parseMsdfAtlasJson(json).status.code;
+}
+
+std::vector<std::uint8_t> readFont() {
+    std::ifstream f(getTestdataPath("fonts/Karla-Regular.ttf"), std::ios::binary);
+    return {std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>()};
+}
+
+void putBe32(std::vector<std::uint8_t>& b, std::size_t at, std::uint32_t v) {
+    b[at] = static_cast<std::uint8_t>(v >> 24U);
+    b[at + 1] = static_cast<std::uint8_t>(v >> 16U);
+    b[at + 2] = static_cast<std::uint8_t>(v >> 8U);
+    b[at + 3] = static_cast<std::uint8_t>(v);
+}
+
 }  // namespace
 
 TEST(MsdfRealAtlas, LoadsNotoSansFromMsdfAtlasGen) {
@@ -284,16 +302,6 @@ TEST_F(MsdfFixture, OversizedJsonFileIsRefused) {
 
 // ---- Hostile JSON through the atlas parser (grammar belongs to RapidJSON; limits and mapping to VneIo) ----
 
-namespace {
-
-const std::string kGoodBody = R"("atlas":{"type":"sdf","width":8,"height":8},"glyphs":[{"unicode":65,"advance":1}])";
-
-ErrorCode parseCode(const std::string& json) {
-    return parseMsdfAtlasJson(json).status.code;
-}
-
-}  // namespace
-
 TEST(MsdfJson, AcceptsBomAndWhitespace) {
     EXPECT_TRUE(parseMsdfAtlasJson("\xEF\xBB\xBF \n{" + kGoodBody + "}\n").ok());
 }
@@ -358,22 +366,6 @@ TEST(MsdfJson, OversizedTextIsRefused) {
     const std::string big = "{" + kGoodBody + ",\"pad\":\"" + std::string(17U * 1024U * 1024U, 'x') + "\"}";
     EXPECT_EQ(parseCode(big), ErrorCode::eDataCorrupt);
 }
-
-namespace {
-
-std::vector<std::uint8_t> readFont() {
-    std::ifstream f(getTestdataPath("fonts/Karla-Regular.ttf"), std::ios::binary);
-    return {std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>()};
-}
-
-void putBe32(std::vector<std::uint8_t>& b, std::size_t at, std::uint32_t v) {
-    b[at] = static_cast<std::uint8_t>(v >> 24U);
-    b[at + 1] = static_cast<std::uint8_t>(v >> 16U);
-    b[at + 2] = static_cast<std::uint8_t>(v >> 8U);
-    b[at + 3] = static_cast<std::uint8_t>(v);
-}
-
-}  // namespace
 
 TEST(TtfBaker, BakesPrintableAsciiFromKarla) {
     const auto r = loadTtfSdfAtlas(getTestdataPath("fonts/Karla-Regular.ttf"));

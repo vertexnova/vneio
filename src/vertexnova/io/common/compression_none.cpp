@@ -19,10 +19,6 @@
 #include <span>
 #include <vector>
 
-namespace vne {
-namespace io {
-namespace compression {
-
 namespace {
 
 LoadResult<std::vector<std::uint8_t>> notAvailable() {
@@ -35,6 +31,10 @@ LoadResult<std::vector<std::uint8_t>> notAvailable() {
 }
 
 }  // namespace
+
+namespace vne {
+namespace io {
+namespace compression {
 
 bool gzipSupported() noexcept {
     return false;

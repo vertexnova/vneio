@@ -25,11 +25,9 @@
 #include <string>
 #include <vector>
 
-namespace vne::io::examples {
-
-int runVolumePreviewExample();
-
 namespace {
+
+using vne::io::examples::tmpPath;
 
 /** Saves @p gray (w x h, 1 byte per pixel) enlarged by @p scale so small volumes are visible. */
 bool saveGray(const std::string& name, const std::vector<std::uint8_t>& gray, int w, int h, int scale) {
@@ -44,6 +42,10 @@ bool saveGray(const std::string& name, const std::vector<std::uint8_t>& gray, in
 }
 
 }  // namespace
+
+namespace vne::io::examples {
+
+int runVolumePreviewExample();
 
 int runVolumePreviewExample() {
     LoggingGuard logging_guard;

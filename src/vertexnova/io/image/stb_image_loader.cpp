@@ -28,8 +28,6 @@
 namespace vne {
 namespace image {
 
-namespace {}  // namespace
-
 bool StbImageLoader::isExtensionSupported(const std::string& path) {
     std::string ext = vne::io::detail::lowerExtension(path);
     return ext == ".png" || ext == ".jpg" || ext == ".jpeg" || ext == ".bmp" || ext == ".tga" || ext == ".hdr";

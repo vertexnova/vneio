@@ -62,9 +62,100 @@ using namespace vne::image;
 using vne::io::test::TempDirTest;
 
 namespace {
+
 const std::string kMeshPath = getTestdataPath("meshes/minimal.stl");
 const std::string kNonExistentPath = getTestdataPath("meshes/does_not_exist.stl");
 const std::string kInvalidMeshPath = getTestdataPath("meshes/invalid_mesh.stl");
+
+class MeshSafetyTest : public ::testing::Test {
+   protected:
+    void SetUp() override {
+        const auto* info = ::testing::UnitTest::GetInstance()->current_test_info();
+        dir_ = fs::temp_directory_path() / (std::string("vneio_mesh_safety_") + info->name());
+        fs::remove_all(dir_);
+        fs::create_directories(dir_);
+    }
+    void TearDown() override { fs::remove_all(dir_); }
+
+    std::string write(const std::string& name, const std::string& text) const {
+        const std::string p = (dir_ / name).string();
+        std::ofstream f(p, std::ios::binary);
+        f << text;
+        return p;
+    }
+
+    fs::path dir_;
+};
+
+/** Every index in a loaded mesh must address an existing vertex. */
+void expectAllIndicesInRange(const Mesh& mesh) {
+    const std::size_t vertex_count = mesh.vertices.size();
+    for (const std::uint32_t index : mesh.indices) {
+        ASSERT_LT(index, vertex_count);
+    }
+}
+
+/** Two triangles sharing an edge at the given dihedral angle; vertices are duplicated per face (flat shading). */
+Mesh makeFoldedQuad(float fold_degrees) {
+    const float a = fold_degrees * 3.14159265358979F / 180.0F;
+    // Face 1 lies in the XY plane (z=0); face 2 is rotated about the shared edge x=0 (the Y axis).
+    const float bx = std::cos(a);
+    const float bz = std::sin(a);
+    Mesh m;
+    m.vertices.resize(6);
+    const float pos[6][3] = {{0, 0, 0}, {1, 0, 0}, {0, 1, 0}, {0, 0, 0}, {0, 1, 0}, {-bx, 0, bz}};
+    for (int i = 0; i < 6; ++i) {
+        for (int k = 0; k < 3; ++k) {
+            m.vertices[static_cast<std::size_t>(i)].position[k] = pos[i][k];
+        }
+    }
+    m.indices = {0, 1, 2, 3, 4, 5};
+    Material mat;
+    mat.name = "m";
+    m.materials.push_back(mat);
+    m.parts.push_back(Submesh{0, 6, 0});
+    // Flat per-face normals.
+    for (std::size_t f = 0; f < 2; ++f) {
+        const auto& p0 = m.vertices[f * 3].position;
+        const auto& p1 = m.vertices[f * 3 + 1].position;
+        const auto& p2 = m.vertices[f * 3 + 2].position;
+        const float e1[3] = {p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]};
+        const float e2[3] = {p2[0] - p0[0], p2[1] - p0[1], p2[2] - p0[2]};
+        float n[3] = {e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]};
+        const float len = std::sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+        for (std::size_t k = 0; k < 3; ++k) {
+            for (int c = 0; c < 3; ++c) {
+                m.vertices[f * 3 + k].normal[c] = n[c] / len;
+            }
+        }
+    }
+    m.has_normals = true;
+    return m;
+}
+
+float dot(const float* a, const float* b) {
+    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+}
+
+/** Two separate triangles, one per material ("body" and "Glass"). */
+Mesh makeTwoMaterialMesh() {
+    Mesh m;
+    m.vertices.resize(6);
+    for (std::size_t i = 0; i < 6; ++i) {
+        m.vertices[i].position[0] = static_cast<float>(i);
+        m.vertices[i].position[1] = static_cast<float>(i) * 2.0f;
+    }
+    m.indices = {0, 1, 2, 3, 4, 5};
+    Material body;
+    body.name = "body";
+    Material glass;
+    glass.name = "Glass";
+    m.materials = {body, glass};
+    m.parts = {Submesh{0, 3, 0}, Submesh{3, 3, 1}};
+    m.has_normals = true;
+    return m;
+}
+
 }  // namespace
 
 class MeshLoaderTest : public ::testing::Test {
@@ -319,38 +410,6 @@ TEST_F(MeshLoaderTest, AssetIOUnsupportedFormatReturnsError) {
 
 // Regression tests: malformed meshes must be rejected, never produce indices outside the vertex buffer.
 
-namespace {
-
-class MeshSafetyTest : public ::testing::Test {
-   protected:
-    void SetUp() override {
-        const auto* info = ::testing::UnitTest::GetInstance()->current_test_info();
-        dir_ = fs::temp_directory_path() / (std::string("vneio_mesh_safety_") + info->name());
-        fs::remove_all(dir_);
-        fs::create_directories(dir_);
-    }
-    void TearDown() override { fs::remove_all(dir_); }
-
-    std::string write(const std::string& name, const std::string& text) const {
-        const std::string p = (dir_ / name).string();
-        std::ofstream f(p, std::ios::binary);
-        f << text;
-        return p;
-    }
-
-    fs::path dir_;
-};
-
-/** Every index in a loaded mesh must address an existing vertex. */
-void expectAllIndicesInRange(const Mesh& mesh) {
-    const std::size_t vertex_count = mesh.vertices.size();
-    for (const std::uint32_t index : mesh.indices) {
-        ASSERT_LT(index, vertex_count);
-    }
-}
-
-}  // namespace
-
 TEST_F(MeshSafetyTest, ValidObjLoadsWithInRangeIndices) {
     const std::string p = write("tri.obj", "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n");
     AssimpLoader loader;
@@ -413,52 +472,6 @@ TEST(AssimpExtensions, CaseInsensitiveAndRejectsUnknown) {
 
 // ---- Mesh helpers ----
 
-namespace {
-
-/** Two triangles sharing an edge at the given dihedral angle; vertices are duplicated per face (flat shading). */
-Mesh makeFoldedQuad(float fold_degrees) {
-    const float a = fold_degrees * 3.14159265358979F / 180.0F;
-    // Face 1 lies in the XY plane (z=0); face 2 is rotated about the shared edge x=0 (the Y axis).
-    const float bx = std::cos(a);
-    const float bz = std::sin(a);
-    Mesh m;
-    m.vertices.resize(6);
-    const float pos[6][3] = {{0, 0, 0}, {1, 0, 0}, {0, 1, 0}, {0, 0, 0}, {0, 1, 0}, {-bx, 0, bz}};
-    for (int i = 0; i < 6; ++i) {
-        for (int k = 0; k < 3; ++k) {
-            m.vertices[static_cast<std::size_t>(i)].position[k] = pos[i][k];
-        }
-    }
-    m.indices = {0, 1, 2, 3, 4, 5};
-    Material mat;
-    mat.name = "m";
-    m.materials.push_back(mat);
-    m.parts.push_back(Submesh{0, 6, 0});
-    // Flat per-face normals.
-    for (std::size_t f = 0; f < 2; ++f) {
-        const auto& p0 = m.vertices[f * 3].position;
-        const auto& p1 = m.vertices[f * 3 + 1].position;
-        const auto& p2 = m.vertices[f * 3 + 2].position;
-        const float e1[3] = {p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]};
-        const float e2[3] = {p2[0] - p0[0], p2[1] - p0[1], p2[2] - p0[2]};
-        float n[3] = {e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]};
-        const float len = std::sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
-        for (std::size_t k = 0; k < 3; ++k) {
-            for (int c = 0; c < 3; ++c) {
-                m.vertices[f * 3 + k].normal[c] = n[c] / len;
-            }
-        }
-    }
-    m.has_normals = true;
-    return m;
-}
-
-float dot(const float* a, const float* b) {
-    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-}
-
-}  // namespace
-
 TEST(MeshSmooth, GentleFoldIsAveragedAcrossTheSharedEdge) {
     Mesh m = makeFoldedQuad(20.0f);  // normals differ by 20 degrees
     smoothNormals(m, 30.0f);
@@ -487,29 +500,6 @@ TEST(MeshSmooth, InvalidAngleLeavesMeshUntouched) {
         EXPECT_EQ(std::memcmp(m.vertices[i].normal, copy.vertices[i].normal, sizeof(float) * 3), 0);
     }
 }
-
-namespace {
-
-/** Two separate triangles, one per material ("body" and "Glass"). */
-Mesh makeTwoMaterialMesh() {
-    Mesh m;
-    m.vertices.resize(6);
-    for (std::size_t i = 0; i < 6; ++i) {
-        m.vertices[i].position[0] = static_cast<float>(i);
-        m.vertices[i].position[1] = static_cast<float>(i) * 2.0f;
-    }
-    m.indices = {0, 1, 2, 3, 4, 5};
-    Material body;
-    body.name = "body";
-    Material glass;
-    glass.name = "Glass";
-    m.materials = {body, glass};
-    m.parts = {Submesh{0, 3, 0}, Submesh{3, 3, 1}};
-    m.has_normals = true;
-    return m;
-}
-
-}  // namespace
 
 TEST(MeshFilter, ExtractMaterialCompactsVerticesAndIgnoresCase) {
     const Mesh m = makeTwoMaterialMesh();

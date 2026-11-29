@@ -23,10 +23,6 @@
 #include <cmath>
 #include <string>
 
-namespace vne::io::examples {
-
-int runMeshProcessingExample();
-
 namespace {
 
 /** Two quads sharing an edge: a 40-degree fold, with a different material on each half. */
@@ -78,6 +74,10 @@ float dot(const float* a, const float* b) {
 }
 
 }  // namespace
+
+namespace vne::io::examples {
+
+int runMeshProcessingExample();
 
 int runMeshProcessingExample() {
     LoggingGuard logging_guard;

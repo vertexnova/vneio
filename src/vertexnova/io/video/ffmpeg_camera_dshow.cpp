@@ -27,8 +27,6 @@ extern "C" {
 #include <libavdevice/avdevice.h>
 }
 
-namespace vne::io::video::detail {
-
 namespace {
 
 [[nodiscard]] std::string wideToUtf8(const wchar_t* wide) {
@@ -107,6 +105,8 @@ namespace {
 }
 
 }  // namespace
+
+namespace vne::io::video::detail {
 
 void registerCameraDevices() {
     avdevice_register_all();

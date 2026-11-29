@@ -25,9 +25,11 @@
 #include <system_error>
 #include <type_traits>
 
-namespace vne::image {
-
 namespace {
+
+using vne::image::TarSliceVolumeLayout;
+using vne::image::Volume;
+using vne::image::VolumePixelType;
 
 /** Calls @p fn(static_cast<T>*) for the volume's scalar type; returns false for an unknown type. */
 template<typename Fn>
@@ -73,7 +75,23 @@ double readAs(const Volume& v, std::size_t i) {
     return static_cast<double>(value);
 }
 
+TarSliceVolumeLayout stanfordSlices(const char* prefix, int depth) {
+    TarSliceVolumeLayout layout;
+    layout.member_prefix = prefix;
+    layout.width = 256;
+    layout.height = 256;
+    layout.depth = depth;
+    layout.pixel_type = VolumePixelType::eUint16;
+    layout.big_endian = true;
+    layout.spacing[0] = 1.0f;
+    layout.spacing[1] = 1.0f;
+    layout.spacing[2] = 2.0f;
+    return layout;
+}
+
 }  // namespace
+
+namespace vne::image {
 
 std::optional<ValueRange> computeValueRange(const Volume& volume) {
     if (!scannable(volume)) {
@@ -148,24 +166,6 @@ std::string resolveVolumeArchiveVariant(const std::string& path) {
 }
 
 namespace volume_presets {
-
-namespace {
-
-TarSliceVolumeLayout stanfordSlices(const char* prefix, int depth) {
-    TarSliceVolumeLayout layout;
-    layout.member_prefix = prefix;
-    layout.width = 256;
-    layout.height = 256;
-    layout.depth = depth;
-    layout.pixel_type = VolumePixelType::eUint16;
-    layout.big_endian = true;
-    layout.spacing[0] = 1.0f;
-    layout.spacing[1] = 1.0f;
-    layout.spacing[2] = 2.0f;
-    return layout;
-}
-
-}  // namespace
 
 TarSliceVolumeLayout stanfordCTHead() {
     return stanfordSlices("CThead.", 113);

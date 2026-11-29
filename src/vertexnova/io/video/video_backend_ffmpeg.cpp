@@ -45,9 +45,11 @@ extern "C" {
 
 CREATE_VNE_LOGGER_CATEGORY("vne.io.video.ffmpeg")
 
-namespace vne::io::video {
-
 namespace {
+
+using vne::io::video::IVideoSource;
+using vne::io::video::kMaxVideoFrameSide;
+using vne::io::video::VideoFrame;
 
 [[nodiscard]] std::string avErrorString(const int err) {
     char buf[AV_ERROR_MAX_STRING_SIZE];
@@ -537,7 +539,7 @@ struct FfmpegVideoSource::Impl {
 
 FfmpegVideoSource::FfmpegVideoSource()
     : impl_(std::make_unique<Impl>()) {
-    detail::registerCameraDevices();
+    vne::io::video::detail::registerCameraDevices();
 }
 
 FfmpegVideoSource::~FfmpegVideoSource() {
@@ -569,7 +571,7 @@ bool FfmpegVideoSource::openFile(const std::string& path) {
 bool FfmpegVideoSource::openCamera() {
     close();
 
-    const detail::CameraSpec spec = detail::defaultCameraSpec();
+    const vne::io::video::detail::CameraSpec spec = vne::io::video::detail::defaultCameraSpec();
     if (spec.input_format.empty()) {
         VNE_LOG_WARN << "FfmpegVideoSource::openCamera: no camera support in this build or platform";
         return false;
@@ -648,6 +650,8 @@ bool FfmpegVideoSource::isPlaying() const noexcept {
 }
 
 }  // namespace
+
+namespace vne::io::video {
 
 std::unique_ptr<IVideoSource> createVideoSource() {
     return std::make_unique<FfmpegVideoSource>();

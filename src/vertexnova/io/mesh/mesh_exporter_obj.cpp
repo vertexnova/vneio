@@ -24,8 +24,6 @@
 #include <sstream>
 #include <filesystem>
 
-namespace vne::mesh {
-
 namespace {
 
 std::string dirname(const std::string& p) {
@@ -45,6 +43,8 @@ void setError(std::string* out_error, const std::string& msg) {
 }
 
 }  // namespace
+
+namespace vne::mesh {
 
 bool exportObj(const std::string& obj_path, const Mesh& mesh, const ObjExportOptions& opts, std::string* out_error) {
     if (mesh.vertices.empty() || mesh.indices.empty()) {

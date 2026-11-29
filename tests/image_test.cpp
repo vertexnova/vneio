@@ -60,10 +60,14 @@ using namespace vne::mesh;
 using vne::io::test::TempDirTest;
 
 namespace {
+
 const std::string kTestImagePath = getTestdataPath("textures/sample.png");
 const std::string kNonExistentPath = getTestdataPath("textures/does_not_exist.png");
 
 const std::string kTestOutputDir = VNEIO_TEST_OUTPUT_DIR;
+
+class ImageFormatTest : public TempDirTest {};
+
 }  // namespace
 
 class ImageTest : public ::testing::Test {
@@ -459,12 +463,6 @@ TEST(Concurrency, ImageLoadsWithDifferentFlipFlagsDoNotInterfere) {
 }
 
 // ---- Decoder surface: only the documented formats, with bounded sizes ----
-
-namespace {
-
-class ImageFormatTest : public TempDirTest {};
-
-}  // namespace
 
 TEST_F(ImageFormatTest, DocumentedFormatsRoundTripThroughTheirWriters) {
     std::vector<std::uint8_t> pixels(8 * 8 * 3);

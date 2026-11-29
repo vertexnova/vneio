@@ -29,12 +29,8 @@ CREATE_VNE_LOGGER_CATEGORY("vne.io.image.volume_exporter_nrrd")
 
 constexpr int kSpatialDimension3 = 3;
 
-/** Row-major 3x3 direction matrix linear index (0-based row/col). */
-}  // namespace
-
-namespace vne::image {
-
-namespace {
+using vne::image::Volume;
+using vne::image::VolumePixelType;
 
 void setError(std::string* out_error, const std::string& msg) {
     if (out_error) {
@@ -72,6 +68,8 @@ std::string dirname(const std::string& p) {
 }
 
 }  // namespace
+
+namespace vne::image {
 
 bool exportNrrd(const std::string& nrrd_or_nhdr_path,
                 const Volume& vol,
