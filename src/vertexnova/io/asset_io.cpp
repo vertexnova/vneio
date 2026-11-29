@@ -1,7 +1,16 @@
 /* ---------------------------------------------------------------------
  * Copyright (c) 2025 Ajeet Singh Yadav. All rights reserved.
- * Licensed under the Apache License, Version 2.0 (the "License").
- * ----------------------------------------------------------------------
+ * Licensed under the Apache License, Version 2.0 (the "License")
+ *
+ * Author:    Ajeet Singh Yadav
+ * Created:   January 2026
+ *
+ * Autodoc:   yes
+ * ---------------------------------------------------------------------- */
+
+/**
+ * @file asset_io.cpp
+ * @brief AssetIO: registry that routes load requests to the registered image, mesh, volume and DICOM loaders.
  */
 
 #include "vertexnova/io/asset_io.h"

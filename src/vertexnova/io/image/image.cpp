@@ -6,7 +6,11 @@
  * Created:   June 2025
  *
  * Autodoc:   yes
- * ----------------------------------------------------------------------
+ * ---------------------------------------------------------------------- */
+
+/**
+ * @file image.cpp
+ * @brief 2D image class and stb_image based load/save/resize helpers.
  */
 
 #include "vertexnova/io/image/image.h"

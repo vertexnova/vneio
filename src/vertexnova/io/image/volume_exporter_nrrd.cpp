@@ -1,9 +1,16 @@
 /* ---------------------------------------------------------------------
  * Copyright (c) 2025 Ajeet Singh Yadav. All rights reserved.
- * Licensed under the Apache License, Version 2.0 (the "License").
+ * Licensed under the Apache License, Version 2.0 (the "License")
  *
- * NRRD exporter (raw encoding only).
- * ----------------------------------------------------------------------
+ * Author:    Ajeet Singh Yadav
+ * Created:   January 2026
+ *
+ * Autodoc:   yes
+ * ---------------------------------------------------------------------- */
+
+/**
+ * @file volume_exporter_nrrd.cpp
+ * @brief NRRD exporter (raw encoding only).
  */
 
 #include "vertexnova/io/image/volume_exporter.h"

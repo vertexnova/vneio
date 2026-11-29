@@ -6,7 +6,11 @@
  * Created:   January 2026
  *
  * Autodoc:   yes
- * ----------------------------------------------------------------------
+ * ---------------------------------------------------------------------- */
+
+/**
+ * @file volume_test.cpp
+ * @brief Volume type, NRRD/MetaImage loading and export round-trip tests.
  */
 
 #include "vertexnova/io/image/volume.h"

@@ -6,7 +6,11 @@
  * Created:   June 2025
  *
  * Autodoc:   yes
- * ----------------------------------------------------------------------
+ * ---------------------------------------------------------------------- */
+
+/**
+ * @file image_test.cpp
+ * @brief Image class and image_utils tests.
  */
 
 #include "vertexnova/io/image/image.h"

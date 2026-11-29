@@ -107,6 +107,9 @@ jobs:
       - name: Check for preprocessor conditionals
         run: bash scripts/check_no_ifdef.sh
 
+      - name: Check file banners
+        run: bash scripts/check_file_banners.sh
+
   commit-lint:
     name: "Pre-checks / commit messages"
     runs-on: ubuntu-latest

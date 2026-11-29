@@ -4,7 +4,13 @@
  *
  * Author:    Ajeet Singh Yadav
  * Created:   November 2026
- * ----------------------------------------------------------------------
+ *
+ * Autodoc:   yes
+ * ---------------------------------------------------------------------- */
+
+/**
+ * @file volume_safety_test.cpp
+ * @brief MetaImage and NRRD safety tests: standard layout, hostile headers, path traversal, real checkerboard data.
  */
 
 // Regression tests for loader safety: standard MetaImage layout, overflowing / oversized headers,

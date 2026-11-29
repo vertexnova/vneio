@@ -2,7 +2,17 @@
 /* ---------------------------------------------------------------------
  * Copyright (c) 2025 Ajeet Singh Yadav. All rights reserved.
  * Licensed under the Apache License, Version 2.0 (the "License")
+ *
+ * Author:    Ajeet Singh Yadav
+ * Created:   June 2026
+ *
+ * Autodoc:   yes
  * ---------------------------------------------------------------------- */
+
+/**
+ * @file gzip_flat_volume_loader.h
+ * @brief Loader for gzip-wrapped dense volume grids (.bin-gz) with dimensions from the file name or a hint.
+ */
 
 #include "vertexnova/io/export.h"
 #include "vertexnova/io/image/volume.h"

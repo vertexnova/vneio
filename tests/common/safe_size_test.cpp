@@ -4,7 +4,13 @@
  *
  * Author:    Ajeet Singh Yadav
  * Created:   November 2026
- * ----------------------------------------------------------------------
+ *
+ * Autodoc:   yes
+ * ---------------------------------------------------------------------- */
+
+/**
+ * @file safe_size_test.cpp
+ * @brief Tests for volumeByteCount (overflow and size-cap checks).
  */
 
 #include "vertexnova/io/common/safe_size.h"

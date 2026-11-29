@@ -6,7 +6,11 @@
  * Created:   June 2025
  *
  * Autodoc:   yes
- * ----------------------------------------------------------------------
+ * ---------------------------------------------------------------------- */
+
+/**
+ * @file assimp_loader.cpp
+ * @brief Assimp based mesh loader implementation.
  */
 
 #include "vertexnova/io/mesh/assimp_loader.h"

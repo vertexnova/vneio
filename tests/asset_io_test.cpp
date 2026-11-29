@@ -6,7 +6,11 @@
  * Created:   January 2026
  *
  * Autodoc:   yes
- * ----------------------------------------------------------------------
+ * ---------------------------------------------------------------------- */
+
+/**
+ * @file asset_io_test.cpp
+ * @brief AssetIO registry tests: image, volume and mesh loading through registered loaders.
  */
 
 #include "vertexnova/io/asset_io.h"

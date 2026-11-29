@@ -6,7 +6,11 @@
  * Created:   January 2026
  *
  * Autodoc:   yes
- * ----------------------------------------------------------------------
+ * ---------------------------------------------------------------------- */
+
+/**
+ * @file main.cpp
+ * @brief Test entry point (Google Test).
  */
 
 #include <gtest/gtest.h>

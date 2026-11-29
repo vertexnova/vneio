@@ -6,7 +6,11 @@
  * Created:   October 2025
  *
  * Autodoc:   yes
- * ----------------------------------------------------------------------
+ * ---------------------------------------------------------------------- */
+
+/**
+ * @file mesh_loader_test.cpp
+ * @brief AssimpLoader and mesh type tests.
  */
 
 #include "vertexnova/io/asset_io.h"

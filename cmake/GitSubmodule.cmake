@@ -5,6 +5,7 @@
 # Author:    Ajeet Singh Yadav
 # Created:   April 2026
 #
+# Autodoc:   yes
 #==============================================================================
 
 include_guard(GLOBAL)

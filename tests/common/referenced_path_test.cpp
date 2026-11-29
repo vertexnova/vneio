@@ -4,7 +4,13 @@
  *
  * Author:    Ajeet Singh Yadav
  * Created:   November 2026
- * ----------------------------------------------------------------------
+ *
+ * Autodoc:   yes
+ * ---------------------------------------------------------------------- */
+
+/**
+ * @file referenced_path_test.cpp
+ * @brief Tests for resolveReferencedPath (sidecar file names must stay beside the source file).
  */
 
 #include "vertexnova/io/common/referenced_path.h"

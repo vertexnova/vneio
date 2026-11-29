@@ -1,7 +1,17 @@
 /* ---------------------------------------------------------------------
  * Copyright (c) 2025 Ajeet Singh Yadav. All rights reserved.
  * Licensed under the Apache License, Version 2.0 (the "License")
+ *
+ * Author:    Ajeet Singh Yadav
+ * Created:   June 2026
+ *
+ * Autodoc:   yes
  * ---------------------------------------------------------------------- */
+
+/**
+ * @file volume_loader_dispatch.cpp
+ * @brief VolumeLoader implementation: routes a path to the matching volume loader.
+ */
 
 #include "vertexnova/io/image/volume_loader_dispatch.h"
 

@@ -1,7 +1,17 @@
 /* ---------------------------------------------------------------------
  * Copyright (c) 2025 Ajeet Singh Yadav. All rights reserved.
  * Licensed under the Apache License, Version 2.0 (the "License")
+ *
+ * Author:    Ajeet Singh Yadav
+ * Created:   June 2026
+ *
+ * Autodoc:   yes
  * ---------------------------------------------------------------------- */
+
+/**
+ * @file gzip_flat_volume_loader.cpp
+ * @brief Gzip-flat (.bin-gz) volume loader implementation.
+ */
 
 #include "vertexnova/io/image/gzip_flat_volume_loader.h"
 

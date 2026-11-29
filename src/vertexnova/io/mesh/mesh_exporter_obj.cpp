@@ -1,9 +1,16 @@
 /* ---------------------------------------------------------------------
  * Copyright (c) 2025 Ajeet Singh Yadav. All rights reserved.
- * Licensed under the Apache License, Version 2.0 (the "License").
+ * Licensed under the Apache License, Version 2.0 (the "License")
  *
- * OBJ exporter.
- * ----------------------------------------------------------------------
+ * Author:    Ajeet Singh Yadav
+ * Created:   January 2026
+ *
+ * Autodoc:   yes
+ * ---------------------------------------------------------------------- */
+
+/**
+ * @file mesh_exporter_obj.cpp
+ * @brief OBJ exporter.
  */
 
 #include "vertexnova/io/mesh/mesh_exporter.h"

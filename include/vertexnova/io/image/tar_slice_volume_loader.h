@@ -2,7 +2,17 @@
 /* ---------------------------------------------------------------------
  * Copyright (c) 2025 Ajeet Singh Yadav. All rights reserved.
  * Licensed under the Apache License, Version 2.0 (the "License")
+ *
+ * Author:    Ajeet Singh Yadav
+ * Created:   June 2026
+ *
+ * Autodoc:   yes
  * ---------------------------------------------------------------------- */
+
+/**
+ * @file tar_slice_volume_loader.h
+ * @brief Loader for volumes stored as one tar member per slice (.tar, .tar.gz, .tgz).
+ */
 
 #include "vertexnova/io/export.h"
 #include "vertexnova/io/image/volume.h"

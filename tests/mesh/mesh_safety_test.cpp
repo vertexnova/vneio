@@ -4,7 +4,13 @@
  *
  * Author:    Ajeet Singh Yadav
  * Created:   November 2026
- * ----------------------------------------------------------------------
+ *
+ * Autodoc:   yes
+ * ---------------------------------------------------------------------- */
+
+/**
+ * @file mesh_safety_test.cpp
+ * @brief Mesh safety tests: out-of-range indices and material indices are rejected.
  */
 
 // Regression tests: malformed meshes must be rejected, never produce indices outside the vertex buffer.

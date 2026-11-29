@@ -2,7 +2,17 @@
 /* ---------------------------------------------------------------------
  * Copyright (c) 2025 Ajeet Singh Yadav. All rights reserved.
  * Licensed under the Apache License, Version 2.0 (the "License")
+ *
+ * Author:    Ajeet Singh Yadav
+ * Created:   June 2026
+ *
+ * Autodoc:   yes
  * ---------------------------------------------------------------------- */
+
+/**
+ * @file compression.h
+ * @brief Gzip/zlib decompression API (implemented by compression_zlib.cpp or, without zlib, compression_none.cpp).
+ */
 
 #include "vertexnova/io/export.h"
 #include "vertexnova/io/load_request.h"

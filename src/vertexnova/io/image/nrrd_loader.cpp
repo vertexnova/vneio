@@ -4,7 +4,13 @@
  *
  * Author:    Ajeet Singh Yadav
  * Created:   January 2026
- * ----------------------------------------------------------------------
+ *
+ * Autodoc:   yes
+ * ---------------------------------------------------------------------- */
+
+/**
+ * @file nrrd_loader.cpp
+ * @brief NRRD volume loader implementation (NrrdIO).
  */
 
 #include "vertexnova/io/image/nrrd_loader.h"

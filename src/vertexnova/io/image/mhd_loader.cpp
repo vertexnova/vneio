@@ -4,7 +4,13 @@
  *
  * Author:    Ajeet Singh Yadav
  * Created:   January 2026
- * ----------------------------------------------------------------------
+ *
+ * Autodoc:   yes
+ * ---------------------------------------------------------------------- */
+
+/**
+ * @file mhd_loader.cpp
+ * @brief MetaImage (.mhd/.mha) volume loader implementation.
  */
 
 #include "vertexnova/io/image/mhd_loader.h"

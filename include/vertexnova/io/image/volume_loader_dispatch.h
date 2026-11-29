@@ -2,7 +2,17 @@
 /* ---------------------------------------------------------------------
  * Copyright (c) 2025 Ajeet Singh Yadav. All rights reserved.
  * Licensed under the Apache License, Version 2.0 (the "License")
+ *
+ * Author:    Ajeet Singh Yadav
+ * Created:   June 2026
+ *
+ * Autodoc:   yes
  * ---------------------------------------------------------------------- */
+
+/**
+ * @file volume_loader_dispatch.h
+ * @brief VolumeLoader: picks the right volume loader (NRRD, MetaImage, tar slices, gzip flat) for a path.
+ */
 
 #include "vertexnova/io/export.h"
 #include "vertexnova/io/image/gzip_flat_volume_loader.h"
