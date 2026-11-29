@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.8.1](https://github.com/vertexnova/vneio/compare/v1.8.0...v1.8.1) (2026-11-29)
+
+
+### Bug Fixes
+
+* **safety:** harden every volume/mesh loader against hostile input ([#25](https://github.com/vertexnova/vneio/issues/25)) ([7c211d1](https://github.com/vertexnova/vneio/commit/7c211d15a1ed97948d4a8b57c7e28fb25badcbc1))
+
 ## [1.8.0](https://github.com/vertexnova/vneio/compare/v1.7.0...v1.8.0) (2026-10-02)
 
 
