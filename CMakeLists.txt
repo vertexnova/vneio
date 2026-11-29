@@ -252,6 +252,14 @@ function(vneio_configure_component target_name export_name)
                 CXX_VISIBILITY_PRESET hidden
                 VISIBILITY_INLINES_HIDDEN ON
             )
+            # Installed libraries find their siblings (the other vneio libraries and libvnelogging) in their own
+            # directory. Without this the install step empties the runtime path, and on Linux a library's
+            # dependencies are searched with that library's RUNPATH, not the executable's.
+            if(APPLE)
+                set_target_properties(${target_name} PROPERTIES INSTALL_RPATH "@loader_path")
+            else()
+                set_target_properties(${target_name} PROPERTIES INSTALL_RPATH "$ORIGIN")
+            endif()
         endif()
     endif()
     if(MSVC)
@@ -709,8 +717,9 @@ foreach(_vneio_component IN ITEMS vneio_mesh vneio_image vneio_font vneio_video 
         list(APPEND VNEIO_INSTALL_TARGETS ${_vneio_component})
     endif()
 endforeach()
-# A static vneio_image links in-tree NrrdIO / stb_image (when not merged as OBJECT): export them too.
-if(TARGET vneio_image)
+# A static vneio_image links in-tree NrrdIO / stb_image (when not merged as OBJECT): export them too. A shared one
+# has them inside the library itself, so its consumers never see them (and NrrdIO would drag zlibstatic in).
+if(TARGET vneio_image AND VNEIO_LIB_TYPE STREQUAL "static")
     foreach(_vneio_dep IN ITEMS ${VNEIO_NRRDIO_TARGET} ${VNEIO_STB_TARGET})
         if(TARGET ${_vneio_dep})
             get_target_property(_imported ${_vneio_dep} IMPORTED)
