@@ -33,6 +33,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -101,8 +102,13 @@ TEST(SafeSize, RejectsProductThatWouldWrapAround) {
 
 TEST(SafeSize, CapIsInclusive) {
     std::uint64_t out = 0;
-    EXPECT_TRUE(volumeByteCount(static_cast<std::int64_t>(kMaxVolumeBytes), 1, 1, 1, out));
-    EXPECT_EQ(out, kMaxVolumeBytes);
+    // On a 32-bit target (wasm32) the cap itself does not fit in size_t, so even the exact cap is refused there.
+    if (kMaxVolumeBytes <= std::numeric_limits<std::size_t>::max()) {
+        EXPECT_TRUE(volumeByteCount(static_cast<std::int64_t>(kMaxVolumeBytes), 1, 1, 1, out));
+        EXPECT_EQ(out, kMaxVolumeBytes);
+    } else {
+        EXPECT_FALSE(volumeByteCount(static_cast<std::int64_t>(kMaxVolumeBytes), 1, 1, 1, out));
+    }
     EXPECT_FALSE(volumeByteCount(static_cast<std::int64_t>(kMaxVolumeBytes) + 1, 1, 1, 1, out));
     EXPECT_FALSE(volumeByteCount(2048, 2048, 2048, 1, out)) << "8 GiB is over the cap";
 }

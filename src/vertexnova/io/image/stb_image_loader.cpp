@@ -58,7 +58,17 @@ vne::io::LoadResult<Image> StbImageLoader::loadImage(const vne::io::LoadRequest&
             return fail(vne::io::ErrorCode::eParseError, "StbImageLoader: failed to decode image: " + request.uri);
         }
     } catch (const std::bad_alloc&) {
-        return fail(vne::io::ErrorCode::eOutOfMemory, "StbImageLoader: out of memory: " + request.uri);
+        // Memory is short: report the code first, then try to describe it; a second failure must not escape.
+        result.value = Image{};
+        result.status = vne::io::Status{};
+        result.status.code = vne::io::ErrorCode::eOutOfMemory;
+        try {
+            last_error_ = "StbImageLoader: out of memory: " + request.uri;
+            result.status.message = last_error_;
+        } catch (...) {
+            last_error_.clear();
+        }
+        return result;
     }
     result.status = vne::io::Status::okStatus();
     return result;

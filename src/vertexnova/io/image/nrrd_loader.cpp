@@ -176,12 +176,12 @@ bool NrrdLoader::load(const std::string& path, Volume& out_volume) {
     last_error_code_ = vne::io::ErrorCode::eOk;
     out_volume = Volume{};
     const std::lock_guard<std::mutex> lock(g_nrrd_mutex);
-    if (!precheck(path)) {
-        return false;
-    }
     // The public contract is "no exceptions": allocation failures become errors.
-    last_error_code_ = vne::io::ErrorCode::eParseError;  // default code for failures reported by loadImpl()
     try {
+        if (!precheck(path)) {
+            return false;
+        }
+        last_error_code_ = vne::io::ErrorCode::eParseError;  // default code for failures reported by loadImpl()
         const bool is_loaded = loadImpl(path, out_volume);
         if (is_loaded) {
             last_error_code_ = vne::io::ErrorCode::eOk;

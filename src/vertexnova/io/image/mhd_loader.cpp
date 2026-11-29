@@ -514,6 +514,14 @@ bool MhdLoader::loadImpl(const std::string& path, Volume& out_volume) {
     if (is_compressed) {
         // The compressed stream is at most as large as the file; the unpacked size is the declared one (already
         // checked).
+        // A real deflate stream is never much larger than its output (stored blocks add 5 bytes per 64 KiB). A bigger
+        // file is not a valid payload, and reading it whole would allocate far more than the declared size.
+        const std::uint64_t max_packed_bytes = payload_bytes + (payload_bytes >> 8U) + 4096U;
+        if (avail() > max_packed_bytes) {
+            return fail(ErrorCode::eDataCorrupt,
+                        "MhdLoader: compressed data in \"" + data_path + "\" is larger than any valid stream for "
+                            + std::to_string(payload_bytes) + " bytes");
+        }
         std::vector<std::uint8_t> packed(static_cast<size_t>(avail()));
         df.read(reinterpret_cast<char*>(packed.data()), static_cast<std::streamsize>(packed.size()));
         if (static_cast<std::uint64_t>(df.gcount()) != packed.size()) {

@@ -29,9 +29,11 @@
 #include <algorithm>
 #include <cmath>
 #include <exception>
+#include <filesystem>
 #include <limits>
 #include <new>
 #include <string>
+#include <system_error>
 #include <vector>
 
 namespace {
@@ -138,13 +140,26 @@ bool AssimpLoader::loadFile(const std::string& path, Mesh& out_mesh, const Assim
             return true;
         }
     } catch (const std::bad_alloc&) {
-        last_error_ = "AssimpLoader: out of memory loading \"" + path + "\"";
+        // Memory is short: drop the partial mesh and set the code first; the message and log are best effort.
+        out_mesh = Mesh{};
         last_error_code_ = vne::io::ErrorCode::eOutOfMemory;
-        VNE_LOG_ERROR << last_error_;
+        try {
+            last_error_ = "AssimpLoader: out of memory loading \"" + path + "\"";
+            VNE_LOG_ERROR << last_error_;
+        } catch (...) {
+            last_error_.clear();
+        }
+        return false;
     } catch (const std::exception& e) {
-        last_error_ = std::string("AssimpLoader: unexpected error: ") + e.what();
+        out_mesh = Mesh{};
         last_error_code_ = vne::io::ErrorCode::eUnknown;
-        VNE_LOG_ERROR << last_error_;
+        try {
+            last_error_ = std::string("AssimpLoader: unexpected error: ") + e.what();
+            VNE_LOG_ERROR << last_error_;
+        } catch (...) {
+            last_error_.clear();
+        }
+        return false;
     }
     out_mesh = Mesh{};
     return false;
@@ -161,8 +176,11 @@ bool AssimpLoader::loadFileImpl(const std::string& path, Mesh& out_mesh, const A
 
     const aiScene* scene = importer.ReadFile(path, flags);
     if (!scene || !scene->mRootNode) {
-        last_error_ = "Assimp failed to load file: " + std::string(importer.GetErrorString());
-        last_error_code_ = vne::io::ErrorCode::eParseError;
+        std::error_code exists_ec;
+        const bool is_missing = !std::filesystem::exists(path, exists_ec) && !exists_ec;
+        last_error_ = is_missing ? "AssimpLoader: file not found: " + path
+                                 : "Assimp failed to load file: " + std::string(importer.GetErrorString());
+        last_error_code_ = is_missing ? vne::io::ErrorCode::eFileNotFound : vne::io::ErrorCode::eParseError;
         VNE_LOG_DEBUG << last_error_;
         return false;
     }

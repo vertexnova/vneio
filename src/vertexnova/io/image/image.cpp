@@ -18,6 +18,7 @@
 #include <algorithm>
 #include <climits>
 #include <cstring>
+#include <memory>
 
 // stb implementations are compiled once, in deps/external/stb_image/src/*.cpp (merged into vneio_image).
 #include "stb_image.h"
@@ -60,24 +61,22 @@ bool Image::loadFromFile(const std::string& file_path, bool flip_vertically, int
     int width = 0;
     int height = 0;
     int channels = 0;
-    uint8_t* data = image_utils::loadImage(file_path, &width, &height, &channels, desired_channels, flip_vertically);
-    if (data != nullptr && desired_channels != 0) {
-        channels = desired_channels;  // stb reports the file's count, but the buffer holds the requested one
-    }
-
+    // The decoder's buffer is released on every path, including an allocation failure while copying it below.
+    const std::unique_ptr<uint8_t, void (*)(uint8_t*)> data(
+        image_utils::loadImage(file_path, &width, &height, &channels, desired_channels, flip_vertically),
+        &image_utils::freeImage);
     if (!data) {
         return false;
     }
+    if (desired_channels != 0) {
+        channels = desired_channels;  // stb reports the file's count, but the buffer holds the requested one
+    }
 
+    const size_t data_size = static_cast<size_t>(width) * static_cast<size_t>(height) * static_cast<size_t>(channels);
+    data_.assign(data.get(), data.get() + data_size);  // may throw: the size fields stay zero until it succeeds
     width_ = width;
     height_ = height;
     channels_ = channels;
-
-    const size_t data_size =
-        static_cast<size_t>(width_) * static_cast<size_t>(height_) * static_cast<size_t>(channels_);
-    data_.assign(data, data + data_size);
-
-    image_utils::freeImage(data);
     return true;
 }
 

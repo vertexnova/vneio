@@ -40,7 +40,8 @@ namespace binaryio {
     std::ifstream f(path, std::ios::binary);
     if (!f) {
         std::error_code ec;
-        if (!std::filesystem::exists(path, ec)) {
+        const bool does_exist = std::filesystem::exists(path, ec);
+        if (!does_exist && !ec) {
             return Status::make(ErrorCode::eFileNotFound, "File not found", path, "BinaryIO");
         }
         return Status::make(ErrorCode::eFileOpenFailed, "Cannot open file", path, "BinaryIO");

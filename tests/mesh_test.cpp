@@ -255,6 +255,7 @@ TEST_F(MeshLoaderTest, LoadNonExistentFile) {
     EXPECT_FALSE(loader.loadFile(kNonExistentPath, mesh));
     EXPECT_TRUE(mesh.isEmpty());
     EXPECT_FALSE(loader.getLastError().empty());
+    EXPECT_EQ(loader.getLastErrorCode(), ErrorCode::eFileNotFound) << "a missing file is not a parse error";
 }
 
 TEST_F(MeshLoaderTest, FormatSupport) {
