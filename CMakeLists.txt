@@ -105,6 +105,7 @@ option(VNEIO_BUILD_MESH "Build mesh component (Assimp)" ON)
 # access on first configure and adds noticeably to build time.
 option(VNEIO_BUILD_USD "Enable USD import (.usd/.usda/.usdc/.usdz) via Assimp + tinyusdz" OFF)
 option(VNEIO_BUILD_IMAGE "Build image and volume component" ON)
+option(VNEIO_BUILD_FONT "Build font component (msdf-atlas-gen loader, TTF SDF baker); needs the image component" ON)
 option(VNEIO_SKIP_INSTALL "Do not generate install rules for VneIo (and the internal deps it adds)" OFF)
 option(ENABLE_COVERAGE "Top-level VneIo: code coverage (gcov/lcov)" OFF)
 option(ENABLE_ASAN "Top-level VneIo: AddressSanitizer + UndefinedBehaviorSanitizer (Clang/GCC, not Windows)" OFF)
@@ -509,6 +510,22 @@ if(VNEIO_BUILD_IMAGE)
 endif()
 
 # =============================================================================
+# Target: vneio_font (needs the image component for the atlas PNG)
+# =============================================================================
+if(VNEIO_BUILD_FONT AND TARGET vneio_image)
+    add_library(vneio_font ${_VNEIO_LIB_KIND}
+        src/vertexnova/io/font/font_atlas.cpp
+        src/vertexnova/io/font/msdf_atlas_loader.cpp
+        src/vertexnova/io/font/ttf_sdf_baker.cpp
+    )
+    vneio_configure_component(vneio_font io::font)
+    target_link_libraries(vneio_font PUBLIC vneio_image)
+    # stb_truetype and RapidJSON are third-party: system include paths keep their warnings out of the build.
+    target_include_directories(vneio_font SYSTEM PRIVATE "${VNEIO_EXTERNAL_DIR}/stb_truetype" "${VNEIO_EXTERNAL_DIR}/rapidjson/include")
+    add_library(vne::io::font ALIAS vneio_font)
+endif()
+
+# =============================================================================
 # Target: vneio_dicom — INTERFACE only (DICOM headers; no in-tree backend)
 #
 # Ships include/vertexnova/io/dicom/*.h (IDicomLoader, DicomSeries). There is no bundled GDCM/DCMTK
@@ -542,7 +559,7 @@ target_include_directories(vneio INTERFACE
     $<BUILD_INTERFACE:${VNEIO_GENERATED_INCLUDE_DIR}>
     $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
 )
-foreach(_vneio_component IN ITEMS vneio_mesh vneio_image vneio_asset_io vneio_dicom)
+foreach(_vneio_component IN ITEMS vneio_mesh vneio_image vneio_font vneio_asset_io vneio_dicom)
     if(TARGET ${_vneio_component})
         target_link_libraries(vneio INTERFACE ${_vneio_component})
     endif()
@@ -575,7 +592,7 @@ endif()
 include(CMakePackageConfigHelpers)
 
 set(VNEIO_INSTALL_TARGETS vneio vneio_dicom)
-foreach(_vneio_component IN ITEMS vneio_mesh vneio_image vneio_asset_io)
+foreach(_vneio_component IN ITEMS vneio_mesh vneio_image vneio_font vneio_asset_io)
     if(TARGET ${_vneio_component})
         list(APPEND VNEIO_INSTALL_TARGETS ${_vneio_component})
     endif()

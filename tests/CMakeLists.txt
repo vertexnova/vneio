@@ -75,6 +75,10 @@ set(TEST_SOURCES
     mesh/mesh_loader_test.cpp
     mesh/mesh_safety_test.cpp
 )
+# Font tests exist only when the font component is built.
+if(TARGET vneio_font)
+    list(APPEND TEST_SOURCES font/msdf_atlas_loader_test.cpp font/ttf_sdf_baker_test.cpp)
+endif()
 # USD tests only when the in-tree Assimp was built with its USD importer.
 if(VNEIO_BUILD_USD AND TARGET assimp AND ASSIMP_BUILD_USD_IMPORTER)
     list(APPEND TEST_SOURCES mesh/mesh_usd_test.cpp)
@@ -84,6 +88,9 @@ add_executable(TestVneIo ${TEST_SOURCES})
 
 target_include_directories(TestVneIo PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${VNEIO_SRC_DIR})
 target_link_libraries(TestVneIo PRIVATE ${GTEST_LIBRARIES} vne::io::AssetIO $<BUILD_INTERFACE:VneIoWarnings>)
+if(TARGET vneio_font)
+    target_link_libraries(TestVneIo PRIVATE vne::io::font)
+endif()
 target_compile_definitions(TestVneIo PRIVATE
     "VNEIO_TESTDATA_DIR=\"${VNEIO_TESTDATA_DIR}\""
     "VNEIO_TEST_OUTPUT_DIR=\"${VNEIO_TEST_OUTPUT_DIR}\""
