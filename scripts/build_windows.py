@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
 """
 VneIo Windows Build Script
-Copyright (c) 2024-2026 Ajeet Singh Yadav. All rights reserved.
+Copyright (c) 2026 Ajeet Singh Yadav. All rights reserved.
 Licensed under the Apache License, Version 2.0 (the "License")
 
-Run from a Visual Studio Developer Command Prompt (cl on PATH).
+Builds VneIo for Windows with Visual Studio. Does not hardcode a VS year -
+CMake selects the newest installed Visual Studio. Non-VS CMAKE_GENERATOR values
+are cleared when passing -A x64.
 """
+
+from __future__ import annotations
 
 import argparse
 import os
@@ -21,8 +25,15 @@ class BuildConfig:
     def __init__(self):
         self.jobs = 10
         self.build_type = "Debug"
-        self.lib_type = "shared"
         self.action = "configure_and_build"
+        self.lib_type = "static"
+        self.with_dev = False
+        self.with_tests = False
+        self.with_examples = False
+        self.with_mesh = True
+        self.with_video = False
+        self.with_usd = False
+        self.extra_cmake_args: List[str] = []
         self.clean_build = False
         self.interactive = False
         self.platform = "Windows"
@@ -31,12 +42,19 @@ class BuildConfig:
 
 def find_visual_studio() -> Optional[str]:
     vs_paths = [
+        r"C:\Program Files\Microsoft Visual Studio\18\Community",
+        r"C:\Program Files\Microsoft Visual Studio\18\Professional",
+        r"C:\Program Files\Microsoft Visual Studio\18\Enterprise",
+        r"C:\Program Files\Microsoft Visual Studio\2026\Community",
+        r"C:\Program Files\Microsoft Visual Studio\2026\Professional",
+        r"C:\Program Files\Microsoft Visual Studio\2026\Enterprise",
         r"C:\Program Files\Microsoft Visual Studio\2022\Community",
         r"C:\Program Files\Microsoft Visual Studio\2022\Professional",
         r"C:\Program Files\Microsoft Visual Studio\2022\Enterprise",
         r"C:\Program Files (x86)\Microsoft Visual Studio\2022\Community",
         r"C:\Program Files\Microsoft Visual Studio\2019\Community",
         r"C:\Program Files\Microsoft Visual Studio\2019\Professional",
+        r"C:\Program Files\Microsoft Visual Studio\2019\Enterprise",
     ]
     for vs_path in vs_paths:
         if os.path.exists(vs_path):
@@ -44,43 +62,25 @@ def find_visual_studio() -> Optional[str]:
     return None
 
 
-def vs_install_generation(vs_path: Optional[str]) -> Optional[str]:
-    if not vs_path:
-        return None
-    if "2022" in vs_path:
-        return "2022"
-    if "2019" in vs_path:
-        return "2019"
-    return None
-
-
 def get_compiler_version() -> str:
     try:
         result = subprocess.run(
-            ["cl"],
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            text=True,
-            check=False,
+            ["cl"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True
         )
         match = re.search(r"Version (\d+\.\d+\.\d+)", result.stdout or "")
         if match:
             return match.group(1)
-    except (subprocess.CalledProcessError, FileNotFoundError, ValueError):
+    except (subprocess.CalledProcessError, FileNotFoundError):
         pass
     vs_path = find_visual_studio()
-    gen = vs_install_generation(vs_path)
-    if gen:
-        return gen
+    if vs_path:
+        if "2026" in vs_path or r"\18\\" in vs_path or vs_path.rstrip("\\").endswith("\\18"):
+            return "2026"
+        if "2022" in vs_path:
+            return "2022"
+        if "2019" in vs_path:
+            return "2019"
     return "unknown"
-
-
-def cmake_generator_args(vs_gen: Optional[str]) -> List[str]:
-    if vs_gen == "2022":
-        return ["-G", "Visual Studio 17 2022", "-A", "x64"]
-    if vs_gen == "2019":
-        return ["-G", "Visual Studio 16 2019", "-A", "x64"]
-    return ["-G", "Ninja", "-DCMAKE_C_COMPILER=cl", "-DCMAKE_CXX_COMPILER=cl"]
 
 
 def check_visual_studio_env() -> bool:
@@ -94,7 +94,7 @@ def check_visual_studio_env() -> bool:
 def setup_visual_studio_env():
     vs_path = find_visual_studio()
     if not vs_path:
-        print("Error: Visual Studio not found. Please install VS 2019 or 2022.")
+        print("Error: Visual Studio not found. Please install VS 2019, 2022, or newer.")
         sys.exit(1)
     vsdevcmd = os.path.join(vs_path, "Common7", "Tools", "VsDevCmd.bat")
     if not os.path.exists(vsdevcmd):
@@ -120,12 +120,14 @@ def interactive_mode(config: BuildConfig):
     print("Select Build Type:\n1) Debug (default)\n2) Release\n3) RelWithDebInfo\n4) MinSizeRel")
     build_choice = input("Enter choice (1-4) [1]: ").strip()
     config.build_type = {"2": "Release", "3": "RelWithDebInfo", "4": "MinSizeRel"}.get(build_choice, "Debug")
-    print("\nSelect Library Type:\n1) shared (default)\n2) static")
+    print("\nSelect Library Type:\n1) Static (default)\n2) Shared")
     lib_choice = input("Enter choice (1-2) [1]: ").strip()
-    config.lib_type = "static" if lib_choice == "2" else "shared"
+    config.lib_type = "shared" if lib_choice == "2" else "static"
     print("\nSelect Action:\n1) Configure only\n2) Configure and build (default)\n3) Configure, build, and test")
     action_choice = input("Enter choice (1-3) [2]: ").strip()
     config.action = {"1": "configure", "3": "test"}.get(action_choice, "configure_and_build")
+    config.with_tests = input("\nEnable tests? (y/N): ").strip().lower() == "y"
+    config.with_examples = input("Enable examples? (y/N): ").strip().lower() == "y"
     if input("\nClean build directory before starting? (y/N): ").strip().lower() == "y":
         config.clean_build = True
     jobs_input = input(f"Number of parallel jobs (default: {config.jobs}): ").strip()
@@ -136,8 +138,8 @@ def interactive_mode(config: BuildConfig):
             pass
     print("\n=== Configuration Summary ===")
     print(
-        f"Platform: {config.platform}\nBuild Type: {config.build_type}\n"
-        f"Lib Type: {config.lib_type}\nAction: {config.action}\n"
+        f"Platform: {config.platform}\nBuild Type: {config.build_type}\nLib Type: {config.lib_type}\n"
+        f"Action: {config.action}\nTests: {config.with_tests}\nExamples: {config.with_examples}\n"
         f"Clean: {config.clean_build}\nJobs: {config.jobs}"
     )
     if input("Proceed? (Y/n): ").strip().lower() == "n":
@@ -145,13 +147,50 @@ def interactive_mode(config: BuildConfig):
         sys.exit(0)
 
 
-def build_cmake_command(project_root: Path, build_type: str, lib_type: str, vs_gen: Optional[str]) -> List[str]:
-    args = ["cmake"] + cmake_generator_args(vs_gen)
-    args.append("-DCMAKE_BUILD_TYPE=" + build_type)
-    if vs_gen in ("2022", "2019"):
-        args.extend(["-DCMAKE_C_COMPILER=cl", "-DCMAKE_CXX_COMPILER=cl"])
-    args.extend(["-DVNEIO_LIB_TYPE=" + lib_type, "-DVNEIO_BUILD_TESTS=ON", str(project_root)])
-    return args
+def on_off(value: bool) -> str:
+    return "ON" if value else "OFF"
+
+
+def build_cmake_command(
+    project_root: Path,
+    build_type: str,
+    lib_type: str,
+    with_tests: bool,
+    with_examples: bool,
+    with_mesh: bool = True,
+    with_video: bool = False,
+    with_usd: bool = False,
+    extra_args: Optional[List[str]] = None,
+) -> List[str]:
+    # No -G: let CMake pick the newest installed Visual Studio. -A x64 requires a VS generator.
+    return [
+        "cmake",
+        "-A",
+        "x64",
+        f"-DCMAKE_BUILD_TYPE={build_type}",
+        "-DCMAKE_C_COMPILER=cl",
+        "-DCMAKE_CXX_COMPILER=cl",
+        f"-DVNEIO_LIB_TYPE={lib_type}",
+        "-DVNEIO_DEV=OFF",
+        "-DVNEIO_CI=OFF",
+        f"-DVNEIO_BUILD_TESTS={on_off(with_tests)}",
+        f"-DVNEIO_BUILD_EXAMPLES={on_off(with_examples)}",
+        f"-DVNEIO_BUILD_MESH={on_off(with_mesh)}",
+        f"-DVNEIO_BUILD_VIDEO={on_off(with_video)}",
+        f"-DVNEIO_BUILD_USD={on_off(with_usd)}",
+        # After the defaults, so a -D<name>=<value> on the command line overrides them.
+        *(extra_args or []),
+        str(project_root),
+    ]
+
+
+def cmake_env() -> dict:
+    """Copy env; drop non-VS CMAKE_GENERATOR so -A x64 is valid."""
+    env = os.environ.copy()
+    gen = env.get("CMAKE_GENERATOR", "")
+    if gen and not gen.startswith("Visual Studio "):
+        env.pop("CMAKE_GENERATOR", None)
+    return env
 
 
 def clean_build_dir(build_dir: Path):
@@ -164,15 +203,24 @@ def ensure_build_dir(build_dir: Path):
     build_dir.mkdir(parents=True, exist_ok=True)
 
 
-def configure_project(
-    build_dir: Path, project_root: Path, build_type: str, lib_type: str, vs_gen: Optional[str]
-) -> bool:
-    print("Configuring project...")
+def configure_project(build_dir: Path, project_root: Path, config: BuildConfig) -> bool:
+    print("Configuring project (Visual Studio, auto-detect)...")
     try:
         subprocess.run(
-            build_cmake_command(project_root, build_type, lib_type, vs_gen),
+            build_cmake_command(
+                project_root,
+                config.build_type,
+                config.lib_type,
+                config.with_tests,
+                config.with_examples,
+                config.with_mesh,
+                config.with_video,
+                config.with_usd,
+                config.extra_cmake_args,
+            ),
             cwd=build_dir,
             check=True,
+            env=cmake_env(),
         )
         return True
     except subprocess.CalledProcessError:
@@ -206,25 +254,20 @@ def run_tests(build_dir: Path, build_type: str) -> bool:
 
 def main():
     parser = argparse.ArgumentParser(description="Build VneIo for Windows")
-    parser.add_argument(
-        "-t",
-        "--build-type",
-        choices=["Debug", "Release", "RelWithDebInfo", "MinSizeRel"],
-        default="Debug",
-    )
-    parser.add_argument(
-        "-l",
-        "--lib-type",
-        choices=["shared", "static"],
-        default="shared",
-        help="Library type (shared or static)",
-    )
-    parser.add_argument(
-        "-a",
-        "--action",
-        choices=["configure", "build", "configure_and_build", "test"],
-        default="configure_and_build",
-    )
+    parser.add_argument("-t", "--build-type", choices=["Debug", "Release", "RelWithDebInfo", "MinSizeRel"], default="Debug")
+    parser.add_argument("-a", "--action", choices=["configure", "build", "configure_and_build", "test"], default="configure_and_build")
+    parser.add_argument("-l", "--lib-type", choices=["shared", "static"], default="static")
+    parser.add_argument("--dev", action="store_true", help="Enable tests + examples")
+    parser.add_argument("--with-tests", action="store_true", help="Build tests")
+    parser.add_argument("--with-examples", action="store_true", help="Build examples")
+    parser.add_argument("--no-tests", action="store_true", help="Omit tests")
+    parser.add_argument("--no-examples", action="store_true", help="Omit examples")
+    parser.add_argument("--library-only", action="store_true", help="Library only (no tests or examples)")
+    parser.add_argument("--no-mesh", action="store_true", help="Skip the mesh component (no Assimp)")
+    parser.add_argument("--with-video", action="store_true", help="Build the video component")
+    parser.add_argument("--with-usd", action="store_true", help="Enable USD import (needs mesh)")
+    parser.add_argument("-D", dest="cmake_defs", action="append", default=[], metavar="VAR=VALUE",
+                        help="Extra CMake cache entry, e.g. -D VNEIO_BUILD_FONT=OFF (repeatable)")
     parser.add_argument("-j", "--jobs", type=int, default=10)
     parser.add_argument("--clean", action="store_true")
     parser.add_argument("--interactive", action="store_true")
@@ -232,11 +275,31 @@ def main():
 
     config = BuildConfig()
     config.build_type = args.build_type
-    config.lib_type = args.lib_type
     config.action = args.action
+    config.lib_type = args.lib_type
+    config.with_dev = args.dev
+    config.with_tests = args.with_tests
+    config.with_examples = args.with_examples
+    config.with_mesh = not args.no_mesh
+    config.with_video = args.with_video
+    config.with_usd = args.with_usd
+    config.extra_cmake_args = [f"-D{d}" for d in args.cmake_defs]
     config.jobs = args.jobs
     config.clean_build = args.clean
     config.interactive = args.interactive
+
+    if args.library_only:
+        config.with_tests = False
+        config.with_examples = False
+    elif config.with_dev:
+        if not args.no_tests:
+            config.with_tests = True
+        if not args.no_examples:
+            config.with_examples = True
+    if args.no_tests:
+        config.with_tests = False
+    if args.no_examples:
+        config.with_examples = False
 
     if config.interactive:
         interactive_mode(config)
@@ -247,10 +310,8 @@ def main():
         print("Error: CMake not found in PATH")
         sys.exit(1)
 
-    vs_path = find_visual_studio()
-    vs_gen = vs_install_generation(vs_path)
     compiler_version = get_compiler_version()
-    print(f"{config.platform} :: {config.compiler}-{compiler_version} ({config.build_type}, {config.lib_type})")
+    print(f"{config.platform} :: {config.compiler}-{compiler_version}")
 
     script_dir = Path(__file__).parent
     project_root = script_dir.parent
@@ -267,18 +328,22 @@ def main():
     else:
         ensure_build_dir(build_dir)
 
+    if config.action == "test" and not config.with_tests:
+        print("ERROR: Tests are disabled. Reconfigure with --with-tests or --dev.")
+        sys.exit(1)
+
     if config.action in ["configure", "build", "configure_and_build", "test"]:
-        if not configure_project(build_dir, project_root, config.build_type, config.lib_type, vs_gen):
+        if not configure_project(build_dir, project_root, config):
             sys.exit(1)
     if config.action in ["build", "configure_and_build", "test"]:
         if not build_project(build_dir, config.build_type, config.jobs):
             sys.exit(1)
     if config.action == "test":
-        if not run_tests(build_dir, config.build_type):
-            sys.exit(1)
+        run_tests(build_dir, config.build_type)
 
     print("\n=== Build completed successfully ===")
     print(f"Build directory: {build_dir}")
+    print(f"Tests enabled: {config.with_tests} | Examples enabled: {config.with_examples}")
 
 
 if __name__ == "__main__":

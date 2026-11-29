@@ -105,7 +105,7 @@ jobs:
 
       # No #if in sources (CMake picks files), standard file banners, plain ASCII text.
       - name: Check sources
-        run: bash scripts/check_sources.sh
+        run: bash scripts/ci/check_sources.sh
 
   commit-lint:
     name: "Pre-checks / commit messages"

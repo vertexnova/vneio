@@ -27,12 +27,12 @@ Sources are **`.drawio`** files under [`vertexnova/io/diagrams/`](vertexnova/io/
 
 HTML output directory is set to **`${CMAKE_BINARY_DIR}/docs`** in the template (Doxygen's usual `html/` subfolder holds the site).
 
-**Generating docs today**
+**Generating docs**
 
-1. Install [Doxygen](https://www.doxygen.nl/) (and [Graphviz](https://graphviz.org/) `dot` if you want call graphs; the template expects `@DOXYGEN_HAVE_DOT@` to be set when configuring the file).
-2. From a configured build tree, generate a real `Doxyfile` from `docs/doxyfile.in` with the same `@ONLY` substitutions your project uses, then run `doxygen` with that file.
+1. Install [Doxygen](https://www.doxygen.nl/) (and [Graphviz](https://graphviz.org/) `dot` for call graphs; the template reads `@DOXYGEN_HAVE_DOT@`).
+2. Run `./scripts/tools/generate-docs.sh --api-only`. It configures `build/docs` with **`-DVNEIO_BUILD_DOCS=ON`** and builds the **`vneio_doc_doxygen`** target; the site is `build/docs/docs/html/index.html`.
 
-The repo includes a reusable helper in [`cmake/vnecmake/modules/Doxygen.cmake`](../cmake/vnecmake/modules/Doxygen.cmake): `enable_doxygen()` creates an **`doc_doxygen`** custom target when **`ENABLE_DOXYGEN=ON`** and Doxygen is found. The vneio top-level `CMakeLists.txt` does **not** call this yet; wiring it in is the straightforward way to get `cmake --build build --target doc_doxygen` working without hand-editing paths.
+The top-level `CMakeLists.txt` creates that target itself rather than using `enable_doxygen()` from vnecmake: that module keys on `ENABLE_DOXYGEN`, which the embedded vnelogging reads too, and both would define `doc_doxygen`. `./scripts/tools/generate-docs.sh` without options also checks Markdown links (when `markdown-link-check` is installed) and prints a Doxygen-tag coverage heuristic.
 
 ## See also
 

@@ -19,12 +19,16 @@
 #      close) and a @file doc block. Same format as vnegfx.
 #   3. Authored text is plain ASCII (see vneskills plain-ascii-authoring). Test data, diagrams' PNGs,
 #      vendored code under deps/ and the generated CHANGELOG.md are exempt.
+#   4. One anonymous namespace per .cpp/.mm, at the top, before any named namespace.
+#   5. Every shell script under scripts/ parses (bash -n).
 #
-# Usage: scripts/check_sources.sh [repo_root]
+# Usage: scripts/ci/check_sources.sh [repo_root]
 
-set -euo pipefail
+set -Eeuo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/../lib/common.sh"
+enable_error_trap
 
-root="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
+root="${1:-$PROJECT_ROOT}"
 cd "$root"
 status=0
 
@@ -83,7 +87,15 @@ while IFS= read -r -d '' f; do
     fi
 done < <(find src tests examples \( -name '*.cpp' -o -name '*.mm' \) -print0)
 
+# 5. Shell scripts parse ---------------------------------------------------------------------------------
+while IFS= read -r -d '' f; do
+    if ! err="$(bash -n "$f" 2>&1)"; then
+        echo "FAIL: $f does not parse: $err"
+        status=1
+    fi
+done < <(find scripts -name '*.sh' -print0)
+
 if ((status == 0)); then
-    echo "OK: no preprocessor conditionals, standard banners, one anonymous namespace per file, ASCII-only text"
+    log_ok "no preprocessor conditionals, standard banners, one anonymous namespace per file, ASCII-only text, scripts parse"
 fi
 exit $status

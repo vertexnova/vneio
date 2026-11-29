@@ -1,114 +1,240 @@
-# VneIo scripts
+# VneIo Scripts
 
-Helper scripts for building, formatting, and documentation. Run from the **repository root**.
+Build scripts for Linux, macOS, iOS, visionOS, Android, Windows, and WebAssembly, plus
+formatting, source-hygiene and documentation helpers. Every bash and Python script prints its
+full option list with `-h`.
 
-## Build layout
+## Layout
 
-Platform scripts use CMake binary directories under **`build/<lib_type>/<build_type>/...`** (default `lib_type` is **shared**), matching CI. Example:
+| Path | Contents |
+|------|----------|
+| `scripts/` | Platform builds (`build_*.sh` / `.py`), `format.sh` + `clang_formatter.py` |
+| `scripts/lib/` | Shared bash helpers (`common.sh`): logging, option parsing, CMake and Xcode steps |
+| `scripts/ci/` | CI helpers: source checks, install-tree verification, release artifact slug |
+| `scripts/tools/` | Docs generation, test-fixture generator |
 
-`build/shared/Release/build-linux-gcc-14.2.0/`
+Day-to-day entry points (platform builds and formatting) stay at `scripts/` so the commands
+stay short. Everything else is grouped by role.
 
-**Windows paths:** CI and **`build_windows.sh`** / **`build_windows.py`** use the same pattern: **`build/<lib_type>/<build_type>/...`** (for example `build/shared/Release/build-windows-cl-...`). **`build_windows.ps1`** also uses **`build\<lib_type>\<BuildType>\build-windows-msvc`**; with a Visual Studio generator, CMake still places per-configuration outputs under the usual **`Release`/`Debug`** subfolders inside that binary directory. Prefer separate **`build_type`** directories for cache and artifact isolation.
+Scripts work from any directory: bash scripts find the repository root through
+`lib/common.sh`, Python scripts from their own location. They match the layout used by
+[vnelogging](https://github.com/vertexnova/vnelogging).
+
+---
+
+## Formatting
+
+### `format.sh` / `clang_formatter.py`
+
+```bash
+./scripts/format.sh            # reformat everything in place
+./scripts/format.sh --check    # check only; exit 1 when a file needs formatting (what CI runs)
+```
+
+`format.sh` runs `clang_formatter.py all`, which formats C/C++ under `src/`, `include/`,
+`tests/`, `examples/` and `ci/` (the same directories as the CI format gate) with the repository
+[`.clang-format`](../.clang-format).
+
+The formatter must be **clang-format 17**: other versions, including Apple's own 17.0.0 build,
+format a few constructs differently from the 17.0.6 that CI uses. The script looks for
+`clang-format-17`, then Homebrew `llvm@17` and the Debian/Ubuntu LLVM 17 paths (or the binary
+named in `CLANG_FORMAT`), and warns when it falls back to another version. On macOS install it
+with `brew install llvm@17`.
+
+```bash
+python3 scripts/clang_formatter.py src
+python3 scripts/clang_formatter.py --file src/vertexnova/io/asset_io.cpp
+python3 scripts/clang_formatter.py all --dry-run --verbose
+```
+
+---
+
+## Build Scripts
+
+All bash build scripts share these options:
+
+| Option | Meaning |
+|--------|---------|
+| `-t <type>` | Build type: `Debug`, `Release`, `RelWithDebInfo`, `MinSizeRel` |
+| `-a <action>` | `configure`, `build`, `configure_and_build`, `test` (Apple scripts add `xcode`, `xcode_build`) |
+| `-l <lib>` | `static` (default, same as CMake) or `shared` |
+| `-j <n>` | Parallel jobs (default 10) |
+| `-clean` | Remove the build directory first |
+| `-interactive` | Pick the options from a menu |
+| `--dev` | Tests + examples |
+| `--with-tests`, `--with-examples` | Turn one of them on |
+| `--no-tests`, `--no-examples` | Turn one of them off (wins over `--dev`) |
+| `--library-only` | No tests and no examples |
+| `--no-mesh` | Skip the mesh component (no Assimp) |
+| `--with-video` | Build the video component (backend chosen by CMake) |
+| `--with-usd` | USD import (needs mesh and network at first configure) |
+| `-D<var>=<val>` | Any other CMake cache entry, e.g. `-DVNEIO_BUILD_FONT=OFF` or `-DFFMPEG_ROOT=/opt/ffmpeg` |
+| `-h` | Help (exit 0); a bad option prints the help and exits 1 |
+
+Use `-clean` after toggling test or example flags, because CMake caches them.
+
+The scripts always pass `-DVNEIO_DEV=OFF` and `-DVNEIO_CI=OFF` together with explicit
+`-DVNEIO_BUILD_TESTS` / `-DVNEIO_BUILD_EXAMPLES`, so `--no-tests`, `--no-examples` and
+`--library-only` take effect (the top-level `VNEIO_DEV=ON` default would otherwise force both
+back on). The flags live in `vneio_cmake_flags` in [`lib/common.sh`](lib/common.sh) and in
+`build_windows.py`, so a new CMake option is added in one place.
+
+Build directories are `build/<lib_type>/<build_type>/build-<platform>-<compiler>-<version>/`
+(for example `build/static/Debug/build-macos-clang-17.0.0/`), the same layout CI uses.
 
 ### Linux (`build_linux.sh`)
 
 ```bash
-./scripts/build_linux.sh -t Debug -a configure_and_build
-./scripts/build_linux.sh -c clang -j 20 -t Release
-./scripts/build_linux.sh -l static -t Release -clean
+./scripts/build_linux.sh -t Debug -a configure_and_build --dev
+./scripts/build_linux.sh -c clang -l shared -j 20 -t Release --with-examples
+./scripts/build_linux.sh -t Release --with-video          # FFmpeg when found, else Null backend
 ./scripts/build_linux.sh -interactive
 ```
 
-**Options:** `-t` build type, `-a` (`configure` | `build` | `configure_and_build` | `test`), `-c` (`gcc` | `clang`), `-l` (`static` | `shared`), `-j`, `-clean`, `-interactive`, `-h`
-
-Clang passes **`-DENABLE_IPO=OFF`** (same rationale as CI).
+Tests and examples are on by default. Extra options: `-c gcc|clang`, `-interactive`.
 
 ### macOS (`build_macos.sh`)
 
 ```bash
-./scripts/build_macos.sh -t Debug -a configure_and_build
-./scripts/build_macos.sh -l static -t Release
-./scripts/build_macos.sh -xcode -t Release
-./scripts/build_macos.sh -xcode-only -t Release
-./scripts/build_macos.sh -a xcode_build -t Debug
+./scripts/build_macos.sh -t Debug -a configure_and_build --dev
+./scripts/build_macos.sh -t Release -a test --with-tests --no-examples
+./scripts/build_macos.sh -t Release --library-only
+./scripts/build_macos.sh -xcode-only -t Debug -clean       # Xcode project in xcode-macos-...
 ```
 
-**Options:** `-t`, `-a` (adds `xcode`, `xcode_build`), `-l`, `-clean`, `-j`, `-xcode`, `-xcode-only`, `-h`
+Command-line builds omit tests and examples unless `--dev`, `--with-tests`, or
+`--with-examples` is given; `-xcode` / `-xcode-only` turn both on unless `--library-only` is
+passed. Video uses AVFoundation here.
 
-Xcode project name: **`vneio.xcodeproj`**.
-
-### Windows
-
-**Bash** (Git Bash): `build_windows.sh` - `cl` and `cmake` on `PATH`.
+### iOS (`build_ios.sh`) and visionOS (`build_visionos.sh`)
 
 ```bash
-./scripts/build_windows.sh -t Debug -a configure_and_build
-./scripts/build_windows.sh -j 8 -t Release -l static
+./scripts/build_ios.sh -xcode-only -t Debug
+./scripts/build_ios.sh -t Release -device -deployment-target 15.0
+./scripts/build_visionos.sh -device -deployment-target 1.0 --library-only
 ```
 
-**Python** (Developer Command Prompt): `build_windows.py`
+Xcode generator. Extra options: `-simulator` (default) / `-device`, `-deployment-target`,
+`-xcode`, `-xcode-only`. visionOS needs the `xros` / `xrsimulator` SDKs.
+
+### Android (`build_android.sh`)
 
 ```bash
-python scripts/build_windows.py -t Debug -a configure_and_build
-python scripts/build_windows.py --build-type Release --jobs 8 -l static
-python scripts/build_windows.py --interactive
+./scripts/build_android.sh -t Release -abi arm64-v8a -api 24
+./scripts/build_android.sh -t Debug -abi x86_64 -l shared --with-tests
 ```
 
-**PowerShell** (`build_windows.ps1`):
+Library-only NDK build (no Gradle/APK scaffolding). Finds the NDK through `ANDROID_NDK_ROOT`,
+`ANDROID_NDK_HOME` or `ANDROID_HOME`.
 
-```powershell
-.\scripts\build_windows.ps1 -BuildType Release -LibType shared -Action test
-```
-
-### Web - Emscripten (`build_web.sh`)
+### WebAssembly (`build_wasm.sh`)
 
 ```bash
-./scripts/build_web.sh Release
-./scripts/build_web.sh -c -j 8 Debug
+source /path/to/emsdk/emsdk_env.sh
+./scripts/build_wasm.sh -t Release
+./scripts/build_wasm.sh -t Release --with-video            # HTML video element backend
 ```
 
-Defaults: **`build/shared/<type>/...`**, **`VNEIO_BUILD_MESH=OFF`** (CI-style), **`VNEIO_BUILD_TESTS=OFF`**. Override lib type: `-l static`.
+Needs an activated Emscripten SDK. The library type is forced to static, and the mesh component
+is off by default (Assimp does not build for wasm; `--with-mesh` overrides). Output:
+`build/wasm/static/<type>/`. Replaces the old `build_web.sh`.
 
-### iOS (`build_ios.sh`)
+### Windows (`build_windows.sh` / `build_windows.py`)
 
 ```bash
-./scripts/build_ios.sh -t Release -a configure_and_build -simulator
-./scripts/build_ios.sh -l shared -device -deployment-target 16.0
+# From a Visual Studio Developer shell / Git Bash with cl on PATH:
+./scripts/build_windows.sh -t Release -a configure_and_build --with-tests
+python scripts/build_windows.py -t Debug --dev
+python scripts/build_windows.py -t Release -D VNEIO_BUILD_FONT=OFF
 ```
 
-Defaults: **`lib_type=static`**, **`build/static/<type>/...`**, **`VNEIO_BUILD_TESTS=OFF`**.
+Does not hardcode a Visual Studio year: CMake picks the newest installed Visual Studio, and
+a non-VS `CMAKE_GENERATOR` is cleared when passing `-A x64`. The Python script also accepts
+`-DVAR=VALUE` attached. The old `build_windows.ps1` is gone; the other two cover the same ground.
 
-## Formatting (`clang_formatter.py`)
+---
 
-Checks the same files with the same tool as the CI format gate: `src include tests examples ci`, `.h .hpp .cpp .c`, **clang-format 17**. It looks for `clang-format-17`, then Homebrew `llvm@17` and the Debian/Ubuntu LLVM 17 paths (or the binary named in `CLANG_FORMAT`), and warns if it falls back to a different version, because other versions (including Apple's own 17.0.0 build) format a few constructs differently. On macOS install it with `brew install llvm@17`. **`--dry-run`** exits non-zero if anything would change.
+## CI helpers (`scripts/ci/`)
 
-Run from the **repository root**. Use **`python3 ...`** (recommended): the kernel resolves `python3` from your shell `PATH`. **`./scripts/clang_formatter.py`** relies on the shebang `#!/usr/bin/env python3`; if zsh reports **no such file or directory**, the exec environment could not find `python3` - invoking via **`python3`** avoids that.
+| Script | Purpose |
+|--------|---------|
+| `check_sources.sh` | Source hygiene gate (see below) |
+| `verify_vneio_package.sh` | Installed-package smoke test |
+| `artifact_detail.sh` | Release tarball name suffix |
+
+### `check_sources.sh`
 
 ```bash
-python3 scripts/clang_formatter.py all --dry-run
-python3 scripts/clang_formatter.py --folder all --dry-run
-python3 scripts/clang_formatter.py src
-python3 scripts/clang_formatter.py --file src/vertexnova/io/asset_io.cpp
+bash scripts/ci/check_sources.sh
 ```
 
-**`all`** (positional) or **`--folder`** with no path (or **`--folder all`**) scans **`src`**, **`include`**, **`examples`** (if present), **`tests`**.
+Fails when:
 
-## Documentation (`generate-docs.sh`)
+1. a header or source under `include/`, `src/`, `tests/` or `examples/` has a preprocessor
+   conditional (`#if`, `#ifdef`, `#ifndef`, `#elif`); CMake chooses which files compile.
+   `include/vertexnova/io/export.h` is the one exception;
+2. a C++ file lacks the standard banner (copyright, license, Author, Created, Autodoc,
+   single-line close) or its `@file` block;
+3. authored text contains non-ASCII characters;
+4. a `.cpp` / `.mm` file has more than one anonymous namespace, or one after the named
+   namespace;
+5. a shell script under `scripts/` does not parse.
 
-- **API:** runs only if **`docs/doxyfile.in`** exists and CMake exposes a Doxygen target (e.g. after adding `ENABLE_DOXYGEN` to the project).
-- Otherwise: link check (optional **`markdown-link-check`**) + a simple tag heuristic on `include/` and `src/`.
+### `verify_vneio_package.sh`
+
+Configures, builds and runs [`ci/package_consumer`](../ci/package_consumer) against an install
+prefix, using `find_package(VneIo CONFIG)`:
 
 ```bash
-./scripts/generate-docs.sh
-./scripts/generate-docs.sh --api-only
-./scripts/generate-docs.sh --validate
+cmake --install build/static/Release --prefix /tmp/vneio-prefix
+bash scripts/ci/verify_vneio_package.sh /tmp/vneio-prefix Release
 ```
 
-Uses configure tree **`build/shared/Release`** for CMake-driven API generation.
+`VNEIO_EXTRA_PREFIX_PATH` adds more `CMAKE_PREFIX_PATH` entries (CI passes the Homebrew prefix
+on macOS). On Windows the script adds `<prefix>/bin` to `PATH` so the DLLs are found.
+
+### `artifact_detail.sh`
+
+Computes `ARTIFACT_DETAIL=<slug>` for release tarball names (also writes to `GITHUB_ENV` when
+set):
+
+```bash
+./scripts/ci/artifact_detail.sh macos
+./scripts/ci/artifact_detail.sh windows build/shared/Release   # names the VS that CMake used
+ANDROID_PLATFORM=android-24 ./scripts/ci/artifact_detail.sh android
+```
+
+The Windows slug comes from the build directory's `CMAKE_GENERATOR` (`vs2026-x64`), so it
+tracks whichever Visual Studio the runner has.
+
+---
+
+## Tools (`scripts/tools/`)
+
+### `generate-docs.sh`
+
+```bash
+./scripts/tools/generate-docs.sh           # API docs + link check + coverage heuristic
+./scripts/tools/generate-docs.sh --api-only
+./scripts/tools/generate-docs.sh --validate
+```
+
+Configures `build/docs` with `-DVNEIO_BUILD_DOCS=ON` and builds the `vneio_doc_doxygen` target;
+the HTML lands in `build/docs/docs/html/index.html`. Needs Doxygen (Graphviz `dot` is optional).
+Link checking needs `markdown-link-check` and is skipped without it.
+
+### `make_volume_archive_fixtures.py`
+
+```bash
+python3 scripts/tools/make_volume_archive_fixtures.py
+```
+
+Rewrites the small tar-slice and gzip-flat volume fixtures under
+`testdata/volumes/archives/`. The output is deterministic, so a clean `git status` afterwards
+means the committed fixtures are current.
 
 ## Prerequisites
 
-- CMake **3.16+**, C++20 compiler  
-- Mesh: Assimp (`deps/external/assimp` or system, e.g. `libassimp-dev`)  
-- Image: stb + nrrdio per main **README**  
+- CMake 3.16+, a C++20 compiler
 - Submodules: `git submodule update --init --recursive`
+- clang-format 17 for formatting; Doxygen for the API docs
