@@ -31,7 +31,7 @@ Thank you for your interest in contributing. This document explains how to build
   ```bash
   python3 scripts/clang_formatter.py all --dry-run
   ```
-  (`--folder all` is equivalent.) Remove `--dry-run` to apply fixes. CI uses `clang-format-17` when available (see [.github/workflows/ci.yml](.github/workflows/ci.yml)).
+  (`--folder all` is equivalent.) Remove `--dry-run` to apply fixes. The script uses the same clang-format 17 and the same directories as CI (see [.github/workflows/ci.yml](.github/workflows/ci.yml)); on macOS install it with `brew install llvm@17`.
 - **Style and naming** are defined in [CODING_GUIDELINES.md](CODING_GUIDELINES.md). Static analysis uses [.clang-tidy](.clang-tidy).
 
 ## Pull requests

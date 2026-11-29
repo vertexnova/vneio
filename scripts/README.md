@@ -80,7 +80,7 @@ Defaults: **`lib_type=static`**, **`build/static/<type>/...`**, **`VNEIO_BUILD_T
 
 ## Formatting (`clang_formatter.py`)
 
-Uses **`clang-format-17`** when available (same as CI), else `clang-format`. **`--dry-run`** exits non-zero if anything would change.
+Checks the same files with the same tool as the CI format gate: `src include tests examples ci`, `.h .hpp .cpp .c`, **clang-format 17**. It looks for `clang-format-17`, then Homebrew `llvm@17` and the Debian/Ubuntu LLVM 17 paths (or the binary named in `CLANG_FORMAT`), and warns if it falls back to a different version, because other versions (including Apple's own 17.0.0 build) format a few constructs differently. On macOS install it with `brew install llvm@17`. **`--dry-run`** exits non-zero if anything would change.
 
 Run from the **repository root**. Use **`python3 ...`** (recommended): the kernel resolves `python3` from your shell `PATH`. **`./scripts/clang_formatter.py`** relies on the shebang `#!/usr/bin/env python3`; if zsh reports **no such file or directory**, the exec environment could not find `python3` - invoking via **`python3`** avoids that.
 
