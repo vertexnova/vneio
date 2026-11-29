@@ -373,6 +373,10 @@ bool GzipFlatVolumeLoader::loadImpl(const std::string& path, const FlatVolumeLay
     out_volume.pixel_type = layout.pixel_type;
     out_volume.components = 1;
     out_volume.data = std::move(voxels.value);
+    if (const std::string problem = out_volume.metadataProblem(); !problem.empty()) {
+        out_volume = Volume{};
+        return fail(vne::io::ErrorCode::eInvalidArgument, "GzipFlatVolumeLoader: unusable layout: " + problem);
+    }
 
     VNE_LOG_DEBUG << "GzipFlatVolumeLoader: loaded " << layout.width << "x" << layout.height << "x" << layout.depth
                   << " from '" << path << "'";

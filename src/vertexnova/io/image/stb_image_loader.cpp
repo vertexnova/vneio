@@ -32,8 +32,7 @@ namespace {}  // namespace
 
 bool StbImageLoader::isExtensionSupported(const std::string& path) {
     std::string ext = vne::io::detail::lowerExtension(path);
-    return ext == ".png" || ext == ".jpg" || ext == ".jpeg" || ext == ".bmp" || ext == ".tga" || ext == ".gif"
-           || ext == ".psd" || ext == ".hdr";
+    return ext == ".png" || ext == ".jpg" || ext == ".jpeg" || ext == ".bmp" || ext == ".tga" || ext == ".hdr";
 }
 
 bool StbImageLoader::canLoad(const vne::io::LoadRequest& request) const {

@@ -407,6 +407,10 @@ if(VNEIO_BUILD_IMAGE)
     endif()
     set(STB_IMAGE_OBJECT_LIBRARY ON CACHE BOOL "Embed stb into vneio_image (VneIo)" FORCE)
     add_subdirectory("${VNEIO_EXTERNAL_DIR}/stb_image" "${PROJECT_BINARY_DIR}/deps/external/stb_image")
+    # Decode only what the documentation promises (PNG, JPG, BMP, TGA, HDR); every extra format is attack surface.
+    # Image sides are capped so a small header cannot ask for a huge allocation.
+    target_compile_definitions(stb_image PRIVATE STBI_NO_GIF STBI_NO_PSD STBI_NO_PIC STBI_NO_PNM
+                               STBI_MAX_DIMENSIONS=16384)
     set(VNEIO_STB_TARGET stb_image)
     vneio_target_suppress_external_warnings(stb_image)
 

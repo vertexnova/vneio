@@ -242,30 +242,35 @@ struct VNEIO_API Volume {
      * @brief Heuristic validity for upload / rendering: positive dims, known scalar type,
      *        positive finite spacing, well-conditioned direction rows, exact buffer size.
      */
-    [[nodiscard]] bool isMetadataValid() const {
-        if (!hasExactBufferSize() || !hasScalarVoxels()) {
-            return false;
+    /**
+     * @brief Why this volume's geometry or buffer cannot be used, or an empty string when everything is consistent.
+     *
+     * Checks the buffer size and scalar voxels, spacing finite and > 0, origin finite, direction rows unit length
+     * within @ref kVolumeDirectionRowUnitSlack and a determinant that is not close to zero (a mirrored, negative
+     * determinant basis is legitimate). Loaders call this before returning a volume.
+     */
+    [[nodiscard]] std::string metadataProblem() const {
+        if (!hasExactBufferSize()) {
+            return "voxel buffer size does not match the dimensions";
+        }
+        if (!hasScalarVoxels()) {
+            return "voxels are not single-component scalars";
         }
         for (int i = 0; i < kVolumeSpatialDim; ++i) {
             if (!std::isfinite(spacing[i]) || spacing[i] <= 0.0f) {
-                return false;
+                return "spacing[" + std::to_string(i) + "] must be finite and greater than zero";
             }
             if (!std::isfinite(origin[i])) {
-                return false;
+                return "origin[" + std::to_string(i) + "] must be finite";
             }
         }
-        auto row_len = [this](int row) {
-            const int b = row * kVolumeSpatialDim;
-            const float x = direction[b + 0];
-            const float y = direction[b + 1];
-            const float z = direction[b + 2];
-            return std::sqrt(x * x + y * y + z * z);
-        };
         for (int r = 0; r < kVolumeSpatialDim; ++r) {
-            float len = row_len(r);
+            const int b = r * kVolumeSpatialDim;
+            const float len = std::sqrt(direction[b] * direction[b] + direction[b + 1] * direction[b + 1]
+                                        + direction[b + 2] * direction[b + 2]);
             if (!std::isfinite(len) || len < kVolumeDirectionRowMinLen
                 || std::fabs(len - 1.0f) > kVolumeDirectionRowUnitSlack) {
-                return false;
+                return "direction row " + std::to_string(r) + " must have unit length";
             }
         }
         const auto dir = [this](int row, int col) { return direction[volumeDirectionIndex(row, col)]; };
@@ -273,10 +278,13 @@ struct VNEIO_API Volume {
                           - dir(0, 1) * (dir(1, 0) * dir(2, 2) - dir(1, 2) * dir(2, 0))
                           + dir(0, 2) * (dir(1, 0) * dir(2, 1) - dir(1, 1) * dir(2, 0));
         if (!std::isfinite(det) || std::fabs(det) < kVolumeDirectionMinDeterminant) {
-            return false;
+            return "direction matrix is singular";
         }
-        return true;
+        return {};
     }
+
+    /** @brief True when @ref metadataProblem is empty. */
+    [[nodiscard]] bool isMetadataValid() const { return metadataProblem().empty(); }
 
     [[nodiscard]] const uint8_t* getData() const { return data.data(); }
     [[nodiscard]] uint8_t* getData() { return data.data(); }

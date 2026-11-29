@@ -424,6 +424,10 @@ bool TarSliceVolumeLoader::loadImpl(const std::string& path,
     out_volume.pixel_type = layout.pixel_type;
     out_volume.components = 1;
     out_volume.data = std::move(volume_data);
+    if (const std::string problem = out_volume.metadataProblem(); !problem.empty()) {
+        out_volume = Volume{};
+        return fail(vne::io::ErrorCode::eInvalidArgument, "TarSliceVolumeLoader: unusable layout: " + problem);
+    }
 
     VNE_LOG_DEBUG << "TarSliceVolumeLoader: loaded " << layout.width << "x" << layout.height << "x" << layout.depth
                   << " from '" << path << "'";

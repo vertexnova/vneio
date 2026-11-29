@@ -21,7 +21,6 @@
 #include <gtest/gtest.h>
 
 using namespace vne::io::video;
-using vne::io::test::TempDirTest;
 
 TEST(VideoFrameTest, ValidityRequiresExactSizeAndSaneDimensions) {
     VideoFrame f;

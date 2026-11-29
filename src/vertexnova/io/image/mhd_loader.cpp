@@ -364,17 +364,20 @@ bool MhdLoader::loadImpl(const std::string& path, Volume& out_volume) {
         } else if (key == "COMPRESSEDDATA") {
             compressed = parseBoolField(val);
         } else if (key == "POSITION") {
-            if (parseThreeFloats(val, origin_from_position)) {
-                have_position = true;
+            if (!parseThreeFloats(val, origin_from_position)) {
+                return fail(ErrorCode::eParseError, "MhdLoader: Position must be three finite numbers: " + val);
             }
+            have_position = true;
         } else if (key == "OFFSET") {
-            if (parseThreeFloats(val, origin_from_offset)) {
-                have_offset = true;
+            if (!parseThreeFloats(val, origin_from_offset)) {
+                return fail(ErrorCode::eParseError, "MhdLoader: Offset must be three finite numbers: " + val);
             }
+            have_offset = true;
         } else if (key == "TRANSFORMMATRIX") {
-            if (parseNineFloats(val, transform_matrix)) {
-                have_transform = true;
+            if (!parseNineFloats(val, transform_matrix)) {
+                return fail(ErrorCode::eParseError, "MhdLoader: TransformMatrix must be nine finite numbers: " + val);
             }
+            have_transform = true;
         } else if (key == "ELEMENTNUMBEROFCHANNELS") {
             if (!parseIntField(val, element_channels)) {
                 return fail(ErrorCode::eParseError, "MhdLoader: invalid ElementNumberOfChannels: " + val);
@@ -452,7 +455,8 @@ bool MhdLoader::loadImpl(const std::string& path, Volume& out_volume) {
             std::memcpy(out_volume.direction, tm, sizeof(tm));
             VNE_LOG_DEBUG << "MhdLoader: loaded TransformMatrix (rows normalized)";
         } else {
-            VNE_LOG_WARN << "MhdLoader: TransformMatrix degenerate or singular after normalization; using identity";
+            // Substituting identity would silently mirror or rotate the volume relative to the patient.
+            return fail(ErrorCode::eDataCorrupt, "MhdLoader: TransformMatrix has a zero-length row or is singular");
         }
     } else {
         VNE_LOG_DEBUG << "MhdLoader: no TransformMatrix; direction identity";
@@ -539,8 +543,8 @@ bool MhdLoader::loadImpl(const std::string& path, Volume& out_volume) {
     }
     byteSwapVolumeData(out_volume, pixel_type, msb);
 
-    if (!out_volume.hasExactBufferSize()) {
-        return fail(ErrorCode::eUnknown, "MhdLoader: internal buffer size error");
+    if (const std::string problem = out_volume.metadataProblem(); !problem.empty()) {
+        return fail(ErrorCode::eDataCorrupt, "MhdLoader: unusable volume: " + problem);
     }
     VNE_LOG_DEBUG << "MhdLoader: loaded \"" << path << "\" dims=" << out_volume.dims[0] << "x" << out_volume.dims[1]
                   << "x" << out_volume.dims[2] << " data=\"" << data_path << "\""

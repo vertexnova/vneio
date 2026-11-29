@@ -185,6 +185,8 @@ bool NrrdLoader::load(const std::string& path, Volume& out_volume) {
         const bool ok = loadImpl(path, out_volume);
         if (ok) {
             last_error_code_ = vne::io::ErrorCode::eOk;
+        } else {
+            out_volume = Volume{};  // never hand back a half-built volume
         }
         return ok;
     } catch (const std::bad_alloc&) {
@@ -336,18 +338,10 @@ bool NrrdLoader::loadImpl(const std::string& path, Volume& out_volume) {
                     }
                     VNE_LOG_DEBUG << "NrrdLoader: axis " << i << " space direction length=" << len << " (normalized)";
                 } else {
-                    VNE_LOG_WARN << "NrrdLoader: axis " << i
-                                 << " space direction near zero; using identity row + axis "
-                                    "spacing fallback";
-                    out_volume.direction[volumeDirectionIndex(i, 0)] =
-                        kIdentityDirection3x3[volumeDirectionIndex(i, 0)];
-                    out_volume.direction[volumeDirectionIndex(i, 1)] =
-                        kIdentityDirection3x3[volumeDirectionIndex(i, 1)];
-                    out_volume.direction[volumeDirectionIndex(i, 2)] =
-                        kIdentityDirection3x3[volumeDirectionIndex(i, 2)];
-                    if (!std::isnan(nin->axis[i].spacing) && nin->axis[i].spacing > 0) {
-                        out_volume.spacing[i] = static_cast<float>(nin->axis[i].spacing);
-                    }
+                    // Substituting identity would silently mirror or rotate the volume.
+                    last_error_ = "NrrdLoader: axis " + std::to_string(i) + " has a zero-length space direction";
+                    last_error_code_ = vne::io::ErrorCode::eDataCorrupt;
+                    return false;
                 }
             } else {
                 if (!std::isnan(nin->axis[i].spacing) && nin->axis[i].spacing > 0) {
@@ -390,8 +384,9 @@ bool NrrdLoader::loadImpl(const std::string& path, Volume& out_volume) {
         VNE_LOG_DEBUG << "NrrdLoader: no recognised `space` in header; anatomical coordinate system is unknown";
     }
 
-    if (!out_volume.hasExactBufferSize()) {
-        last_error_ = "NrrdLoader: internal buffer size error";
+    if (const std::string problem = out_volume.metadataProblem(); !problem.empty()) {
+        last_error_ = "NrrdLoader: unusable volume: " + problem;
+        last_error_code_ = vne::io::ErrorCode::eDataCorrupt;
         VNE_LOG_DEBUG << last_error_;
         return false;
     }

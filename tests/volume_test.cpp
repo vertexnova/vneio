@@ -1733,3 +1733,125 @@ TEST(VolumePresets, PresetWithOverriddenSizeLoadsAnArchive) {
     EXPECT_EQ(v.spacing[2], 2.0f);  // preset spacing carried through
     EXPECT_EQ(v.pixel_type, VolumePixelType::eUint16);
 }
+
+// ---- Metadata validation: every loader must reject geometry it cannot use ----
+
+namespace {
+
+/** A complete inline MetaImage (2x2x2 uint8) whose geometry lines are replaced by @p geometry. */
+std::string mhaWithGeometry(const std::string& geometry) {
+    return "ObjectType = Image\nNDims = 3\nBinaryData = True\nBinaryDataByteOrderMSB = False\nCompressedData = False\n"
+           + geometry + "DimSize = 2 2 2\nElementType = MET_UCHAR\nElementDataFile = LOCAL\n"
+           + std::string("\x01\x02\x03\x04\x05\x06\x07\x08", 8);
+}
+
+constexpr const char* kIdentityGeometry =
+    "TransformMatrix = 1 0 0 0 1 0 0 0 1\nOffset = 0 0 0\nElementSpacing = 1 1 1\n";
+
+class MetadataValidationTest : public TempDirTest {};
+
+}  // namespace
+
+TEST_F(MetadataValidationTest, ReferenceFileLoadsAndIsValid) {
+    MhdLoader loader;
+    Volume v;
+    ASSERT_TRUE(loader.load(write("ok.mha", mhaWithGeometry(kIdentityGeometry)), v)) << loader.getLastError();
+    EXPECT_TRUE(v.isMetadataValid());
+}
+
+TEST_F(MetadataValidationTest, MetaImageRejectsUnusableGeometry) {
+    struct Case {
+        const char* what;
+        std::string geometry;
+    };
+    const std::vector<Case> cases = {
+        {"zero spacing", "TransformMatrix = 1 0 0 0 1 0 0 0 1\nOffset = 0 0 0\nElementSpacing = 0 1 1\n"},
+        {"negative spacing", "TransformMatrix = 1 0 0 0 1 0 0 0 1\nOffset = 0 0 0\nElementSpacing = 1 -1 1\n"},
+        {"NaN spacing", "TransformMatrix = 1 0 0 0 1 0 0 0 1\nOffset = 0 0 0\nElementSpacing = 1 nan 1\n"},
+        {"infinite spacing", "TransformMatrix = 1 0 0 0 1 0 0 0 1\nOffset = 0 0 0\nElementSpacing = inf 1 1\n"},
+        {"NaN offset", "TransformMatrix = 1 0 0 0 1 0 0 0 1\nOffset = nan 0 0\nElementSpacing = 1 1 1\n"},
+        {"infinite offset", "TransformMatrix = 1 0 0 0 1 0 0 0 1\nOffset = 0 inf 0\nElementSpacing = 1 1 1\n"},
+        {"zero direction", "TransformMatrix = 0 0 0 0 0 0 0 0 0\nOffset = 0 0 0\nElementSpacing = 1 1 1\n"},
+        {"singular direction", "TransformMatrix = 1 0 0 1 0 0 0 0 1\nOffset = 0 0 0\nElementSpacing = 1 1 1\n"},
+        {"NaN direction", "TransformMatrix = 1 0 0 0 nan 0 0 0 1\nOffset = 0 0 0\nElementSpacing = 1 1 1\n"},
+    };
+    for (const Case& c : cases) {
+        MhdLoader loader;
+        Volume v;
+        EXPECT_FALSE(loader.load(write("bad.mha", mhaWithGeometry(c.geometry)), v)) << c.what << " was accepted";
+        EXPECT_NE(loader.getLastErrorCode(), ErrorCode::eOk) << c.what;
+        EXPECT_TRUE(v.data.empty()) << c.what << ": a failed load must not return voxels";
+    }
+}
+
+TEST_F(MetadataValidationTest, MetaImageAcceptsScaledAndMirroredDirections) {
+    // Rows that are not unit length are normalised (the scale belongs in the spacing), and a mirrored (negative
+    // determinant) basis is legitimate: flipping an axis is how many scanners store data.
+    for (const char* geometry :
+         {"TransformMatrix = 2 0 0 0 2 0 0 0 2\nOffset = 0 0 0\nElementSpacing = 1 1 1\n",
+          "TransformMatrix = 1 0 0 0 1 0 0 0 -1\nOffset = 0 0 0\nElementSpacing = 1 1 1\n",
+          "TransformMatrix = 0 1 0 1 0 0 0 0 1\nOffset = 5 -3 2.5\nElementSpacing = 0.5 0.5 3\n"}) {
+        MhdLoader loader;
+        Volume v;
+        ASSERT_TRUE(loader.load(write("odd.mha", mhaWithGeometry(geometry)), v)) << geometry << loader.getLastError();
+        EXPECT_TRUE(v.isMetadataValid()) << geometry;
+    }
+}
+
+TEST(MetadataValidation, TarAndFlatLayoutsRejectBadSpacingFromTheCaller) {
+    for (const float bad :
+         {0.0f, -1.0f, std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity()}) {
+        TarSliceVolumeLayout tar;
+        tar.member_prefix = "s";
+        tar.member_subdirectory = "slices/";
+        tar.width = 4;
+        tar.height = 4;
+        tar.depth = 4;
+        tar.spacing[1] = bad;
+        TarSliceVolumeLoader tar_loader;
+        Volume v;
+        EXPECT_FALSE(tar_loader.load(getTestdataPath("volumes/archives/slices_4x4x4_u16be.tar"), tar, v)) << bad;
+        EXPECT_TRUE(v.data.empty());
+
+        FlatVolumeLayout flat;
+        flat.width = 4;
+        flat.height = 4;
+        flat.depth = 4;
+        flat.spacing[2] = bad;
+        GzipFlatVolumeLoader flat_loader;
+        Volume w;
+        EXPECT_FALSE(flat_loader.load(getTestdataPath("volumes/archives/flat_4x4x4_uint8.bin-gz"), flat, w)) << bad;
+        EXPECT_TRUE(w.data.empty());
+    }
+}
+
+TEST_F(MetadataValidationTest, NrrdRejectsNonFiniteOrDegenerateGeometry) {
+    auto nrrd = [](const std::string& geometry) {
+        return "NRRD0004\ntype: uchar\ndimension: 3\nsizes: 2 2 2\nencoding: raw\nspace: right-anterior-superior\n"
+               + geometry + "\n" + std::string("\x01\x02\x03\x04\x05\x06\x07\x08", 8);
+    };
+    const std::vector<std::pair<const char*, std::string>> bad = {
+        {"zero direction vector", "space directions: (0,0,0) (0,1,0) (0,0,1)\nspace origin: (0,0,0)\n"},
+        {"singular directions", "space directions: (1,0,0) (1,0,0) (0,0,1)\nspace origin: (0,0,0)\n"},
+        {"NaN origin", "space directions: (1,0,0) (0,1,0) (0,0,1)\nspace origin: (nan,0,0)\n"},
+        {"NaN direction", "space directions: (1,0,0) (0,nan,0) (0,0,1)\nspace origin: (0,0,0)\n"},
+        {"infinite direction", "space directions: (1,0,0) (0,inf,0) (0,0,1)\nspace origin: (0,0,0)\n"},
+    };
+    for (const auto& [what, geometry] : bad) {
+        NrrdLoader loader;
+        Volume v;
+        EXPECT_FALSE(loader.load(write("bad.nrrd", nrrd(geometry)), v)) << what << " was accepted";
+        EXPECT_NE(loader.getLastErrorCode(), ErrorCode::eOk) << what;
+        EXPECT_TRUE(v.data.empty()) << what;
+    }
+    NrrdLoader loader;
+    Volume v;
+    ASSERT_TRUE(
+        loader.load(write("ok.nrrd", nrrd("space directions: (2,0,0) (0,3,0) (0,0,4)\nspace origin: (1,2,3)\n")), v))
+        << loader.getLastError();
+    EXPECT_TRUE(v.isMetadataValid());
+    EXPECT_EQ(v.spacing[0], 2.0f);
+    EXPECT_EQ(v.spacing[1], 3.0f);
+    EXPECT_EQ(v.spacing[2], 4.0f);
+    EXPECT_EQ(v.origin[2], 3.0f);
+}

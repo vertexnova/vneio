@@ -457,3 +457,100 @@ TEST(Concurrency, ImageLoadsWithDifferentFlipFlagsDoNotInterfere) {
     }
     EXPECT_EQ(failures.load(), 0);
 }
+
+// ---- Decoder surface: only the documented formats, with bounded sizes ----
+
+namespace {
+
+class ImageFormatTest : public TempDirTest {};
+
+}  // namespace
+
+TEST_F(ImageFormatTest, DocumentedFormatsRoundTripThroughTheirWriters) {
+    std::vector<std::uint8_t> pixels(8 * 8 * 3);
+    for (std::size_t i = 0; i < pixels.size(); ++i) {
+        pixels[i] = static_cast<std::uint8_t>((i * 37U) & 0xFFU);
+    }
+    const Image original(pixels.data(), 8, 8, 3);
+    // Lossless formats must reproduce every byte; JPEG only needs to keep the geometry.
+    for (const char* format : {"png", "bmp", "tga"}) {
+        Image writable = original;
+        const std::string file = path(std::string("img.") + format);
+        ASSERT_TRUE(writable.saveToFile(file, format)) << format;
+        Image back;
+        ASSERT_TRUE(back.loadFromFile(file, false)) << format;
+        ASSERT_EQ(back.getWidth(), 8) << format;
+        ASSERT_EQ(back.getHeight(), 8) << format;
+        ASSERT_EQ(back.getChannels(), 3) << format;
+        EXPECT_EQ(std::vector<std::uint8_t>(back.getData(), back.getData() + pixels.size()), pixels) << format;
+    }
+    Image jpeg_source = original;
+    ASSERT_TRUE(jpeg_source.saveToFile(path("img.jpg"), "jpg"));
+    Image jpeg;
+    ASSERT_TRUE(jpeg.loadFromFile(path("img.jpg"), false));
+    EXPECT_EQ(jpeg.getWidth(), 8);
+    EXPECT_EQ(jpeg.getChannels(), 3);
+}
+
+TEST_F(ImageFormatTest, RadianceHdrDecodes) {
+    // 1x1 pixel, flat (non-RLE) RGBE: the HDR header then one 4-byte pixel.
+    const std::string hdr = "#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 1 +X 1\n" + std::string("\x80\x80\x80\x81", 4);
+    Image image;
+    EXPECT_TRUE(image.loadFromFile(write("pixel.hdr", hdr), false));
+    EXPECT_EQ(image.getWidth(), 1);
+}
+
+TEST_F(ImageFormatTest, UndocumentedFormatsAreRefusedEvenWhenTheyAreValid) {
+    // A valid 1x1 GIF and a valid 2x1 binary PPM: stb_image could decode both, but vneio does not offer them.
+    const std::string gif("GIF89a\x01\x00\x01\x00\x80\x00\x00\xff\xff\xff\x00\x00\x00!\xf9\x04\x01\x00\x00\x00\x00,"
+                          "\x00\x00\x00\x00\x01\x00\x01\x00\x00\x02\x02\x44\x01\x00;",
+                          42);
+    const std::string ppm = std::string("P6\n2 1\n255\n") + std::string("\xff\x00\x00\x00\xff\x00", 6);
+    for (const auto& [name, bytes] :
+         std::vector<std::pair<std::string, std::string>>{{"a.gif", gif}, {"a.ppm", ppm}, {"a.pnm", ppm}}) {
+        Image image;
+        EXPECT_FALSE(image.loadFromFile(write(name, bytes), false)) << name;
+        EXPECT_TRUE(image.isEmpty()) << name;
+    }
+    EXPECT_FALSE(StbImageLoader::isExtensionSupported("x.gif"));
+    EXPECT_FALSE(StbImageLoader::isExtensionSupported("x.psd"));
+    EXPECT_TRUE(StbImageLoader::isExtensionSupported("X.PNG"));
+}
+
+TEST_F(ImageFormatTest, SideLengthIsCapped) {
+    // Valid, tiny files (one row) whose width is just inside / just outside the 16384 cap.
+    const std::vector<std::uint8_t> row(16385, 100);
+    Image inside(row.data(), 16384, 1, 1);
+    Image outside(row.data(), 16385, 1, 1);
+    ASSERT_TRUE(inside.saveToFile(path("inside.png"), "png"));
+    ASSERT_TRUE(outside.saveToFile(path("outside.png"), "png"));
+    Image loaded;
+    EXPECT_TRUE(loaded.loadFromFile(path("inside.png"), false));
+    EXPECT_EQ(loaded.getWidth(), 16384);
+    Image refused;
+    EXPECT_FALSE(refused.loadFromFile(path("outside.png"), false));
+    EXPECT_TRUE(refused.isEmpty());
+}
+
+TEST_F(ImageFormatTest, TruncatedAndCorruptFilesFailCleanly) {
+    std::vector<std::uint8_t> pixels(32 * 32 * 4, 77);
+    Image source(pixels.data(), 32, 32, 4);
+    ASSERT_TRUE(source.saveToFile(path("good.png"), "png"));
+    std::ifstream in(path("good.png"), std::ios::binary);
+    const std::string bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    ASSERT_GT(bytes.size(), 100U);
+    // Every truncation length must either fail or (for a few trailing bytes) still decode; never crash or hang.
+    for (std::size_t cut :
+         {std::size_t{0}, std::size_t{1}, std::size_t{8}, std::size_t{20}, bytes.size() / 2, bytes.size() - 1}) {
+        Image image;
+        const bool ok = image.loadFromFile(write("cut.png", bytes.substr(0, cut)), false);
+        if (!ok) {
+            EXPECT_TRUE(image.isEmpty()) << "cut at " << cut;
+        }
+    }
+    std::string corrupt = bytes;
+    corrupt[corrupt.size() / 2] = static_cast<char>(corrupt[corrupt.size() / 2] ^ 0xFF);
+    Image image;
+    (void)image.loadFromFile(write("corrupt.png", corrupt), false);  // either outcome is fine, it must simply return
+    SUCCEED();
+}
