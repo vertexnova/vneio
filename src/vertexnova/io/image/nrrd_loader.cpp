@@ -14,6 +14,7 @@
  */
 
 #include "vertexnova/io/image/nrrd_loader.h"
+#include "vertexnova/io/common/string_utils.h"
 #include "vertexnova/io/common/referenced_path.h"
 #include "vertexnova/io/common/safe_size.h"
 #include "vertexnova/io/common/status.h"
@@ -22,22 +23,53 @@
 
 #include <algorithm>
 #include <exception>
+#include <filesystem>
 #include <new>
 #include <cmath>
 #include <cstddef>
+#include <cstdlib>
 #include <cstring>
+#include <memory>
+#include <mutex>
 #include <string>
+#include <system_error>
 
 #include <NrrdIO.h>
 
 namespace {
 
-CREATE_VNE_LOGGER_CATEGORY("vne.io.image.nrrd_loader");
+CREATE_VNE_LOGGER_CATEGORY("vne.io.image.nrrd_loader")
 
 constexpr float kSpaceDirectionMinLength = 1e-20f;
 /** Relative tolerance when comparing NRRD axis spacing to |space direction|. */
 constexpr float kSpacingVersusDirectionLengthRelTol = 1e-3f;
 constexpr std::size_t kNrrdLoadErrorLogMaxChars = 200;
+/** Owns a Nrrd and frees it (with its data) on every exit path. */
+struct NrrdDeleter {
+    void operator()(Nrrd* n) const noexcept { nrrdNuke(n); }
+};
+using NrrdPtr = std::unique_ptr<Nrrd, NrrdDeleter>;
+
+/** Owns a NrrdIoState. */
+struct NrrdIoStateDeleter {
+    void operator()(NrrdIoState* s) const noexcept { nrrdIoStateNix(s); }
+};
+using NrrdIoStatePtr = std::unique_ptr<NrrdIoState, NrrdIoStateDeleter>;
+
+/**
+ * NrrdIO reports errors through a process-wide "biff" stack (biffGetDone), so two threads loading NRRD files at
+ * once could read each other's messages. Loads are serialised; the file read dominates the time anyway.
+ */
+std::mutex g_nrrd_mutex;
+
+/** Takes the pending NrrdIO error message and clears the stack. */
+std::string takeNrrdError() {
+    char* err = biffGetDone(NRRD);
+    std::string message = err != nullptr ? err : "unknown error";
+    std::free(err);
+    return message;
+}
+
 constexpr int kDirMatElems = vne::image::kVolumeDirectionMatrixElements;
 constexpr float kIdentityDirection3x3[kDirMatElems] = {
     1.0f,
@@ -74,14 +106,7 @@ vne::io::LoadResult<vne::image::Volume> NrrdLoader::loadVolume(const vne::io::Lo
 }
 
 bool NrrdLoader::isExtensionSupported(const std::string& path) const {
-    auto pos = path.find_last_of('.');
-    if (pos == std::string::npos) {
-        return false;
-    }
-    std::string ext = path.substr(pos);
-    std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) {
-        return static_cast<char>(std::tolower(c));
-    });
+    const std::string ext = vne::io::detail::lowerExtension(path);
     return ext == ".nrrd" || ext == ".nhdr";
 }
 
@@ -90,37 +115,30 @@ bool NrrdLoader::precheck(const std::string& path) {
     auto fail = [this](ErrorCode code, std::string message) {
         last_error_ = std::move(message);
         last_error_code_ = code;
-        VNE_LOG_ERROR << last_error_;
+        VNE_LOG_DEBUG << last_error_;
         return false;
     };
 
+    std::error_code ec;
+    if (!std::filesystem::exists(path, ec)) {
+        return fail(ErrorCode::eFileNotFound, "NrrdLoader: file not found: " + path);
+    }
+
     // Read only the header (data skipped): sizes and detached data file names, nothing allocated for voxels.
-    Nrrd* header = nrrdNew();
-    NrrdIoState* nio = nrrdIoStateNew();
-    if (header == nullptr || nio == nullptr) {
-        if (nio != nullptr) {
-            nrrdIoStateNix(nio);
-        }
-        if (header != nullptr) {
-            nrrdNuke(header);
-        }
+    NrrdPtr header(nrrdNew());
+    NrrdIoStatePtr nio(nrrdIoStateNew());
+    if (!header || !nio) {
         return fail(ErrorCode::eOutOfMemory, "NrrdLoader: failed to create Nrrd header state");
     }
-    nrrdIoStateSet(nio, nrrdIoStateSkipData, 1);
-    if (nrrdLoad(header, const_cast<char*>(path.c_str()), nio)) {
-        char* err = biffGetDone(NRRD);
-        std::string message = std::string("NrrdLoader: ") + (err ? err : "unknown error");
-        if (err) {
-            free(err);
-        }
-        nrrdIoStateNix(nio);
-        nrrdNuke(header);
-        return fail(ErrorCode::eParseError, std::move(message));
+    nrrdIoStateSet(nio.get(), nrrdIoStateSkipData, 1);
+    std::string path_buf = path;  // nrrdLoad takes a mutable char*
+    if (nrrdLoad(header.get(), path_buf.data(), nio.get())) {
+        return fail(ErrorCode::eParseError, "NrrdLoader: " + takeNrrdError());
     }
 
     // Declared size of the voxels: checked against the same cap as every other loader, before NrrdIO allocates them.
-    const std::uint64_t elements = static_cast<std::uint64_t>(nrrdElementNumber(header));
-    const std::uint64_t element_size = static_cast<std::uint64_t>(nrrdElementSize(header));
+    const std::uint64_t elements = static_cast<std::uint64_t>(nrrdElementNumber(header.get()));
+    const std::uint64_t element_size = static_cast<std::uint64_t>(nrrdElementSize(header.get()));
     std::uint64_t bytes = 0;
     const bool size_ok = elements > 0U && element_size > 0U && elements <= vne::io::kMaxVolumeBytes / element_size
                          && (bytes = elements * element_size) <= vne::io::kMaxVolumeBytes;
@@ -142,8 +160,6 @@ bool NrrdLoader::precheck(const std::string& path) {
             detached_error = std::string("data file pattern \"") + nio->dataFNFormat + "\": " + resolved.status.message;
         }
     }
-    nrrdIoStateNix(nio);
-    nrrdNuke(header);
 
     if (!size_ok) {
         return fail(ErrorCode::eInvalidDimensions, "NrrdLoader: data size is invalid, overflows, or exceeds 4 GiB");
@@ -158,6 +174,7 @@ bool NrrdLoader::load(const std::string& path, Volume& out_volume) {
     last_error_.clear();
     last_error_code_ = vne::io::ErrorCode::eOk;
     out_volume = Volume{};
+    const std::lock_guard<std::mutex> lock(g_nrrd_mutex);
     if (!precheck(path)) {
         return false;
     }
@@ -185,34 +202,29 @@ bool NrrdLoader::load(const std::string& path, Volume& out_volume) {
 }
 
 bool NrrdLoader::loadImpl(const std::string& path, Volume& out_volume) {
-    Nrrd* nin = nrrdNew();
-    if (!nin) {
+    NrrdPtr nin_owner(nrrdNew());
+    if (!nin_owner) {
         last_error_ = "NrrdLoader: failed to create Nrrd struct";
-        VNE_LOG_ERROR << last_error_;
+        VNE_LOG_DEBUG << last_error_;
         return false;
     }
+    Nrrd* nin = nin_owner.get();
 
-    char* err = nullptr;
-    if (nrrdLoad(nin, const_cast<char*>(path.c_str()), nullptr)) {
-        err = biffGetDone(NRRD);
-        last_error_ = std::string("NrrdLoader: ") + (err ? err : "unknown error");
-        if (err) {
-            free(err);
-        }
-        VNE_LOG_ERROR << "NrrdLoader: load failed for \"" << path << "\": "
+    std::string path_buf = path;  // nrrdLoad takes a mutable char*
+    if (nrrdLoad(nin, path_buf.data(), nullptr)) {
+        last_error_ = "NrrdLoader: " + takeNrrdError();
+        VNE_LOG_DEBUG << "NrrdLoader: load failed for \"" << path << "\": "
                       << (last_error_.size() > kNrrdLoadErrorLogMaxChars
                               ? last_error_.substr(0, kNrrdLoadErrorLogMaxChars) + "..."
                               : last_error_);
-        nrrdNuke(nin);
         return false;
     }
 
-    VNE_LOG_INFO << "NrrdLoader: loading \"" << path << "\"";
+    VNE_LOG_DEBUG << "NrrdLoader: loading \"" << path << "\"";
 
     if (nin->dim < 1 || nin->dim > 3) {
         last_error_ = "NrrdLoader: dimension 1, 2, or 3 supported, got " + std::to_string(nin->dim);
-        VNE_LOG_ERROR << last_error_;
-        nrrdNuke(nin);
+        VNE_LOG_DEBUG << last_error_;
         return false;
     }
 
@@ -221,8 +233,7 @@ bool NrrdLoader::loadImpl(const std::string& path, Volume& out_volume) {
         if (ks >= 2) {
             last_error_ = "NrrdLoader: multi-component / non-scalar axis kind not supported (axis " + std::to_string(i)
                           + ", kind " + std::to_string(nin->axis[i].kind) + ")";
-            VNE_LOG_ERROR << last_error_;
-            nrrdNuke(nin);
+            VNE_LOG_DEBUG << last_error_;
             return false;
         }
     }
@@ -255,8 +266,7 @@ bool NrrdLoader::loadImpl(const std::string& path, Volume& out_volume) {
             break;
         default:
             last_error_ = "NrrdLoader: unsupported pixel type";
-            VNE_LOG_ERROR << last_error_;
-            nrrdNuke(nin);
+            VNE_LOG_DEBUG << last_error_;
             return false;
     }
 
@@ -266,8 +276,7 @@ bool NrrdLoader::loadImpl(const std::string& path, Volume& out_volume) {
     }
     if (sizes[0] <= 0 || sizes[1] <= 0 || sizes[2] <= 0) {
         last_error_ = "NrrdLoader: invalid sizes";
-        VNE_LOG_ERROR << last_error_;
-        nrrdNuke(nin);
+        VNE_LOG_DEBUG << last_error_;
         return false;
     }
 
@@ -283,8 +292,7 @@ bool NrrdLoader::loadImpl(const std::string& path, Volume& out_volume) {
     if (expected_bytes != vol_bytes) {
         last_error_ = "NrrdLoader: data size mismatch (file " + std::to_string(expected_bytes) + " bytes, volume "
                       + std::to_string(vol_bytes) + ")";
-        VNE_LOG_ERROR << last_error_;
-        nrrdNuke(nin);
+        VNE_LOG_DEBUG << last_error_;
         return false;
     }
 
@@ -378,23 +386,20 @@ bool NrrdLoader::loadImpl(const std::string& path, Volume& out_volume) {
             break;
     }
     if (out_volume.space == AnatomicalSpace::eUnknown) {
-        VNE_LOG_WARN << "NrrdLoader: no recognised `space` in header; anatomical coordinate system is unknown";
+        VNE_LOG_DEBUG << "NrrdLoader: no recognised `space` in header; anatomical coordinate system is unknown";
     }
 
     if (!out_volume.hasExactBufferSize()) {
         last_error_ = "NrrdLoader: internal buffer size error";
-        VNE_LOG_ERROR << last_error_;
-        nrrdNuke(nin);
+        VNE_LOG_DEBUG << last_error_;
         return false;
     }
 
-    nrrdNuke(nin);
-
-    VNE_LOG_INFO << "NrrdLoader: loaded \"" << path << "\" dims=" << out_volume.dims[0] << "x" << out_volume.dims[1]
-                 << "x" << out_volume.dims[2] << " type=" << static_cast<int>(out_volume.pixel_type) << " spacing=("
-                 << out_volume.spacing[0] << "," << out_volume.spacing[1] << "," << out_volume.spacing[2]
-                 << ") origin=(" << out_volume.origin[0] << "," << out_volume.origin[1] << "," << out_volume.origin[2]
-                 << ")";
+    VNE_LOG_DEBUG << "NrrdLoader: loaded \"" << path << "\" dims=" << out_volume.dims[0] << "x" << out_volume.dims[1]
+                  << "x" << out_volume.dims[2] << " type=" << static_cast<int>(out_volume.pixel_type) << " spacing=("
+                  << out_volume.spacing[0] << "," << out_volume.spacing[1] << "," << out_volume.spacing[2]
+                  << ") origin=(" << out_volume.origin[0] << "," << out_volume.origin[1] << "," << out_volume.origin[2]
+                  << ")";
 
     return true;
 }

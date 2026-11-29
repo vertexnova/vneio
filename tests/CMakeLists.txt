@@ -65,6 +65,7 @@ set(TEST_SOURCES
     main.cpp
     asset_io_test.cpp
     common/referenced_path_test.cpp
+    common/robustness_test.cpp
     common/safe_size_test.cpp
     image/image_test.cpp
     image/volume_archive_test.cpp

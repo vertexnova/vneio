@@ -14,6 +14,7 @@
  */
 
 #include "vertexnova/io/image/volume_format.h"
+#include "vertexnova/io/common/string_utils.h"
 
 #include <algorithm>
 #include <cctype>
@@ -21,20 +22,8 @@
 
 namespace {
 
-[[nodiscard]] std::string lowerString(std::string s) {
-    std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    return s;
-}
-
-[[nodiscard]] bool pathEndsWith(const std::string& path, const std::string& suffix) {
-    if (path.size() < suffix.size()) {
-        return false;
-    }
-    return lowerString(path.substr(path.size() - suffix.size())) == lowerString(suffix);
-}
-
 [[nodiscard]] bool pathEndsWithBinGz(const std::string& path) {
-    return pathEndsWith(path, ".bin-gz");
+    return vne::io::detail::endsWithIgnoreCase(path, ".bin-gz");
 }
 
 }  // namespace
@@ -62,10 +51,10 @@ VolumePathDescriptor parseVolumePath(const std::string& path) {
         return desc;
     }
 
-    const std::string lower = lowerString(path);
+    const std::string lower = vne::io::detail::toLower(path);
 
     // Semantic formats first (self-describing; tar/gzip wrappers not used).
-    if (pathEndsWith(lower, ".nrrd") || pathEndsWith(lower, ".nhdr")) {
+    if (vne::io::detail::endsWithIgnoreCase(lower, ".nrrd") || vne::io::detail::endsWithIgnoreCase(lower, ".nhdr")) {
         desc.semantic = VolumeSemanticFormat::eNrrd;
         return desc;
     }
@@ -76,13 +65,13 @@ VolumePathDescriptor parseVolumePath(const std::string& path) {
     }
 
     // Order matters: .tar.gz before .tar and .gz.
-    if (pathEndsWith(path, ".tar.gz") || pathEndsWith(path, ".tgz")) {
+    if (vne::io::detail::endsWithIgnoreCase(path, ".tar.gz") || vne::io::detail::endsWithIgnoreCase(path, ".tgz")) {
         desc.compression = VolumeCompression::eGzip;
         desc.archive = VolumeArchive::eTar;
         desc.layout = VolumeVoxelLayout::eSliceStack;
         return desc;
     }
-    if (pathEndsWith(path, ".tar")) {
+    if (vne::io::detail::endsWithIgnoreCase(path, ".tar")) {
         desc.compression = VolumeCompression::eNone;
         desc.archive = VolumeArchive::eTar;
         desc.layout = VolumeVoxelLayout::eSliceStack;

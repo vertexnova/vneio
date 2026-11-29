@@ -36,6 +36,10 @@ namespace io {
  * @brief Unified asset io: register loaders and load by request.
  *
  * Decode on CPU only; upload to GPU lives in a separate module (e.g. engine).
+ *
+ * @note Thread safety: register loaders during setup, before loading. Load calls reach the registered loader
+ *       instances, which are not thread-safe (see their documentation), so give each thread its own AssetIO or
+ *       serialise the calls.
  */
 class VNEIO_API AssetIO {
    public:

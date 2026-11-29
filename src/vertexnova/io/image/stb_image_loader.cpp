@@ -14,6 +14,7 @@
  */
 
 #include "vertexnova/io/image/stb_image_loader.h"
+#include "vertexnova/io/common/string_utils.h"
 #include "vertexnova/io/common/status.h"
 #include "vertexnova/io/load_request.h"
 #include <algorithm>
@@ -27,24 +28,10 @@
 namespace vne {
 namespace image {
 
-namespace {
-
-std::string lowerExtension(const std::string& path) {
-    auto pos = path.find_last_of('.');
-    if (pos == std::string::npos) {
-        return "";
-    }
-    std::string ext = path.substr(pos);
-    std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) {
-        return static_cast<char>(std::tolower(c));
-    });
-    return ext;
-}
-
-}  // namespace
+namespace {}  // namespace
 
 bool StbImageLoader::isExtensionSupported(const std::string& path) {
-    std::string ext = lowerExtension(path);
+    std::string ext = vne::io::detail::lowerExtension(path);
     return ext == ".png" || ext == ".jpg" || ext == ".jpeg" || ext == ".bmp" || ext == ".tga" || ext == ".gif"
            || ext == ".psd" || ext == ".hdr";
 }

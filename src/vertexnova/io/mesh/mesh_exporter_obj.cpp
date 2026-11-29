@@ -18,6 +18,9 @@
 #include <cstdint>
 
 #include <fstream>
+#include <locale>
+#include <limits>
+#include <iomanip>
 #include <sstream>
 #include <filesystem>
 
@@ -67,6 +70,8 @@ bool exportObj(const std::string& obj_path, const Mesh& mesh, const ObjExportOpt
         setError(out_error, "ExportObj: cannot open output file");
         return false;
     }
+    f.imbue(std::locale::classic());  // "." decimal point whatever the global locale
+    f << std::setprecision(std::numeric_limits<float>::max_digits10);
 
     const std::string base = stem(obj_path);
     const std::string mtl_name = base + ".mtl";

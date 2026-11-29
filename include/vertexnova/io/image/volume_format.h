@@ -67,7 +67,7 @@ enum class VolumeSemanticFormat {
  * Bare `.gz` is intentionally @c eUnknown — it may wrap tar or a flat blob; use `.tar.gz` or
  * `.bin-gz` so the loader route is unambiguous.
  */
-struct VolumePathDescriptor {
+struct VNEIO_API VolumePathDescriptor {
     VolumeCompression compression = VolumeCompression::eNone;
     VolumeArchive archive = VolumeArchive::eNone;
     VolumeVoxelLayout layout = VolumeVoxelLayout::eUnknown;

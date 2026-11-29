@@ -14,6 +14,7 @@
  */
 
 #include "vertexnova/io/image/tar_slice_volume_loader.h"
+#include "vertexnova/io/common/string_utils.h"
 
 #include "vertexnova/io/common/binary_io.h"
 #include "vertexnova/io/common/compression.h"
@@ -44,18 +45,6 @@ constexpr std::size_t kTarNameLen = 100U;
 // A tar of slices is the voxel data plus one 512-byte header and up to 511 bytes of padding per member.
 constexpr std::uint64_t kMaxTarOverheadBytes = 64ULL * 1024ULL * 1024ULL;
 
-[[nodiscard]] std::string lowerString(std::string s) {
-    std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    return s;
-}
-
-[[nodiscard]] bool pathEndsWith(const std::string& path, const std::string& suffix) {
-    if (path.size() < suffix.size()) {
-        return false;
-    }
-    return lowerString(path.substr(path.size() - suffix.size())) == lowerString(suffix);
-}
-
 [[nodiscard]] std::uint64_t parseOctalField(const char* field, const std::size_t len) {
     std::string s(field, len);
     const auto end = s.find('\0');
@@ -77,11 +66,11 @@ constexpr std::uint64_t kMaxTarOverheadBytes = 64ULL * 1024ULL * 1024ULL;
 }
 
 [[nodiscard]] bool isTarGzPath(const std::string& path) {
-    return pathEndsWith(path, ".tar.gz") || pathEndsWith(path, ".tgz");
+    return vne::io::detail::endsWithIgnoreCase(path, ".tar.gz") || vne::io::detail::endsWithIgnoreCase(path, ".tgz");
 }
 
 [[nodiscard]] bool isTarPath(const std::string& path) {
-    return pathEndsWith(path, ".tar") && !pathEndsWith(path, ".tar.gz");
+    return vne::io::detail::endsWithIgnoreCase(path, ".tar") && !vne::io::detail::endsWithIgnoreCase(path, ".tar.gz");
 }
 
 struct TarEntry {

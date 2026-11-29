@@ -15,6 +15,7 @@
 
 #include "vertexnova/io/mesh/assimp_loader.h"
 #include "vertexnova/io/common/status.h"
+#include "vertexnova/io/common/string_utils.h"
 #include "vertexnova/io/load_request.h"
 #include "vertexnova/logging/logging.h"
 
@@ -30,13 +31,14 @@
 #include <limits>
 #include <new>
 #include <string>
+#include <vector>
 
 namespace {
 
 /** Minimum radius threshold for normalize-to-unit-sphere (avoids division by near-zero). */
 constexpr float kMinNormalizeRadius = 1e-6f;
 
-CREATE_VNE_LOGGER_CATEGORY("vne.core.mesh.assimp");
+CREATE_VNE_LOGGER_CATEGORY("vne.io.mesh.assimp_loader")
 
 /**
  * @brief Build Assimp processing flags from options
@@ -124,28 +126,28 @@ bool AssimpLoader::loadFileImpl(const std::string& path, Mesh& out_mesh, const A
     Assimp::Importer importer;
     const unsigned int flags = buildAssimpFlags(opts);
 
-    VNE_LOG_INFO << "Loading mesh from: " << path;
-    VNE_LOG_INFO << "Using Assimp version: " << aiGetVersionMajor() << "." << aiGetVersionMinor() << "."
-                 << aiGetVersionRevision();
+    VNE_LOG_DEBUG << "Loading mesh from: " << path;
+    VNE_LOG_DEBUG << "Using Assimp version: " << aiGetVersionMajor() << "." << aiGetVersionMinor() << "."
+                  << aiGetVersionRevision();
     VNE_LOG_DEBUG << "Assimp processing flags: 0x" << std::hex << flags << std::dec;
 
     const aiScene* scene = importer.ReadFile(path, flags);
     if (!scene || !scene->mRootNode) {
         last_error_ = "Assimp failed to load file: " + std::string(importer.GetErrorString());
         last_error_code_ = vne::io::ErrorCode::eParseError;
-        VNE_LOG_ERROR << last_error_;
+        VNE_LOG_DEBUG << last_error_;
         return false;
     }
 
-    VNE_LOG_INFO << "Successfully loaded scene with " << scene->mNumMeshes << " meshes and " << scene->mNumMaterials
-                 << " materials";
+    VNE_LOG_DEBUG << "Successfully loaded scene with " << scene->mNumMeshes << " meshes and " << scene->mNumMaterials
+                  << " materials";
 
     // Corrupt data: leave no half-filled mesh behind and report a precise code.
     auto failCorrupt = [this, &out_mesh](const std::string& why) {
         out_mesh = Mesh{};
         last_error_ = "AssimpLoader: corrupt mesh data: " + why;
         last_error_code_ = vne::io::ErrorCode::eDataCorrupt;
-        VNE_LOG_ERROR << last_error_;
+        VNE_LOG_DEBUG << last_error_;
         return false;
     };
 
@@ -334,16 +336,16 @@ bool AssimpLoader::loadFileImpl(const std::string& path, Mesh& out_mesh, const A
     const bool success = !out_mesh.vertices.empty() && !out_mesh.indices.empty();
 
     if (success) {
-        VNE_LOG_INFO << "Successfully loaded mesh with " << out_mesh.getVertexCount() << " vertices, "
-                     << out_mesh.getIndexCount() << " indices, " << out_mesh.getSubmeshCount() << " submeshes, and "
-                     << out_mesh.getMaterialCount() << " materials";
-        VNE_LOG_INFO << "AABB min: [" << out_mesh.aabb_min[0] << ", " << out_mesh.aabb_min[1] << ", "
-                     << out_mesh.aabb_min[2] << "], max: [" << out_mesh.aabb_max[0] << ", " << out_mesh.aabb_max[1]
-                     << ", " << out_mesh.aabb_max[2] << "]";
+        VNE_LOG_DEBUG << "Successfully loaded mesh with " << out_mesh.getVertexCount() << " vertices, "
+                      << out_mesh.getIndexCount() << " indices, " << out_mesh.getSubmeshCount() << " submeshes, and "
+                      << out_mesh.getMaterialCount() << " materials";
+        VNE_LOG_DEBUG << "AABB min: [" << out_mesh.aabb_min[0] << ", " << out_mesh.aabb_min[1] << ", "
+                      << out_mesh.aabb_min[2] << "], max: [" << out_mesh.aabb_max[0] << ", " << out_mesh.aabb_max[1]
+                      << ", " << out_mesh.aabb_max[2] << "]";
     } else {
         last_error_ = "Failed to load any valid mesh data";
         last_error_code_ = vne::io::ErrorCode::eDataCorrupt;
-        VNE_LOG_ERROR << last_error_;
+        VNE_LOG_DEBUG << last_error_;
         return false;
     }
 
@@ -388,8 +390,8 @@ bool AssimpLoader::loadFileImpl(const std::string& path, Mesh& out_mesh, const A
                 out_mesh.aabb_max[2] = std::max(out_mesh.aabb_max[2], v.position[2]);
             }
 
-            VNE_LOG_INFO << "Normalized mesh to unit sphere: center=[" << cx << "," << cy << "," << cz
-                         << "], radius=" << radius << ", scale=" << scale;
+            VNE_LOG_DEBUG << "Normalized mesh to unit sphere: center=[" << cx << "," << cy << "," << cz
+                          << "], radius=" << radius << ", scale=" << scale;
         } else {
             VNE_LOG_WARN << "normalize_to_unit_sphere requested, but mesh bounds radius is degenerate: " << radius;
         }
@@ -400,7 +402,7 @@ bool AssimpLoader::loadFileImpl(const std::string& path, Mesh& out_mesh, const A
         if (out_mesh.indices.size() % 3 != 0) {
             VNE_LOG_WARN << "generate_barycentrics requested, but index count is not divisible by 3. Skipping.";
         } else {
-            VNE_LOG_INFO << "Generating barycentrics (de-indexing triangles) for wireframe support";
+            VNE_LOG_DEBUG << "Generating barycentrics (de-indexing triangles) for wireframe support";
 
             std::vector<VertexAttributes> new_vertices;
             std::vector<uint32_t> new_indices;
@@ -467,8 +469,8 @@ bool AssimpLoader::loadFileImpl(const std::string& path, Mesh& out_mesh, const A
             out_mesh.indices = std::move(new_indices);
             out_mesh.parts = std::move(new_parts);
 
-            VNE_LOG_INFO << "Barycentric generation complete. New mesh: " << out_mesh.getVertexCount() << " vertices, "
-                         << out_mesh.getIndexCount() << " indices";
+            VNE_LOG_DEBUG << "Barycentric generation complete. New mesh: " << out_mesh.getVertexCount() << " vertices, "
+                          << out_mesh.getIndexCount() << " indices";
         }
     }
 
@@ -476,18 +478,38 @@ bool AssimpLoader::loadFileImpl(const std::string& path, Mesh& out_mesh, const A
 }
 
 namespace {
-bool assimpIsExtensionSupported(const std::string& path) {
-    const auto pos = path.find_last_of('.');
-    if (pos == std::string::npos) {
-        return false;
-    }
-    Assimp::Importer importer;
-    return importer.IsExtensionSupported(path.substr(pos));
+
+/** Extensions (lower case, with the dot) of every importer this Assimp build contains; built once. */
+const std::vector<std::string>& supportedExtensions() {
+    static const std::vector<std::string> extensions = [] {
+        std::string list;  // "*.obj;*.stl;*.ply"
+        Assimp::Importer importer;
+        importer.GetExtensionList(list);
+        std::vector<std::string> out;
+        std::size_t start = 0;
+        while (start <= list.size()) {
+            std::size_t end = list.find(';', start);
+            if (end == std::string::npos) {
+                end = list.size();
+            }
+            std::string token = list.substr(start, end - start);
+            if (token.size() > 1U && token.front() == '*') {
+                token.erase(0, 1);
+                out.push_back(vne::io::detail::toLower(token));
+            }
+            start = end + 1U;
+        }
+        return out;
+    }();
+    return extensions;
 }
+
 }  // namespace
 
 bool AssimpLoader::isExtensionSupported(const std::string& path) const {
-    return assimpIsExtensionSupported(path);
+    const std::string ext = vne::io::detail::lowerExtension(path);
+    const auto& supported = supportedExtensions();
+    return !ext.empty() && std::find(supported.begin(), supported.end(), ext) != supported.end();
 }
 
 }  // namespace mesh

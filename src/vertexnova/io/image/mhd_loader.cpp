@@ -14,6 +14,7 @@
  */
 
 #include "vertexnova/io/image/mhd_loader.h"
+#include "vertexnova/io/common/string_utils.h"
 #include "vertexnova/io/common/binary_io.h"
 #include "vertexnova/io/common/compression.h"
 #include "vertexnova/io/common/referenced_path.h"
@@ -32,11 +33,12 @@
 #include <new>
 #include <fstream>
 #include <limits>
+#include <locale>
 #include <sstream>
 
 namespace {
 
-CREATE_VNE_LOGGER_CATEGORY("vne.io.image.mhd_loader");
+CREATE_VNE_LOGGER_CATEGORY("vne.io.image.mhd_loader")
 
 using vne::image::kVolumeDirectionMatrixElements;
 using vne::image::kVolumeSpatialDim;
@@ -90,6 +92,7 @@ bool parseIntField(const std::string& value, int& out) {
 
 bool parseDimSize(const std::string& value, int dims[3], int ndims) {
     std::istringstream iss(value);
+    iss.imbue(std::locale::classic());
     for (int i = 0; i < ndims && iss; ++i) {
         if (!(iss >> dims[i]) || dims[i] <= 0) {
             return false;
@@ -100,6 +103,7 @@ bool parseDimSize(const std::string& value, int dims[3], int ndims) {
 
 bool parseElementSpacing(const std::string& value, float spacing[3], int ndims) {
     std::istringstream iss(value);
+    iss.imbue(std::locale::classic());
     for (int i = 0; i < ndims && i < 3; ++i) {
         if (!(iss >> spacing[i]) || !std::isfinite(spacing[i]) || spacing[i] <= 0.0f) {
             return false;
@@ -110,13 +114,13 @@ bool parseElementSpacing(const std::string& value, float spacing[3], int ndims) 
 
 /** MetaImage booleans: "True"/"False", any case; "1"/"0". */
 bool parseBoolField(const std::string& value) {
-    std::string v = value;
-    std::transform(v.begin(), v.end(), v.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    const std::string v = vne::io::detail::toLower(value);
     return v == "true" || v == "1" || v == "yes";
 }
 
 bool parseThreeFloats(const std::string& value, float out[3]) {
     std::istringstream iss(value);
+    iss.imbue(std::locale::classic());
     for (int i = 0; i < 3; ++i) {
         if (!(iss >> out[i]) || !std::isfinite(out[i])) {
             return false;
@@ -127,6 +131,7 @@ bool parseThreeFloats(const std::string& value, float out[3]) {
 
 bool parseNineFloats(const std::string& value, float m[kVolumeDirectionMatrixElements]) {
     std::istringstream iss(value);
+    iss.imbue(std::locale::classic());
     for (int i = 0; i < kVolumeDirectionMatrixElements; ++i) {
         if (!(iss >> m[i]) || !std::isfinite(m[i])) {
             return false;
@@ -230,21 +235,14 @@ vne::io::LoadResult<vne::image::Volume> MhdLoader::loadVolume(const vne::io::Loa
 }
 
 bool MhdLoader::isExtensionSupported(const std::string& path) const {
-    auto pos = path.find_last_of('.');
-    if (pos == std::string::npos) {
-        return false;
-    }
-    std::string ext = path.substr(pos);
-    std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) {
-        return static_cast<char>(std::tolower(c));
-    });
+    const std::string ext = vne::io::detail::lowerExtension(path);
     return ext == ".mhd" || ext == ".mha";
 }
 
 bool MhdLoader::fail(vne::io::ErrorCode code, std::string message) {
     last_error_ = std::move(message);
     last_error_code_ = code;
-    VNE_LOG_ERROR << last_error_;
+    VNE_LOG_DEBUG << last_error_;
     return false;
 }
 
@@ -269,6 +267,10 @@ bool MhdLoader::loadImpl(const std::string& path, Volume& out_volume) {
 
     std::ifstream f(path, std::ios::binary);
     if (!f) {
+        std::error_code ec;
+        if (!std::filesystem::exists(path, ec)) {
+            return fail(ErrorCode::eFileNotFound, "MhdLoader: file not found: " + path);
+        }
         return fail(ErrorCode::eFileOpenFailed, "MhdLoader: cannot open file: " + path);
     }
 
@@ -307,6 +309,7 @@ bool MhdLoader::loadImpl(const std::string& path, Volume& out_volume) {
     }
 
     std::istringstream hs(header);
+    hs.imbue(std::locale::classic());
 
     while (std::getline(hs, line)) {
         line = trim(line);
@@ -421,14 +424,14 @@ bool MhdLoader::loadImpl(const std::string& path, Volume& out_volume) {
         out_volume.origin[0] = origin_from_position[0];
         out_volume.origin[1] = origin_from_position[1];
         out_volume.origin[2] = origin_from_position[2];
-        VNE_LOG_INFO << "MhdLoader: using Position for origin";
+        VNE_LOG_DEBUG << "MhdLoader: using Position for origin";
     } else if (have_offset) {
         out_volume.origin[0] = origin_from_offset[0];
         out_volume.origin[1] = origin_from_offset[1];
         out_volume.origin[2] = origin_from_offset[2];
-        VNE_LOG_INFO << "MhdLoader: using Offset for origin (Position absent)";
+        VNE_LOG_DEBUG << "MhdLoader: using Offset for origin (Position absent)";
     } else {
-        VNE_LOG_INFO << "MhdLoader: no Position/Offset; origin (0,0,0)";
+        VNE_LOG_DEBUG << "MhdLoader: no Position/Offset; origin (0,0,0)";
     }
 
     if (have_position && have_offset) {
@@ -446,12 +449,12 @@ bool MhdLoader::loadImpl(const std::string& path, Volume& out_volume) {
         std::memcpy(tm, transform_matrix, sizeof(tm));
         if (normalizeDirectionRows(tm, kVolumeDirectionMinDeterminant)) {
             std::memcpy(out_volume.direction, tm, sizeof(tm));
-            VNE_LOG_INFO << "MhdLoader: loaded TransformMatrix (rows normalized)";
+            VNE_LOG_DEBUG << "MhdLoader: loaded TransformMatrix (rows normalized)";
         } else {
             VNE_LOG_WARN << "MhdLoader: TransformMatrix degenerate or singular after normalization; using identity";
         }
     } else {
-        VNE_LOG_INFO << "MhdLoader: no TransformMatrix; direction identity";
+        VNE_LOG_DEBUG << "MhdLoader: no TransformMatrix; direction identity";
     }
 
     std::string element_data_file_upper = element_data_file;
@@ -538,8 +541,9 @@ bool MhdLoader::loadImpl(const std::string& path, Volume& out_volume) {
     if (!out_volume.hasExactBufferSize()) {
         return fail(ErrorCode::eUnknown, "MhdLoader: internal buffer size error");
     }
-    VNE_LOG_INFO << "MhdLoader: loaded \"" << path << "\" dims=" << out_volume.dims[0] << "x" << out_volume.dims[1]
-                 << "x" << out_volume.dims[2] << " data=\"" << data_path << "\"" << (compressed ? " (compressed)" : "");
+    VNE_LOG_DEBUG << "MhdLoader: loaded \"" << path << "\" dims=" << out_volume.dims[0] << "x" << out_volume.dims[1]
+                  << "x" << out_volume.dims[2] << " data=\"" << data_path << "\""
+                  << (compressed ? " (compressed)" : "");
     return true;
 }
 

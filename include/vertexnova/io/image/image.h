@@ -29,6 +29,10 @@ namespace image {
  *
  * Simple interface for 2D images; supports various formats through stb_image
  * across desktop and mobile platforms.
+ *
+ * @note Thread safety: const members may be called concurrently; anything that changes the image
+ *       (loadFromFile, resize, flipVertically, clear) needs exclusive access. Loading from several
+ *       threads into separate Image objects is safe.
  */
 class VNEIO_API Image {
    public:
@@ -55,7 +59,6 @@ class VNEIO_API Image {
     /**
      * @brief Destructor
      */
-    ~Image();
 
     /**
      * @brief Load an image from file
@@ -78,25 +81,25 @@ class VNEIO_API Image {
      * @brief Get the raw pixel data
      * @return Pointer to the pixel data
      */
-    [[nodiscard]] const uint8_t* getData() const;
+    [[nodiscard]] const uint8_t* getData() const noexcept;
 
     /**
      * @brief Get the width of the image
      * @return Image width in pixels
      */
-    [[nodiscard]] int getWidth() const;
+    [[nodiscard]] int getWidth() const noexcept;
 
     /**
      * @brief Get the height of the image
      * @return Image height in pixels
      */
-    [[nodiscard]] int getHeight() const;
+    [[nodiscard]] int getHeight() const noexcept;
 
     /**
      * @brief Get the number of color channels
      * @return Number of channels (1=grayscale, 3=RGB, 4=RGBA)
      */
-    [[nodiscard]] int getChannels() const;
+    [[nodiscard]] int getChannels() const noexcept;
 
     /**
      * @brief Resize the image
@@ -115,7 +118,7 @@ class VNEIO_API Image {
      * @brief Check if the image is empty
      * @return True if the image has no data
      */
-    [[nodiscard]] bool isEmpty() const;
+    [[nodiscard]] bool isEmpty() const noexcept;
 
    private:
     /**
@@ -125,9 +128,9 @@ class VNEIO_API Image {
 
    private:
     std::vector<uint8_t> data_;  //!< Raw pixel data
-    int width_;                  //!< Image width in pixels
-    int height_;                 //!< Image height in pixels
-    int channels_;               //!< Image channels (1=grayscale, 3=RGB, 4=RGBA)
+    int width_ = 0;              //!< Image width in pixels
+    int height_ = 0;             //!< Image height in pixels
+    int channels_ = 0;           //!< Image channels (1=grayscale, 3=RGB, 4=RGBA)
 };
 
 /** @brief Canonical CPU image type alias (for AssetIO / upload documentation). */

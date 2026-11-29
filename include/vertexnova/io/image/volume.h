@@ -100,7 +100,7 @@ constexpr float kVolumeDirectionMinDeterminant =
  * @param t Pixel type.
  * @return Byte count (0 for eUnknown).
  */
-[[nodiscard]] inline int bytesPerVoxel(VolumePixelType t) {
+[[nodiscard]] inline int bytesPerVoxel(VolumePixelType t) noexcept {
     switch (t) {
         case VolumePixelType::eUint8:
             return 1;

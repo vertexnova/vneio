@@ -47,9 +47,9 @@ struct ObjExportOptions {
  * @param out_error  If non-null, receives an error description on failure.
  * @return true if export succeeded, false otherwise (check out_error if provided).
  */
-VNEIO_API bool exportObj(const std::string& obj_path,
-                         const Mesh& mesh,
-                         const ObjExportOptions& opts = {},
-                         std::string* out_error = nullptr);
+[[nodiscard]] VNEIO_API bool exportObj(const std::string& obj_path,
+                                       const Mesh& mesh,
+                                       const ObjExportOptions& opts = {},
+                                       std::string* out_error = nullptr);
 
 }  // namespace vne::mesh

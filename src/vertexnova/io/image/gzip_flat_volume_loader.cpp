@@ -14,6 +14,7 @@
  */
 
 #include "vertexnova/io/image/gzip_flat_volume_loader.h"
+#include "vertexnova/io/common/string_utils.h"
 
 #include "vertexnova/io/common/binary_io.h"
 #include "vertexnova/io/common/compression.h"
@@ -39,18 +40,8 @@ namespace {
 
 CREATE_VNE_LOGGER_CATEGORY("vne.io.image.gzip_flat_volume_loader")
 
-constexpr std::size_t kBinGzSuffixLen = 7U;  // length of ".bin-gz"
-
 [[nodiscard]] bool endsWithBinGz(const std::string& path) {
-    if (path.size() < kBinGzSuffixLen) {
-        return false;
-    }
-    const std::string tail = path.substr(path.size() - kBinGzSuffixLen);
-    std::string lower = tail;
-    std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char c) {
-        return static_cast<char>(std::tolower(c));
-    });
-    return lower == ".bin-gz";
+    return vne::io::detail::endsWithIgnoreCase(path, ".bin-gz");
 }
 
 [[nodiscard]] std::size_t flatBytesPerVoxel(const vne::image::VolumePixelType type) {
@@ -152,10 +143,7 @@ constexpr std::size_t kBinGzSuffixLen = 7U;  // length of ".bin-gz"
         }
     }
 
-    std::string lower_name = name;
-    std::transform(lower_name.begin(), lower_name.end(), lower_name.begin(), [](unsigned char c) {
-        return static_cast<char>(std::tolower(c));
-    });
+    const std::string lower_name = vne::io::detail::toLower(name);
     if (lower_name.find("uint8") != std::string::npos || lower_name.find("_u8") != std::string::npos) {
         out_layout.pixel_type = vne::image::VolumePixelType::eUint8;
     } else if (lower_name.find("uint16") != std::string::npos || lower_name.find("_u16") != std::string::npos) {

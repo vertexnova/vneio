@@ -66,7 +66,7 @@ struct VNEIO_API Status {
     explicit constexpr operator bool() const noexcept { return ok(); }
 
     /** @brief Returns a success status. */
-    static Status okStatus() { return {}; }
+    [[nodiscard]] static Status okStatus() { return {}; }
 
     /**
      * @brief Build a status with the given code, message, and optional path/subsystem.
@@ -76,7 +76,7 @@ struct VNEIO_API Status {
      * @param sub Optional subsystem name.
      * @return Constructed Status.
      */
-    static Status make(ErrorCode c, std::string msg, std::string p = {}, std::string sub = {}) {
+    [[nodiscard]] static Status make(ErrorCode c, std::string msg, std::string p = {}, std::string sub = {}) {
         Status s;
         s.code = c;
         s.message = std::move(msg);

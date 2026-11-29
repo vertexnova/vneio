@@ -18,7 +18,6 @@
 #include <algorithm>
 #include <climits>
 #include <cstring>
-#include <mutex>
 
 // stb implementations are compiled once, in deps/external/stb_image/src/*.cpp (merged into vneio_image).
 #include "stb_image.h"
@@ -34,22 +33,13 @@ constexpr int kDefaultJpegQuality = 90;
 namespace vne {
 namespace image {
 
-Image::Image()
-    : width_(0)
-    , height_(0)
-    , channels_(0) {}
+Image::Image() = default;
 
-Image::Image(const std::string& file_path)
-    : width_(0)
-    , height_(0)
-    , channels_(0) {
+Image::Image(const std::string& file_path) {
     (void)loadFromFile(file_path);
 }
 
-Image::Image(const uint8_t* data, int width, int height, int channels)
-    : width_(0)
-    , height_(0)
-    , channels_(0) {
+Image::Image(const uint8_t* data, int width, int height, int channels) {
     // Leave the image empty unless the description is usable, so getWidth() never disagrees with getData().
     if (data == nullptr || width <= 0 || height <= 0 || channels <= 0 || channels > 4) {
         return;
@@ -59,10 +49,6 @@ Image::Image(const uint8_t* data, int width, int height, int channels)
     width_ = width;
     height_ = height;
     channels_ = channels;
-}
-
-Image::~Image() {
-    clear();
 }
 
 bool Image::loadFromFile(const std::string& file_path, bool flip_vertically) {
@@ -97,19 +83,19 @@ bool Image::saveToFile(const std::string& file_path, const std::string& format) 
     return image_utils::saveImage(file_path, data_.data(), width_, height_, channels_, format);
 }
 
-const uint8_t* Image::getData() const {
+const uint8_t* Image::getData() const noexcept {
     return isEmpty() ? nullptr : data_.data();
 }
 
-int Image::getWidth() const {
+int Image::getWidth() const noexcept {
     return width_;
 }
 
-int Image::getHeight() const {
+int Image::getHeight() const noexcept {
     return height_;
 }
 
-int Image::getChannels() const {
+int Image::getChannels() const noexcept {
     return channels_;
 }
 
@@ -179,7 +165,7 @@ void Image::flipVertically() {
     }
 }
 
-bool Image::isEmpty() const {
+bool Image::isEmpty() const noexcept {
     return data_.empty() || width_ <= 0 || height_ <= 0 || channels_ <= 0;
 }
 
@@ -192,20 +178,11 @@ void Image::clear() {
 
 namespace image_utils {
 
-namespace {
-// stb_image uses global state (e.g. stbi_set_flip_vertically_on_load).
-// Guard it for thread-safe asset loading.
-std::mutex g_stbi_mutex;
-}  // namespace
-
 uint8_t* loadImage(
     const std::string& file_path, int* width, int* height, int* channels, int desired_channels, bool flip_vertically) {
-    std::lock_guard<std::mutex> lock(g_stbi_mutex);
-    stbi_set_flip_vertically_on_load(flip_vertically);
-    uint8_t* data = stbi_load(file_path.c_str(), width, height, channels, desired_channels);
-    // Reset to default (false) so callers that don't request flipping are unaffected.
-    stbi_set_flip_vertically_on_load(false);
-    return data;
+    // The flip flag is thread-local, so concurrent loads with different flags never interfere.
+    stbi_set_flip_vertically_on_load_thread(flip_vertically ? 1 : 0);
+    return stbi_load(file_path.c_str(), width, height, channels, desired_channels);
 }
 
 void freeImage(uint8_t* data) {
