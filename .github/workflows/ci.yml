@@ -262,6 +262,7 @@ jobs:
             -DVNEIO_LIB_TYPE=shared \
             -DVNEIO_BUILD_TESTS=OFF \
             -DVNEIO_BUILD_MESH=OFF \
+            -DVNEIO_BUILD_VIDEO=ON \
             -DENABLE_IPO=OFF
 
       - name: Build
@@ -393,6 +394,42 @@ jobs:
       extra_cmake_flags:  "-DVNEIO_BUILD_USD=ON"
     secrets: inherit
 
+  build-linux-video:
+    name: "Build+Test / Linux GCC (video via FFmpeg, shared)"
+    needs: [detect-release, pre-checks-gate]
+    if: needs.pre-checks-gate.result == 'success' && needs.detect-release.outputs.is_release != 'true'
+    uses: ./.github/workflows/build-reusable.yml
+    with:
+      runner:             ubuntu-latest
+      c_compiler:         gcc
+      cpp_compiler:       g++
+      platform:           linux-video
+      build_type:         Release
+      lib_type:           shared
+      enable_coverage:    false
+      warnings_as_errors: true
+      install_ffmpeg:     true
+      extra_cmake_flags:  "-DVNEIO_BUILD_VIDEO=ON -DVNEIO_VIDEO_BACKEND=ffmpeg"
+    secrets: inherit
+
+  build-linux-tsan:
+    name: "Build+Test / Linux ThreadSanitizer (video via FFmpeg)"
+    needs: [detect-release, pre-checks-gate]
+    if: needs.pre-checks-gate.result == 'success' && needs.detect-release.outputs.is_release != 'true'
+    uses: ./.github/workflows/build-reusable.yml
+    with:
+      runner:             ubuntu-latest
+      c_compiler:         clang
+      cpp_compiler:       clang++
+      platform:           linux-tsan
+      build_type:         Debug
+      lib_type:           static
+      enable_coverage:    false
+      warnings_as_errors: true
+      install_ffmpeg:     true
+      extra_cmake_flags:  "-DENABLE_TSAN=ON -DENABLE_IPO=OFF -DVNEIO_BUILD_VIDEO=ON -DVNEIO_VIDEO_BACKEND=ffmpeg"
+    secrets: inherit
+
   build-linux-asan:
     name: "Build+Test / Linux ASan+UBSan"
     needs: [detect-release, pre-checks-gate]
@@ -475,6 +512,8 @@ jobs:
       - build-linux-clang
       - build-linux-clang-static
       - build-linux-usd
+      - build-linux-video
+      - build-linux-tsan
       - build-linux-asan
       - build-macos
       - build-windows
@@ -493,6 +532,8 @@ jobs:
             "build-linux-clang=${{ needs.build-linux-clang.result }}"
             "build-linux-clang-static=${{ needs.build-linux-clang-static.result }}"
             "build-linux-usd=${{ needs.build-linux-usd.result }}"
+            "build-linux-video=${{ needs.build-linux-video.result }}"
+            "build-linux-tsan=${{ needs.build-linux-tsan.result }}"
             "build-linux-asan=${{ needs.build-linux-asan.result }}"
             "build-macos=${{ needs.build-macos.result }}"
             "build-windows=${{ needs.build-windows.result }}"
@@ -527,6 +568,8 @@ jobs:
           echo "| build-linux-clang | ${{ needs.build-linux-clang.result }} |" >> "$GITHUB_STEP_SUMMARY"
           echo "| build-linux-clang-static | ${{ needs.build-linux-clang-static.result }} |" >> "$GITHUB_STEP_SUMMARY"
           echo "| build-linux-usd | ${{ needs.build-linux-usd.result }} |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| build-linux-video | ${{ needs.build-linux-video.result }} |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| build-linux-tsan | ${{ needs.build-linux-tsan.result }} |" >> "$GITHUB_STEP_SUMMARY"
           echo "| build-linux-asan | ${{ needs.build-linux-asan.result }} |" >> "$GITHUB_STEP_SUMMARY"
           echo "| build-macos | ${{ needs.build-macos.result }} |" >> "$GITHUB_STEP_SUMMARY"
           echo "| build-windows | ${{ needs.build-windows.result }} |" >> "$GITHUB_STEP_SUMMARY"

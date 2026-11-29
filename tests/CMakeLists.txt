@@ -79,6 +79,14 @@ set(TEST_SOURCES
 if(TARGET vneio_font)
     list(APPEND TEST_SOURCES font/msdf_atlas_loader_test.cpp font/ttf_sdf_baker_test.cpp)
 endif()
+# Video tests: the null-source/factory tests always run when the component is built; the decode tests need a real
+# backend (FFmpeg or AVFoundation).
+if(TARGET vneio_video)
+    list(APPEND TEST_SOURCES video/video_null_test.cpp)
+    if(VNEIO_VIDEO_BACKEND_SELECTED STREQUAL "ffmpeg" OR VNEIO_VIDEO_BACKEND_SELECTED STREQUAL "avfoundation")
+        list(APPEND TEST_SOURCES video/video_decode_test.cpp)
+    endif()
+endif()
 # USD tests only when the in-tree Assimp was built with its USD importer.
 if(VNEIO_BUILD_USD AND TARGET assimp AND ASSIMP_BUILD_USD_IMPORTER)
     list(APPEND TEST_SOURCES mesh/mesh_usd_test.cpp)
@@ -90,6 +98,9 @@ target_include_directories(TestVneIo PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${VNEIO
 target_link_libraries(TestVneIo PRIVATE ${GTEST_LIBRARIES} vne::io::AssetIO $<BUILD_INTERFACE:VneIoWarnings>)
 if(TARGET vneio_font)
     target_link_libraries(TestVneIo PRIVATE vne::io::font)
+endif()
+if(TARGET vneio_video)
+    target_link_libraries(TestVneIo PRIVATE vne::io::video)
 endif()
 target_compile_definitions(TestVneIo PRIVATE
     "VNEIO_TESTDATA_DIR=\"${VNEIO_TESTDATA_DIR}\""

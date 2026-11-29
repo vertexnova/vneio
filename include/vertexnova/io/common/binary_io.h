@@ -15,6 +15,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <string>
 #include <system_error>
 #include <vector>
@@ -49,12 +50,19 @@ namespace binaryio {
     if (size < 0) {
         return Status::make(ErrorCode::eFileReadFailed, "Failed to determine file size", path, "BinaryIO");
     }
+    // On 32-bit targets (wasm32) both size_t and std::streamsize are narrower than std::streamoff: refuse files
+    // that do not fit instead of silently truncating the size.
+    if (static_cast<unsigned long long>(size) > static_cast<unsigned long long>(std::numeric_limits<size_t>::max())
+        || size > static_cast<std::streamoff>(std::numeric_limits<std::streamsize>::max())) {
+        return Status::make(ErrorCode::eDataCorrupt, "File too large for this platform", path, "BinaryIO");
+    }
+    const auto byte_count = static_cast<std::streamsize>(size);
     f.seekg(0, std::ios::beg);
-    out.resize(static_cast<size_t>(size));
+    out.resize(static_cast<size_t>(byte_count));
     if (!out.empty()) {
-        f.read(reinterpret_cast<char*>(out.data()), size);
+        f.read(reinterpret_cast<char*>(out.data()), byte_count);
         const std::streamsize n = f.gcount();
-        if (n != size) {
+        if (n != byte_count) {
             out.clear();
             if (f.bad()) {
                 return Status::make(ErrorCode::eFileReadFailed, "Failed to read file", path, "BinaryIO");

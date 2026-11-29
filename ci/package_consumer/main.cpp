@@ -13,6 +13,7 @@
  * @brief find_package(VneIo) smoke test: loads one mesh, one image and one volume through AssetIO.
  */
 
+#include "probes.h"
 #include "vertexnova/io/asset_io.h"
 #include "vertexnova/io/image/nrrd_loader.h"
 #include "vertexnova/io/image/stb_image_loader.h"
@@ -48,5 +49,10 @@ int main() {
     std::cout << "vneio " << vne::io::kVersionString << ": mesh " << (mesh.ok() ? "ok" : mesh.status.message)
               << ", image " << (image.ok() ? "ok" : image.status.message) << ", volume "
               << (volume.ok() ? "ok" : volume.status.message) << "\n";
-    return (mesh.ok() && image.ok() && volume.ok()) ? 0 : 1;
+    std::string font_report;
+    std::string video_report;
+    const bool font_ok = probeFont(root, font_report);
+    const bool video_ok = probeVideo(root, video_report);
+    std::cout << font_report << "\n" << video_report << "\n";
+    return (mesh.ok() && image.ok() && volume.ok() && font_ok && video_ok) ? 0 : 1;
 }

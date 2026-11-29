@@ -60,6 +60,11 @@ on:
         required: false
         type: string
         default: ""
+      install_ffmpeg:
+        description: "Install the FFmpeg development packages (Linux) for the video component"
+        required: false
+        type: boolean
+        default: false
       vendored_assimp:
         description: "Build Assimp from deps/external/assimp instead of the system package (needed for USD)"
         required: false
@@ -133,6 +138,10 @@ jobs:
       - name: Install Linux build dependencies
         if: runner.os == 'Linux'
         run: sudo apt-get update -qq && sudo apt-get install -y build-essential cmake zlib1g-dev
+
+      - name: Install FFmpeg (Linux, video component)
+        if: runner.os == 'Linux' && inputs.install_ffmpeg
+        run: sudo apt-get install -y libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libavdevice-dev
 
       - name: Install system Assimp (Linux)
         if: runner.os == 'Linux' && !inputs.vendored_assimp
@@ -253,7 +262,7 @@ jobs:
       # Install into a fresh prefix and build ci/package_consumer against it with find_package(VneIo).
       # Skipped for coverage / sanitizer builds, whose instrumented libraries a plain consumer cannot link.
       - name: Package consumer test (install + find_package)
-        if: ${{ !inputs.enable_coverage && !contains(inputs.extra_cmake_flags, 'ENABLE_ASAN=ON') }}
+        if: ${{ !inputs.enable_coverage && !contains(inputs.extra_cmake_flags, 'ENABLE_ASAN=ON') && !contains(inputs.extra_cmake_flags, 'ENABLE_TSAN=ON') }}
         shell: bash
         run: |
           PREFIX="$RUNNER_TEMP/vneio-prefix"

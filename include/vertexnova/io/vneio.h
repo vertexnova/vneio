@@ -48,6 +48,9 @@
 #include "vertexnova/io/font/font_atlas.h"
 #include "vertexnova/io/font/msdf_atlas_loader.h"
 #include "vertexnova/io/font/ttf_sdf_baker.h"
+#include "vertexnova/io/video/video_frame.h"
+#include "vertexnova/io/video/video_source.h"
+#include "vertexnova/io/video/video_source_factory.h"
 
 // DICOM (optional backends: GDCM/DCMTK)
 #include "vertexnova/io/dicom/dicom_series.h"
