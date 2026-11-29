@@ -49,7 +49,7 @@ struct TarSliceVolumeLayout {
  * Tar/gzip are transport wrappers - not semantic volume formats. Voxel layout is a numbered
  * 2D slice stack inside the archive (`.tar`, `.tar.gz`, `.tgz`).
  *
- * @note Thread safety: a loader instance keeps its last error, so one instance must not be used from two threads
+ * @warning Not thread-safe: a loader instance keeps its last error, so one instance must not be used from two threads
  *       at once. Separate instances may load concurrently.
  */
 class VNEIO_API TarSliceVolumeLoader : public IVolumeLoader {

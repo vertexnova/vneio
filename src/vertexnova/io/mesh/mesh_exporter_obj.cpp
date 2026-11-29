@@ -87,8 +87,8 @@ bool exportObj(const std::string& obj_path, const Mesh& mesh, const ObjExportOpt
         f << "v " << v.position[0] << " " << v.position[1] << " " << v.position[2] << "\n";
     }
 
-    const bool write_vt = opts.write_texcoords && mesh.has_uv0;
-    if (write_vt) {
+    const bool should_write_texcoords = opts.write_texcoords && mesh.has_uv0;
+    if (should_write_texcoords) {
         for (const auto& v : mesh.vertices) {
             const float u = v.texcoord0[0];
             const float vv = opts.flip_v ? (1.0f - v.texcoord0[1]) : v.texcoord0[1];
@@ -96,8 +96,8 @@ bool exportObj(const std::string& obj_path, const Mesh& mesh, const ObjExportOpt
         }
     }
 
-    const bool write_vn = opts.write_normals && mesh.has_normals;
-    if (write_vn) {
+    const bool should_write_normals = opts.write_normals && mesh.has_normals;
+    if (should_write_normals) {
         for (const auto& v : mesh.vertices) {
             f << "vn " << v.normal[0] << " " << v.normal[1] << " " << v.normal[2] << "\n";
         }
@@ -109,12 +109,12 @@ bool exportObj(const std::string& obj_path, const Mesh& mesh, const ObjExportOpt
         const uint32_t b = i1 + 1;
         const uint32_t c = i2 + 1;
 
-        if (write_vt && write_vn) {
+        if (should_write_texcoords && should_write_normals) {
             f << "f " << a << "/" << a << "/" << a << " " << b << "/" << b << "/" << b << " " << c << "/" << c << "/"
               << c << "\n";
-        } else if (write_vt && !write_vn) {
+        } else if (should_write_texcoords && !should_write_normals) {
             f << "f " << a << "/" << a << " " << b << "/" << b << " " << c << "/" << c << "\n";
-        } else if (!write_vt && write_vn) {
+        } else if (!should_write_texcoords && should_write_normals) {
             f << "f " << a << "//" << a << " " << b << "//" << b << " " << c << "//" << c << "\n";
         } else {
             f << "f " << a << " " << b << " " << c << "\n";

@@ -10,8 +10,8 @@
 
 /**
  * @file video_backend_web.cpp
- * @brief Browser video backend, also defining createVideoSource() for VNEIO_VIDEO_BACKEND=web: an HTMLVideoElement read back through an offscreen 2-D canvas.
- *        Compiled only when targeting Emscripten (CMake selects this file).
+ * @brief Browser video backend, also defining createVideoSource() for VNEIO_VIDEO_BACKEND=web: an HTMLVideoElement read
+ * back through an offscreen 2-D canvas. Compiled only when targeting Emscripten (CMake selects this file).
  */
 
 #include "vertexnova/io/video/video_source.h"
@@ -230,12 +230,11 @@ class WebVideoSource final : public IVideoSource {
     [[nodiscard]] bool syncCameraState() const;
 
     // Mutable: getUserMedia completes asynchronously and may update these from const queries.
-    mutable bool open_ = false;
-    mutable bool playing_ = false;
-    mutable bool camera_pending_ = false;
+    mutable bool is_open_ = false;
+    mutable bool is_playing_ = false;
+    mutable bool is_camera_pending_ = false;
     VideoFrame frame_;  //!< Reused destination buffer to avoid per-frame reallocation.
 };
-
 
 WebVideoSource::~WebVideoSource() {
     close();
@@ -271,8 +270,8 @@ bool WebVideoSource::openFile(const std::string& path) {
         VNE_LOG_ERROR << "WebVideoSource::openFile: HTMLVideoElement creation failed";
         return false;
     }
-    open_ = true;
-    playing_ = true;
+    is_open_ = true;
+    is_playing_ = true;
     VNE_LOG_DEBUG << "WebVideoSource: opened file '" << path << "' (" << size << " bytes)";
     return true;
 }
@@ -284,61 +283,61 @@ bool WebVideoSource::openCamera() {
         return false;
     }
     // Request accepted; readiness/denial is reported asynchronously via camera status.
-    open_ = true;
-    playing_ = false;
-    camera_pending_ = true;
+    is_open_ = true;
+    is_playing_ = false;
+    is_camera_pending_ = true;
     VNE_LOG_DEBUG << "WebVideoSource: camera permission requested";
     return true;
 }
 
 void WebVideoSource::close() {
-    if (open_ || camera_pending_) {
+    if (is_open_ || is_camera_pending_) {
         vneWebVideoClose();
     }
-    open_ = false;
-    playing_ = false;
-    camera_pending_ = false;
+    is_open_ = false;
+    is_playing_ = false;
+    is_camera_pending_ = false;
     frame_ = {};
 }
 
 void WebVideoSource::play() {
-    if (!open_ || !syncCameraState()) {
+    if (!is_open_ || !syncCameraState()) {
         return;
     }
-    if (camera_pending_) {
+    if (is_camera_pending_) {
         return;
     }
-    playing_ = true;
+    is_playing_ = true;
     vneWebVideoSetPlaying(1);
 }
 
 void WebVideoSource::pause() {
-    if (!open_) {
+    if (!is_open_) {
         return;
     }
-    playing_ = false;
+    is_playing_ = false;
     vneWebVideoSetPlaying(0);
 }
 
 bool WebVideoSource::syncCameraState() const {
-    if (!camera_pending_) {
-        return open_;
+    if (!is_camera_pending_) {
+        return is_open_;
     }
     const int status = vneWebVideoCameraStatus();
     if (status < 0) {
         VNE_LOG_WARN << "WebVideoSource: camera permission denied or getUserMedia failed";
-        open_ = false;
-        playing_ = false;
-        camera_pending_ = false;
+        is_open_ = false;
+        is_playing_ = false;
+        is_camera_pending_ = false;
         vneWebVideoClose();
         return false;
     }
     if (status > 0) {
-        camera_pending_ = false;
-        playing_ = true;
+        is_camera_pending_ = false;
+        is_playing_ = true;
         VNE_LOG_DEBUG << "WebVideoSource: camera ready";
     }
-    return open_;
+    return is_open_;
 }
 
 bool WebVideoSource::isOpen() const noexcept {
@@ -349,11 +348,11 @@ bool WebVideoSource::isPlaying() const noexcept {
     if (!syncCameraState()) {
         return false;
     }
-    return open_ && playing_ && !camera_pending_;
+    return is_open_ && is_playing_ && !is_camera_pending_;
 }
 
 std::optional<VideoFrame> WebVideoSource::pollFrame() {
-    if (!syncCameraState() || !open_ || !playing_ || camera_pending_) {
+    if (!syncCameraState() || !is_open_ || !is_playing_ || is_camera_pending_) {
         return std::nullopt;
     }
     const int w = vneWebVideoWidth();

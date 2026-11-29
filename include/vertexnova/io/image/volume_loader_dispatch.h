@@ -46,7 +46,7 @@ struct VolumeLoadHints {
  * - Wrappers: @c .tar / @c .tar.gz -> slice-stack layout in tar
  * - Wrappers: @c .bin-gz -> dense grid in gzip (not bare @c .gz)
  *
- * @note Thread safety: a loader instance keeps its last error, so one instance must not be used from two threads
+ * @warning Not thread-safe: a loader instance keeps its last error, so one instance must not be used from two threads
  *       at once. Separate instances may load concurrently.
  */
 class VNEIO_API VolumeLoader {

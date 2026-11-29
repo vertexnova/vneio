@@ -459,7 +459,7 @@ TEST(TtfBaker, KerningIsSortedAndQueryable) {
         EXPECT_EQ(r.value.kerningBetween(pair.first, pair.second), pair.advance);
     }
     SdfBakeOptions off;
-    off.include_kerning = false;
+    off.should_include_kerning = false;
     const auto none = loadTtfSdfAtlas(getTestdataPath("fonts/Karla-Regular.ttf"), off);
     ASSERT_TRUE(none.ok());
     EXPECT_TRUE(none.value.kerning.empty());

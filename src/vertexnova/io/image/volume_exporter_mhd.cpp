@@ -94,7 +94,7 @@ bool exportMhd(const std::string& mhd_or_mha_path,
     }
 
     const std::string ext = std::filesystem::path(mhd_or_mha_path).extension().string();
-    const bool writing_mha = (ext == ".mha" || ext == ".MHA") || opts.inline_data;
+    const bool is_writing_mha = (ext == ".mha" || ext == ".MHA") || opts.inline_data;
 
     std::string raw_name = opts.raw_data_name;
     if (raw_name.empty()) {
@@ -131,7 +131,7 @@ bool exportMhd(const std::string& mhd_or_mha_path,
         h << "AnatomicalOrientation = " << vol.anatomical_orientation << "\n";
     }
 
-    if (writing_mha) {
+    if (is_writing_mha) {
         h << "ElementDataFile = LOCAL\n";
         const size_t bytes = vol.byteCount();
         h.write(reinterpret_cast<const char*>(vol.data.data()), static_cast<std::streamsize>(bytes));

@@ -57,7 +57,7 @@ struct VideoFrame {
  * Files loop when they reach the end and play in real time: pollFrame() returns a frame only once its presentation
  * time is due, and returns the newest decoded frame, so a slow consumer skips frames instead of falling behind.
  *
- * @note Thread safety: call open*, close, play and pause from one thread (normally the one that owns the source).
+ * @warning Not thread-safe: call open*, close, play and pause from one thread (normally the one that owns the source).
  *       pollFrame() may be called from that thread while a backend decodes on its own worker thread.
  */
 class VNEIO_API IVideoSource {

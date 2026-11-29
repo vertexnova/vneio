@@ -39,7 +39,7 @@ struct FlatVolumeLayout {
  * Gzip is a compression wrapper only - not a semantic volume format. Layout (WxHxD, pixel type)
  * comes from @ref FlatVolumeLayout and/or filename heuristics.
  *
- * @note Thread safety: a loader instance keeps its last error, so one instance must not be used from two threads
+ * @warning Not thread-safe: a loader instance keeps its last error, so one instance must not be used from two threads
  *       at once. Separate instances may load concurrently.
  */
 class VNEIO_API GzipFlatVolumeLoader : public IVolumeLoader {

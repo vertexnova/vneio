@@ -116,8 +116,8 @@ void smoothNormals(Mesh& mesh, const float max_angle_degrees) {
         // Reference direction: the normal this vertex arrived with, i.e. its own face.
         float ref[3] = {vn[0], vn[1], vn[2]};
         const float ref_len = std::sqrt((ref[0] * ref[0]) + (ref[1] * ref[1]) + (ref[2] * ref[2]));
-        const bool have_ref = ref_len > 1e-12F;
-        if (have_ref) {
+        const bool has_ref_normal = ref_len > 1e-12F;
+        if (has_ref_normal) {
             for (float& r : ref) {
                 r /= ref_len;
             }
@@ -129,7 +129,7 @@ void smoothNormals(Mesh& mesh, const float max_angle_degrees) {
             if (len <= 1e-20F) {
                 continue;  // degenerate triangle
             }
-            if (have_ref) {
+            if (has_ref_normal) {
                 const float cosine = ((fn[0] * ref[0]) + (fn[1] * ref[1]) + (fn[2] * ref[2])) / len;
                 if (cosine < cos_limit) {
                     continue;  // across a crease: not part of this vertex's smooth group
@@ -161,8 +161,8 @@ Mesh filterByMaterial(const Mesh& mesh, const std::function<bool(const Material&
     out.indices.reserve(mesh.indices.size());
 
     for (const Submesh& part : mesh.parts) {
-        const bool known = part.material_index < mesh.materials.size();
-        if (!known || !keep(mesh.materials[part.material_index])) {
+        const bool is_known_material = part.material_index < mesh.materials.size();
+        if (!is_known_material || !keep(mesh.materials[part.material_index])) {
             continue;
         }
         const std::uint64_t end = static_cast<std::uint64_t>(part.first_index) + part.index_count;

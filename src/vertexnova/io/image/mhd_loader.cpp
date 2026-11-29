@@ -140,8 +140,8 @@ bool parseNineFloats(const std::string& value, float m[kVolumeDirectionMatrixEle
     return true;
 }
 
-void byteSwapVolumeData(vne::image::Volume& vol, vne::image::VolumePixelType pixel_type, bool msb) {
-    if (!msb || vne::image::bytesPerVoxel(pixel_type) <= 1) {
+void byteSwapVolumeData(vne::image::Volume& vol, vne::image::VolumePixelType pixel_type, bool is_msb) {
+    if (!is_msb || vne::image::bytesPerVoxel(pixel_type) <= 1) {
         return;
     }
     int b = vne::image::bytesPerVoxel(pixel_type);
@@ -280,19 +280,19 @@ bool MhdLoader::loadImpl(const std::string& path, Volume& out_volume) {
     VolumePixelType pixel_type = VolumePixelType::eUnknown;
     float spacing[kVolumeSpatialDim] = {1.0f, 1.0f, 1.0f};
     std::string element_data_file;
-    bool msb = false;
-    bool compressed = false;
+    bool is_msb = false;
+    bool is_compressed = false;
     std::string anatomical_orientation;
     std::string line;
 
     float origin_from_position[kVolumeSpatialDim] = {0, 0, 0};
     float origin_from_offset[kVolumeSpatialDim] = {0, 0, 0};
-    bool have_position = false;
-    bool have_offset = false;
+    bool has_position = false;
+    bool has_offset = false;
     float transform_matrix[kVolumeDirectionMatrixElements] = {1, 0, 0, 0, 1, 0, 0, 0, 1};
-    bool have_transform = false;
+    bool has_transform = false;
     int element_channels = 1;
-    bool have_element_channels = false;
+    bool has_element_channels = false;
 
     std::streamoff data_start_offset = -1;
 
@@ -353,8 +353,8 @@ bool MhdLoader::loadImpl(const std::string& path, Volume& out_volume) {
         } else if (key == "ELEMENTDATAFILE") {
             element_data_file = trim(val);
         } else if (key == "ELEMENTBYTEORDERMSB" || key == "BINARYDATABYTEORDERMSB") {
-            msb = parseBoolField(val);
-            VNE_LOG_DEBUG << "MhdLoader: byte order MSB=" << (msb ? "true" : "false");
+            is_msb = parseBoolField(val);
+            VNE_LOG_DEBUG << "MhdLoader: byte order MSB=" << (is_msb ? "true" : "false");
         } else if (key == "ANATOMICALORIENTATION") {
             anatomical_orientation = val;
             std::transform(anatomical_orientation.begin(),
@@ -362,27 +362,27 @@ bool MhdLoader::loadImpl(const std::string& path, Volume& out_volume) {
                            anatomical_orientation.begin(),
                            [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
         } else if (key == "COMPRESSEDDATA") {
-            compressed = parseBoolField(val);
+            is_compressed = parseBoolField(val);
         } else if (key == "POSITION") {
             if (!parseThreeFloats(val, origin_from_position)) {
                 return fail(ErrorCode::eParseError, "MhdLoader: Position must be three finite numbers: " + val);
             }
-            have_position = true;
+            has_position = true;
         } else if (key == "OFFSET") {
             if (!parseThreeFloats(val, origin_from_offset)) {
                 return fail(ErrorCode::eParseError, "MhdLoader: Offset must be three finite numbers: " + val);
             }
-            have_offset = true;
+            has_offset = true;
         } else if (key == "TRANSFORMMATRIX") {
             if (!parseNineFloats(val, transform_matrix)) {
                 return fail(ErrorCode::eParseError, "MhdLoader: TransformMatrix must be nine finite numbers: " + val);
             }
-            have_transform = true;
+            has_transform = true;
         } else if (key == "ELEMENTNUMBEROFCHANNELS") {
             if (!parseIntField(val, element_channels)) {
                 return fail(ErrorCode::eParseError, "MhdLoader: invalid ElementNumberOfChannels: " + val);
             }
-            have_element_channels = true;
+            has_element_channels = true;
         }
     }
 
@@ -392,7 +392,7 @@ bool MhdLoader::loadImpl(const std::string& path, Volume& out_volume) {
     if (pixel_type == VolumePixelType::eUnknown) {
         return fail(ErrorCode::eInvalidPixelType, "MhdLoader: ElementType not set");
     }
-    if (have_element_channels && element_channels != 1) {
+    if (has_element_channels && element_channels != 1) {
         return fail(ErrorCode::eUnsupportedFeature,
                     "MhdLoader: only scalar volumes supported (ElementNumberOfChannels="
                         + std::to_string(element_channels) + ")");
@@ -424,12 +424,12 @@ bool MhdLoader::loadImpl(const std::string& path, Volume& out_volume) {
     out_volume.spacing[1] = spacing[1];
     out_volume.spacing[2] = spacing[2];
 
-    if (have_position) {
+    if (has_position) {
         out_volume.origin[0] = origin_from_position[0];
         out_volume.origin[1] = origin_from_position[1];
         out_volume.origin[2] = origin_from_position[2];
         VNE_LOG_DEBUG << "MhdLoader: using Position for origin";
-    } else if (have_offset) {
+    } else if (has_offset) {
         out_volume.origin[0] = origin_from_offset[0];
         out_volume.origin[1] = origin_from_offset[1];
         out_volume.origin[2] = origin_from_offset[2];
@@ -438,7 +438,7 @@ bool MhdLoader::loadImpl(const std::string& path, Volume& out_volume) {
         VNE_LOG_DEBUG << "MhdLoader: no Position/Offset; origin (0,0,0)";
     }
 
-    if (have_position && have_offset) {
+    if (has_position && has_offset) {
         float d0 = std::fabs(origin_from_position[0] - origin_from_offset[0]);
         float d1 = std::fabs(origin_from_position[1] - origin_from_offset[1]);
         float d2 = std::fabs(origin_from_position[2] - origin_from_offset[2]);
@@ -448,7 +448,7 @@ bool MhdLoader::loadImpl(const std::string& path, Volume& out_volume) {
     }
 
     std::memcpy(out_volume.direction, kIdentityDirection3x3, sizeof(kIdentityDirection3x3));
-    if (have_transform) {
+    if (has_transform) {
         float tm[kVolumeDirectionMatrixElements];
         std::memcpy(tm, transform_matrix, sizeof(tm));
         if (normalizeDirectionRows(tm, kVolumeDirectionMinDeterminant)) {
@@ -467,12 +467,12 @@ bool MhdLoader::loadImpl(const std::string& path, Volume& out_volume) {
                    element_data_file_upper.end(),
                    element_data_file_upper.begin(),
                    [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
-    const bool inline_data = element_data_file_upper == "LOCAL" || element_data_file.empty();
+    const bool is_inline_data = element_data_file_upper == "LOCAL" || element_data_file.empty();
 
     // Where the payload lives: this file (after the header) for .mha, or a file beside it for .mhd.
     std::string data_path = path;
     std::uint64_t data_offset = static_cast<std::uint64_t>(data_start_offset);
-    if (!inline_data) {
+    if (!is_inline_data) {
         if (element_data_file_upper == "LIST" || element_data_file.find('%') != std::string::npos) {
             return fail(ErrorCode::eUnsupportedFeature,
                         "MhdLoader: multi-file ElementDataFile (LIST or printf pattern) is not supported");
@@ -500,7 +500,7 @@ bool MhdLoader::loadImpl(const std::string& path, Volume& out_volume) {
 
     // Files written by older vneio put a blank line after "ElementDataFile = LOCAL". Standard files do not.
     // The two layouts differ in size by exactly one byte, so the file size says which one this is.
-    if (inline_data && !compressed && avail() == payload_bytes + 1U) {
+    if (is_inline_data && !is_compressed && avail() == payload_bytes + 1U) {
         df.seekg(static_cast<std::streamoff>(data_offset), std::ios::beg);
         char first = 0;
         if (df.get(first) && first == '\n') {
@@ -511,7 +511,7 @@ bool MhdLoader::loadImpl(const std::string& path, Volume& out_volume) {
 
     df.clear();
     df.seekg(static_cast<std::streamoff>(data_offset), std::ios::beg);
-    if (compressed) {
+    if (is_compressed) {
         // The compressed stream is at most as large as the file; the unpacked size is the declared one (already
         // checked).
         std::vector<std::uint8_t> packed(static_cast<size_t>(avail()));
@@ -541,14 +541,14 @@ bool MhdLoader::loadImpl(const std::string& path, Volume& out_volume) {
                          << data_path << "\"";
         }
     }
-    byteSwapVolumeData(out_volume, pixel_type, msb);
+    byteSwapVolumeData(out_volume, pixel_type, is_msb);
 
-    if (const std::string problem = out_volume.metadataProblem(); !problem.empty()) {
-        return fail(ErrorCode::eDataCorrupt, "MhdLoader: unusable volume: " + problem);
+    if (std::string reason; !out_volume.isMetadataValid(&reason)) {
+        return fail(ErrorCode::eDataCorrupt, "MhdLoader: unusable volume: " + reason);
     }
     VNE_LOG_DEBUG << "MhdLoader: loaded \"" << path << "\" dims=" << out_volume.dims[0] << "x" << out_volume.dims[1]
                   << "x" << out_volume.dims[2] << " data=\"" << data_path << "\""
-                  << (compressed ? " (compressed)" : "");
+                  << (is_compressed ? " (compressed)" : "");
     return true;
 }
 

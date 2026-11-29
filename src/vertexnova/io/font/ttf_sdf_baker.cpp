@@ -72,7 +72,7 @@ using vne::io::ErrorCode;
 struct Table {
     std::uint64_t offset = 0;
     std::uint64_t length = 0;
-    bool present = false;
+    bool is_present = false;
 };
 
 /**
@@ -130,10 +130,10 @@ struct Table {
             *slot = Table{offset, length, true};
         }
     }
-    if (!cmap.present || !head.present || !hhea.present || !hmtx.present || !maxp.present) {
+    if (!cmap.is_present || !head.is_present || !hhea.is_present || !hmtx.is_present || !maxp.is_present) {
         return fail(ErrorCode::eParseError, "font lacks a required table (cmap, head, hhea, hmtx or maxp)");
     }
-    if (!(cff.present || (glyf.present && loca.present))) {
+    if (!(cff.is_present || (glyf.is_present && loca.is_present))) {
         return fail(ErrorCode::eParseError, "font has no glyph outlines (glyf+loca or CFF)");
     }
     if (head.length < 54U || hhea.length < 36U || maxp.length < 6U || cmap.length < 4U) {
@@ -335,7 +335,7 @@ vne::io::LoadResult<FontAtlas> bakeSdfAtlas(std::span<const std::uint8_t> ttf, c
             atlas.metrics.cap_height = static_cast<float>(y1) * scale / em;
         }
 
-        if (options.include_kerning && baked.size() <= kMaxKerningGlyphs) {
+        if (options.should_include_kerning && baked.size() <= kMaxKerningGlyphs) {
             for (const BakedGlyph& a : baked) {
                 if (a.glyph_index == 0) {
                     continue;

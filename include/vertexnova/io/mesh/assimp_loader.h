@@ -59,7 +59,7 @@ struct VNEIO_API AssimpLoaderOptions {
  * io.registerMeshLoader(std::make_unique<AssimpLoader>(opts));
  * @endcode
  *
- * @note Thread safety: a loader instance keeps its last error, so one instance must not be used from two threads
+ * @warning Not thread-safe: a loader instance keeps its last error, so one instance must not be used from two threads
  *       at once. Separate instances may load concurrently.
  */
 class VNEIO_API AssimpLoader : public IMeshLoader {

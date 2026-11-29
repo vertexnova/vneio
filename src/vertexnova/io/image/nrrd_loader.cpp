@@ -141,11 +141,11 @@ bool NrrdLoader::precheck(const std::string& path) {
     const std::uint64_t elements = static_cast<std::uint64_t>(nrrdElementNumber(header.get()));
     const std::uint64_t element_size = static_cast<std::uint64_t>(nrrdElementSize(header.get()));
     std::uint64_t bytes = 0;
-    const bool size_ok = elements > 0U && element_size > 0U && elements <= vne::io::kMaxVolumeBytes / element_size
-                         && (bytes = elements * element_size) <= vne::io::kMaxVolumeBytes;
+    const bool is_size_ok = elements > 0U && element_size > 0U && elements <= vne::io::kMaxVolumeBytes / element_size
+                            && (bytes = elements * element_size) <= vne::io::kMaxVolumeBytes;
 
     std::string detached_error;
-    if (size_ok && nio->dataFNArr != nullptr) {
+    if (is_size_ok && nio->dataFNArr != nullptr) {
         for (unsigned int i = 0; i < nio->dataFNArr->len && detached_error.empty(); ++i) {
             if (nio->dataFN != nullptr && nio->dataFN[i] != nullptr) {
                 auto resolved = vne::io::resolveReferencedPath(path, nio->dataFN[i]);
@@ -155,14 +155,14 @@ bool NrrdLoader::precheck(const std::string& path) {
             }
         }
     }
-    if (size_ok && detached_error.empty() && nio->dataFNFormat != nullptr) {
+    if (is_size_ok && detached_error.empty() && nio->dataFNFormat != nullptr) {
         auto resolved = vne::io::resolveReferencedPath(path, nio->dataFNFormat);
         if (!resolved.ok()) {
             detached_error = std::string("data file pattern \"") + nio->dataFNFormat + "\": " + resolved.status.message;
         }
     }
 
-    if (!size_ok) {
+    if (!is_size_ok) {
         return fail(ErrorCode::eInvalidDimensions, "NrrdLoader: data size is invalid, overflows, or exceeds 4 GiB");
     }
     if (!detached_error.empty()) {
@@ -182,13 +182,13 @@ bool NrrdLoader::load(const std::string& path, Volume& out_volume) {
     // The public contract is "no exceptions": allocation failures become errors.
     last_error_code_ = vne::io::ErrorCode::eParseError;  // default code for failures reported by loadImpl()
     try {
-        const bool ok = loadImpl(path, out_volume);
-        if (ok) {
+        const bool is_loaded = loadImpl(path, out_volume);
+        if (is_loaded) {
             last_error_code_ = vne::io::ErrorCode::eOk;
         } else {
             out_volume = Volume{};  // never hand back a half-built volume
         }
-        return ok;
+        return is_loaded;
     } catch (const std::bad_alloc&) {
         out_volume = Volume{};
         last_error_ = "NrrdLoader: out of memory loading \"" + path + "\"";
@@ -315,9 +315,9 @@ bool NrrdLoader::loadImpl(const std::string& path, Volume& out_volume) {
             const double dx = nin->axis[i].spaceDirection[0];
             const double dy = nin->axis[i].spaceDirection[1];
             const double dz = nin->axis[i].spaceDirection[2];
-            const bool sd_valid = !std::isnan(dx) && !std::isnan(dy) && !std::isnan(dz) && !std::isinf(dx)
-                                  && !std::isinf(dy) && !std::isinf(dz);
-            if (sd_valid) {
+            const bool is_space_direction_valid = !std::isnan(dx) && !std::isnan(dy) && !std::isnan(dz)
+                                                  && !std::isinf(dx) && !std::isinf(dy) && !std::isinf(dz);
+            if (is_space_direction_valid) {
                 const auto fx = static_cast<float>(dx);
                 const auto fy = static_cast<float>(dy);
                 const auto fz = static_cast<float>(dz);
@@ -327,8 +327,8 @@ bool NrrdLoader::loadImpl(const std::string& path, Volume& out_volume) {
                     out_volume.direction[volumeDirectionIndex(i, 0)] = fx / len;
                     out_volume.direction[volumeDirectionIndex(i, 1)] = fy / len;
                     out_volume.direction[volumeDirectionIndex(i, 2)] = fz / len;
-                    const bool spacing_set = !std::isnan(nin->axis[i].spacing) && nin->axis[i].spacing > 0;
-                    if (spacing_set) {
+                    const bool has_spacing = !std::isnan(nin->axis[i].spacing) && nin->axis[i].spacing > 0;
+                    if (has_spacing) {
                         const auto from_axis = static_cast<float>(nin->axis[i].spacing);
                         if (std::fabs(from_axis - len) > kSpacingVersusDirectionLengthRelTol * std::max(len, 1.0f)) {
                             VNE_LOG_WARN << "NrrdLoader: axis " << i
@@ -384,8 +384,8 @@ bool NrrdLoader::loadImpl(const std::string& path, Volume& out_volume) {
         VNE_LOG_DEBUG << "NrrdLoader: no recognised `space` in header; anatomical coordinate system is unknown";
     }
 
-    if (const std::string problem = out_volume.metadataProblem(); !problem.empty()) {
-        last_error_ = "NrrdLoader: unusable volume: " + problem;
+    if (std::string reason; !out_volume.isMetadataValid(&reason)) {
+        last_error_ = "NrrdLoader: unusable volume: " + reason;
         last_error_code_ = vne::io::ErrorCode::eDataCorrupt;
         VNE_LOG_DEBUG << last_error_;
         return false;

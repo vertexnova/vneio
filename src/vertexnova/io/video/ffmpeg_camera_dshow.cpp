@@ -116,11 +116,11 @@ CameraSpec defaultCameraSpec() {
     // Prefer the live DirectShow names; fall back to common labels if enumeration finds nothing.
     CameraSpec spec{"dshow", enumerateDshowVideoDeviceUrls()};
     for (const char* fallback : {"video=Integrated Camera", "video=USB Camera"}) {
-        bool exists = false;
+        bool has_url = false;
         for (const std::string& url : spec.urls) {
-            exists = exists || url == fallback;
+            has_url = has_url || url == fallback;
         }
-        if (!exists) {
+        if (!has_url) {
             spec.urls.emplace_back(fallback);
         }
     }

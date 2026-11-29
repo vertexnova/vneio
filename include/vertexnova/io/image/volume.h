@@ -18,6 +18,7 @@
 #include <span>
 #include <type_traits>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace vne {
@@ -243,25 +244,32 @@ struct VNEIO_API Volume {
      *        positive finite spacing, well-conditioned direction rows, exact buffer size.
      */
     /**
-     * @brief Why this volume's geometry or buffer cannot be used, or an empty string when everything is consistent.
+     * @brief True when the buffer and geometry are usable.
      *
      * Checks the buffer size and scalar voxels, spacing finite and > 0, origin finite, direction rows unit length
      * within @ref kVolumeDirectionRowUnitSlack and a determinant that is not close to zero (a mirrored, negative
      * determinant basis is legitimate). Loaders call this before returning a volume.
+     * @param out_reason When not null and the result is false, receives what is wrong (left untouched otherwise).
      */
-    [[nodiscard]] std::string metadataProblem() const {
+    [[nodiscard]] bool isMetadataValid(std::string* out_reason = nullptr) const {
+        const auto invalid = [out_reason](std::string reason) {
+            if (out_reason != nullptr) {
+                *out_reason = std::move(reason);
+            }
+            return false;
+        };
         if (!hasExactBufferSize()) {
-            return "voxel buffer size does not match the dimensions";
+            return invalid("voxel buffer size does not match the dimensions");
         }
         if (!hasScalarVoxels()) {
-            return "voxels are not single-component scalars";
+            return invalid("voxels are not single-component scalars");
         }
         for (int i = 0; i < kVolumeSpatialDim; ++i) {
             if (!std::isfinite(spacing[i]) || spacing[i] <= 0.0f) {
-                return "spacing[" + std::to_string(i) + "] must be finite and greater than zero";
+                return invalid("spacing[" + std::to_string(i) + "] must be finite and greater than zero");
             }
             if (!std::isfinite(origin[i])) {
-                return "origin[" + std::to_string(i) + "] must be finite";
+                return invalid("origin[" + std::to_string(i) + "] must be finite");
             }
         }
         for (int r = 0; r < kVolumeSpatialDim; ++r) {
@@ -270,7 +278,7 @@ struct VNEIO_API Volume {
                                         + direction[b + 2] * direction[b + 2]);
             if (!std::isfinite(len) || len < kVolumeDirectionRowMinLen
                 || std::fabs(len - 1.0f) > kVolumeDirectionRowUnitSlack) {
-                return "direction row " + std::to_string(r) + " must have unit length";
+                return invalid("direction row " + std::to_string(r) + " must have unit length");
             }
         }
         const auto dir = [this](int row, int col) { return direction[volumeDirectionIndex(row, col)]; };
@@ -278,13 +286,10 @@ struct VNEIO_API Volume {
                           - dir(0, 1) * (dir(1, 0) * dir(2, 2) - dir(1, 2) * dir(2, 0))
                           + dir(0, 2) * (dir(1, 0) * dir(2, 1) - dir(1, 1) * dir(2, 0));
         if (!std::isfinite(det) || std::fabs(det) < kVolumeDirectionMinDeterminant) {
-            return "direction matrix is singular";
+            return invalid("direction matrix is singular");
         }
-        return {};
+        return true;
     }
-
-    /** @brief True when @ref metadataProblem is empty. */
-    [[nodiscard]] bool isMetadataValid() const { return metadataProblem().empty(); }
 
     [[nodiscard]] const uint8_t* getData() const { return data.data(); }
     [[nodiscard]] uint8_t* getData() { return data.data(); }

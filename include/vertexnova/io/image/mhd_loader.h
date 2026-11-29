@@ -31,7 +31,7 @@ namespace image {
  * Reads NDims, DimSize, ElementType, ElementSpacing, ElementDataFile
  * (or inline data in MHA). ElementType: MET_UCHAR, MET_USHORT, MET_FLOAT.
  *
- * @note Thread safety: a loader instance keeps its last error, so one instance must not be used from two threads
+ * @warning Not thread-safe: a loader instance keeps its last error, so one instance must not be used from two threads
  *       at once. Separate instances may load concurrently.
  */
 class VNEIO_API MhdLoader : public IVolumeLoader {

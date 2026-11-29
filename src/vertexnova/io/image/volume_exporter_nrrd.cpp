@@ -94,9 +94,9 @@ bool exportNrrd(const std::string& nrrd_or_nhdr_path,
         return false;
     }
 
-    const bool detached = opts.detached_data;
+    const bool is_detached = opts.detached_data;
     const std::string header_ext = std::filesystem::path(nrrd_or_nhdr_path).extension().string();
-    const bool writing_nhdr = (header_ext == ".nhdr" || header_ext == ".NHDR");
+    const bool is_writing_nhdr = (header_ext == ".nhdr" || header_ext == ".NHDR");
 
     // Determine raw payload path/name
     std::string raw_name = opts.detached_data_name;
@@ -153,7 +153,7 @@ bool exportNrrd(const std::string& nrrd_or_nhdr_path,
       << vol.direction[vne::image::volumeDirectionIndex(2, 1)] * vol.spacing[2] << ","
       << vol.direction[vne::image::volumeDirectionIndex(2, 2)] * vol.spacing[2] << ")\n";
 
-    if (detached || writing_nhdr) {
+    if (is_detached || is_writing_nhdr) {
         h << "data file: " << raw_name << "\n";
     }
 
@@ -165,7 +165,7 @@ bool exportNrrd(const std::string& nrrd_or_nhdr_path,
     }
 
     const size_t bytes = vol.byteCount();
-    if (detached || writing_nhdr) {
+    if (is_detached || is_writing_nhdr) {
         auto st = vne::io::binaryio::writeFile(raw_path, vol.data.data(), bytes);
         if (!st) {
             setError(out_error, "exportNrrd: " + st.message);

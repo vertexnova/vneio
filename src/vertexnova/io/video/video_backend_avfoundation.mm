@@ -152,7 +152,7 @@ struct AvFoundationVideoSource::Impl {
 
     Mode mode = Mode::eNone;
     std::atomic<bool> is_playing{false};
-    bool loop_file = true;
+    bool should_loop_file = true;
 
     AVAssetReader* __strong reader = nil;
     AVAssetReaderTrackOutput* __strong track_output = nil;
@@ -174,7 +174,7 @@ struct AvFoundationVideoSource::Impl {
     bool has_pending_file_frame = false;
     VideoFrame pending_file_frame;
     double pending_file_pts_sec = 0.0;
-    bool file_clock_active = false;
+    bool is_file_clock_active = false;
     std::chrono::steady_clock::time_point file_clock_origin{};
     double file_media_origin_sec = 0.0;
 
@@ -206,7 +206,7 @@ struct AvFoundationVideoSource::Impl {
     }
 
     void resetFileClock() {
-        file_clock_active = false;
+        is_file_clock_active = false;
         file_media_origin_sec = 0.0;
     }
 
@@ -219,7 +219,7 @@ struct AvFoundationVideoSource::Impl {
         const auto media_duration = std::chrono::duration_cast<std::chrono::steady_clock::duration>(
             std::chrono::duration<double>(std::max(0.0, media_t)));
         file_clock_origin = std::chrono::steady_clock::now() - media_duration;
-        file_clock_active = true;
+        is_file_clock_active = true;
     }
 
     [[nodiscard]] bool startFileReader() {
@@ -283,7 +283,7 @@ struct AvFoundationVideoSource::Impl {
         @autoreleasepool {
             CMSampleBufferRef sample = [track_output copyNextSampleBuffer];
             if (sample == nullptr) {
-                if (loop_file && file_url != nil) {
+                if (should_loop_file && file_url != nil) {
                     reader = nil;
                     track_output = nil;
                     clearPendingFileFrame();
@@ -308,9 +308,9 @@ struct AvFoundationVideoSource::Impl {
 
             CVPixelBufferRef pixel_buffer = CMSampleBufferGetImageBuffer(sample);
             VideoFrame frame;
-            const bool ok = copyPixelBufferToRgba(pixel_buffer, frame);
+            const bool is_copied = copyPixelBufferToRgba(pixel_buffer, frame);
             CFRelease(sample);
-            if (!ok) {
+            if (!is_copied) {
                 return false;
             }
 
@@ -516,10 +516,10 @@ std::optional<VideoFrame> AvFoundationVideoSource::pollFrame() {
     }
 
     const auto now = std::chrono::steady_clock::now();
-    if (!impl_->file_clock_active) {
+    if (!impl_->is_file_clock_active) {
         impl_->file_clock_origin = now;
         impl_->file_media_origin_sec = impl_->pending_file_pts_sec;
-        impl_->file_clock_active = true;
+        impl_->is_file_clock_active = true;
     }
 
     const double media_t = impl_->pending_file_pts_sec - impl_->file_media_origin_sec;

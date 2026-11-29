@@ -31,7 +31,7 @@ namespace image {
  * Supports dimension 3, type uchar/uint8/ushort/uint16/float, encoding raw,
  * attached or detached data file. Spacings and (optionally) space origin are read when present.
  *
- * @note Thread safety: a loader instance keeps its last error, so one instance must not be used from two threads
+ * @warning Not thread-safe: a loader instance keeps its last error, so one instance must not be used from two threads
  *       at once. Separate instances may load concurrently (NrrdIO's global error state is serialised internally).
  */
 class VNEIO_API NrrdLoader : public IVolumeLoader {

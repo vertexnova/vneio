@@ -81,7 +81,7 @@ std::optional<ValueRange> computeValueRange(const Volume& volume) {
     }
     const std::size_t count = volume.voxelCount();
     ValueRange range{std::numeric_limits<double>::infinity(), -std::numeric_limits<double>::infinity()};
-    const bool known = visitScalarType(volume.pixel_type, [&](auto tag) {
+    const bool is_known_type = visitScalarType(volume.pixel_type, [&](auto tag) {
         using T = decltype(tag);
         for (std::size_t i = 0; i < count; ++i) {
             const double value = readAs<T>(volume, i);
@@ -92,7 +92,7 @@ std::optional<ValueRange> computeValueRange(const Volume& volume) {
             range.max = std::max(range.max, value);
         }
     });
-    if (!known || range.min > range.max) {
+    if (!is_known_type || range.min > range.max) {
         return std::nullopt;
     }
     return range;
@@ -105,7 +105,7 @@ std::vector<std::uint8_t> windowToUint8(const Volume& volume, double low, double
     const std::size_t count = volume.voxelCount();
     std::vector<std::uint8_t> out(count);
     const double range = high - low;
-    const bool known = visitScalarType(volume.pixel_type, [&](auto tag) {
+    const bool is_known_type = visitScalarType(volume.pixel_type, [&](auto tag) {
         using T = decltype(tag);
         for (std::size_t i = 0; i < count; ++i) {
             // Divide first: (v - low) / range is exactly 0 and 1 at the window ends, whereas multiplying by a
@@ -114,7 +114,7 @@ std::vector<std::uint8_t> windowToUint8(const Volume& volume, double low, double
             out[i] = static_cast<std::uint8_t>(std::isnan(t) ? 0.0 : std::clamp(t, 0.0, 255.0));
         }
     });
-    return known ? out : std::vector<std::uint8_t>{};
+    return is_known_type ? out : std::vector<std::uint8_t>{};
 }
 
 std::vector<std::uint8_t> autoWindowToUint8(const Volume& volume) {

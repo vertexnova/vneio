@@ -30,7 +30,7 @@ namespace image {
  * Simple interface for 2D images; supports various formats through stb_image
  * across desktop and mobile platforms.
  *
- * @note Thread safety: const members may be called concurrently; anything that changes the image
+ * @warning Not thread-safe for mutation: const members may be called concurrently; anything that changes the image
  *       (loadFromFile, resize, flipVertically, clear) needs exclusive access. Loading from several
  *       threads into separate Image objects is safe.
  */

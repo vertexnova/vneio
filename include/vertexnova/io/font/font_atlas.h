@@ -143,7 +143,7 @@ struct MsdfAtlasPaths {
  *
  * Errors: eFileNotFound, eDataCorrupt (file larger than 16 MiB), the parse errors above, and eInvalidDimensions when
  * the PNG size differs from the JSON's.
- * @note Thread safety: the function holds no state; call it from any thread.
+ * @threadsafe The function holds no state; call it from any thread.
  */
 [[nodiscard]] VNEIO_API vne::io::LoadResult<FontAtlas> loadMsdfAtlas(const std::string& json_path,
                                                                      const std::string& png_path);
@@ -163,7 +163,7 @@ struct SdfBakeOptions {
     std::vector<CodepointRange> ranges = {{32U, 126U}};  //!< Codepoints to bake (at most 20000 in total).
     int atlas_width = 1024;                              //!< 64 to 8192.
     int max_atlas_height = 2048;                         //!< The atlas height is the next power of two that fits.
-    bool include_kerning = true;                         //!< Fill FontAtlas::kerning from the font's kern table.
+    bool should_include_kerning = true;                  //!< Fill FontAtlas::kerning from the font's kern table.
 };
 
 /**

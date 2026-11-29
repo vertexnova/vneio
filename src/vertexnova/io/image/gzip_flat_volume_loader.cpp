@@ -115,7 +115,7 @@ CREATE_VNE_LOGGER_CATEGORY("vne.io.image.gzip_flat_volume_loader")
     const std::size_t slash = path.find_last_of("/\\");
     const std::string name = (slash == std::string::npos) ? path : path.substr(slash + 1U);
 
-    bool found_dims = false;
+    bool has_dims = false;
     for (std::size_t i = 0; i + 2U < name.size(); ++i) {
         if (!std::isdigit(static_cast<unsigned char>(name[i]))) {
             continue;
@@ -138,7 +138,7 @@ CREATE_VNE_LOGGER_CATEGORY("vne.io.image.gzip_flat_volume_loader")
             out_layout.width = candidate.width;
             out_layout.height = candidate.height;
             out_layout.depth = candidate.depth;
-            found_dims = true;
+            has_dims = true;
             break;
         }
     }
@@ -152,7 +152,7 @@ CREATE_VNE_LOGGER_CATEGORY("vne.io.image.gzip_flat_volume_loader")
         out_layout.pixel_type = vne::image::VolumePixelType::eFloat32;
     }
 
-    return found_dims;
+    return has_dims;
 }
 
 [[nodiscard]] bool inferPixelTypeFromSize(const vne::image::FlatVolumeLayout& layout,
@@ -223,7 +223,7 @@ bool GzipFlatVolumeLoader::canLoad(const vne::io::LoadRequest& request) const {
 
 vne::io::LoadResult<Volume> GzipFlatVolumeLoader::loadVolume(const vne::io::LoadRequest& request) {
     vne::io::LoadResult<Volume> result;
-    bool loaded = false;
+    bool is_loaded = false;
     if (!request.hint_format.empty() && request.hint_format != "bin-gz" && request.hint_format != "gzip-flat") {
         FlatVolumeLayout layout;
         if (!parseLayoutHint(request.hint_format, layout)) {
@@ -233,15 +233,15 @@ vne::io::LoadResult<Volume> GzipFlatVolumeLoader::loadVolume(const vne::io::Load
                                                   "GzipFlatVolumeLoader");
             return result;
         }
-        loaded = load(request.uri, layout, result.value);
+        is_loaded = load(request.uri, layout, result.value);
     } else {
-        loaded = load(request.uri, result.value);
+        is_loaded = load(request.uri, result.value);
     }
-    result.status = loaded ? vne::io::Status::okStatus()
-                           : vne::io::Status::make(vne::io::failureCode(last_error_code_),
-                                                   getLastError(),
-                                                   request.uri,
-                                                   "GzipFlatVolumeLoader");
+    result.status = is_loaded ? vne::io::Status::okStatus()
+                              : vne::io::Status::make(vne::io::failureCode(last_error_code_),
+                                                      getLastError(),
+                                                      request.uri,
+                                                      "GzipFlatVolumeLoader");
     return result;
 }
 
@@ -373,9 +373,9 @@ bool GzipFlatVolumeLoader::loadImpl(const std::string& path, const FlatVolumeLay
     out_volume.pixel_type = layout.pixel_type;
     out_volume.components = 1;
     out_volume.data = std::move(voxels.value);
-    if (const std::string problem = out_volume.metadataProblem(); !problem.empty()) {
+    if (std::string reason; !out_volume.isMetadataValid(&reason)) {
         out_volume = Volume{};
-        return fail(vne::io::ErrorCode::eInvalidArgument, "GzipFlatVolumeLoader: unusable layout: " + problem);
+        return fail(vne::io::ErrorCode::eInvalidArgument, "GzipFlatVolumeLoader: unusable layout: " + reason);
     }
 
     VNE_LOG_DEBUG << "GzipFlatVolumeLoader: loaded " << layout.width << "x" << layout.height << "x" << layout.depth

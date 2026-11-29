@@ -335,9 +335,9 @@ bool AssimpLoader::loadFileImpl(const std::string& path, Mesh& out_mesh, const A
         base_vertex += vcount;
     }
 
-    const bool success = !out_mesh.vertices.empty() && !out_mesh.indices.empty();
+    const bool has_geometry = !out_mesh.vertices.empty() && !out_mesh.indices.empty();
 
-    if (success) {
+    if (has_geometry) {
         VNE_LOG_DEBUG << "Successfully loaded mesh with " << out_mesh.getVertexCount() << " vertices, "
                       << out_mesh.getIndexCount() << " indices, " << out_mesh.getSubmeshCount() << " submeshes, and "
                       << out_mesh.getMaterialCount() << " materials";
@@ -481,7 +481,7 @@ bool AssimpLoader::loadFileImpl(const std::string& path, Mesh& out_mesh, const A
         }
     }
 
-    return success;
+    return has_geometry;
 }
 
 namespace {

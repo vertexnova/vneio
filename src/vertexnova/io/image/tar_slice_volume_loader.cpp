@@ -90,14 +90,14 @@ struct TarArchive {
     std::size_t offset = 0;
     while (offset + kTarBlock <= size) {
         const std::uint8_t* hdr = data + offset;
-        bool all_zero = true;
+        bool is_all_zero = true;
         for (std::size_t i = 0; i < kTarBlock; ++i) {
             if (hdr[i] != 0) {
-                all_zero = false;
+                is_all_zero = false;
                 break;
             }
         }
-        if (all_zero) {
+        if (is_all_zero) {
             break;
         }
 
@@ -166,7 +166,7 @@ struct SliceGroup {
     int last_index = 0;
     std::uint64_t slice_bytes = 0;
     std::size_t member_count = 0;
-    bool uniform_size = true;
+    bool is_uniform_size = true;
 };
 
 /** Splits "dir/prefix123" into subdir "dir/", prefix "prefix" and index 123 (digits must run to the end). */
@@ -234,7 +234,7 @@ struct SliceGroup {
         } else {
             group.first_index = std::min(group.first_index, index_num);
             group.last_index = std::max(group.last_index, index_num);
-            group.uniform_size = group.uniform_size && group.slice_bytes == entry.size;
+            group.is_uniform_size = group.is_uniform_size && group.slice_bytes == entry.size;
         }
         ++group.member_count;
     }
@@ -245,7 +245,7 @@ struct SliceGroup {
         const auto span =
             static_cast<std::uint64_t>(group.last_index) - static_cast<std::uint64_t>(group.first_index) + 1U;
         // A gap in the numbering (or a duplicate) means the run is not a complete volume.
-        if (!group.uniform_size || span != group.member_count) {
+        if (!group.is_uniform_size || span != group.member_count) {
             continue;
         }
         if (group.member_count > best_depth) {
@@ -424,9 +424,9 @@ bool TarSliceVolumeLoader::loadImpl(const std::string& path,
     out_volume.pixel_type = layout.pixel_type;
     out_volume.components = 1;
     out_volume.data = std::move(volume_data);
-    if (const std::string problem = out_volume.metadataProblem(); !problem.empty()) {
+    if (std::string reason; !out_volume.isMetadataValid(&reason)) {
         out_volume = Volume{};
-        return fail(vne::io::ErrorCode::eInvalidArgument, "TarSliceVolumeLoader: unusable layout: " + problem);
+        return fail(vne::io::ErrorCode::eInvalidArgument, "TarSliceVolumeLoader: unusable layout: " + reason);
     }
 
     VNE_LOG_DEBUG << "TarSliceVolumeLoader: loaded " << layout.width << "x" << layout.height << "x" << layout.depth

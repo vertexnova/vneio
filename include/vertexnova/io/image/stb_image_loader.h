@@ -28,7 +28,7 @@ namespace image {
  * @class StbImageLoader
  * @brief Loader for 2D images using stb_image (implements IImageLoader).
  *
- * @note Thread safety: a loader instance keeps its last error, so one instance must not be used from two threads
+ * @warning Not thread-safe: a loader instance keeps its last error, so one instance must not be used from two threads
  *       at once. Separate instances may load concurrently (stb's flip flag is thread-local).
  */
 class VNEIO_API StbImageLoader : public IImageLoader {

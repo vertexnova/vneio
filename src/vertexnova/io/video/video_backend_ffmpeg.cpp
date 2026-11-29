@@ -99,7 +99,7 @@ struct FfmpegVideoSource::Impl {
     // Read by isOpen() and by the worker while the owner thread changes them.
     std::atomic<Mode> mode{Mode::eNone};
     std::atomic<bool> is_playing{false};
-    bool loop_file = true;
+    bool should_loop_file = true;
 
     AVFormatContext* format_ctx = nullptr;
     AVCodecContext* codec_ctx = nullptr;
@@ -120,7 +120,7 @@ struct FfmpegVideoSource::Impl {
     bool has_pending_file_frame = false;
     VideoFrame pending_file_frame;
     double pending_file_pts_sec = 0.0;
-    bool file_clock_active = false;
+    bool is_file_clock_active = false;
     std::chrono::steady_clock::time_point file_clock_origin{};
     double file_media_origin_sec = 0.0;
     std::atomic<bool> reanchor_requested{false};
@@ -165,7 +165,7 @@ struct FfmpegVideoSource::Impl {
     }
 
     void resetFileClock() {
-        file_clock_active = false;
+        is_file_clock_active = false;
         file_media_origin_sec = 0.0;
     }
 
@@ -178,7 +178,7 @@ struct FfmpegVideoSource::Impl {
         const auto media_duration = std::chrono::duration_cast<std::chrono::steady_clock::duration>(
             std::chrono::duration<double>(std::max(0.0, media_t)));
         file_clock_origin = std::chrono::steady_clock::now() - media_duration;
-        file_clock_active = true;
+        is_file_clock_active = true;
     }
 
     void stopWorker() {
@@ -424,7 +424,7 @@ struct FfmpegVideoSource::Impl {
         while (worker_running.load()) {
             const int read_rc = av_read_frame(format_ctx, packet);
             if (read_rc < 0) {
-                if (mode.load() == Mode::eFile && loop_file && rewinds++ < 1 && rewindFile()) {
+                if (mode.load() == Mode::eFile && should_loop_file && rewinds++ < 1 && rewindFile()) {
                     continue;
                 }
                 return std::nullopt;
@@ -478,10 +478,10 @@ struct FfmpegVideoSource::Impl {
     [[nodiscard]] bool waitUntilPendingFileFrameDue() {
         while (worker_running.load() && is_playing.load()) {
             const auto now = std::chrono::steady_clock::now();
-            if (!file_clock_active) {
+            if (!is_file_clock_active) {
                 file_clock_origin = now;
                 file_media_origin_sec = pending_file_pts_sec;
-                file_clock_active = true;
+                is_file_clock_active = true;
             }
             const double media_t = pending_file_pts_sec - file_media_origin_sec;
             const double elapsed = std::chrono::duration<double>(now - file_clock_origin).count();
@@ -584,15 +584,15 @@ bool FfmpegVideoSource::openCamera() {
         return false;
     }
 
-    bool opened = false;
+    bool is_opened = false;
     for (const std::string& url : spec.urls) {
         if (impl_->openInput(url.c_str(), input_format)) {
-            opened = true;
+            is_opened = true;
             VNE_LOG_DEBUG << "FfmpegVideoSource: opened camera device '" << url << "'";
             break;
         }
     }
-    if (!opened) {
+    if (!is_opened) {
         VNE_LOG_WARN << "FfmpegVideoSource::openCamera: failed to open a camera (format=" << spec.input_format << ")";
         return false;
     }
