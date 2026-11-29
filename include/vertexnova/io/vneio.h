@@ -29,6 +29,7 @@
 #include "vertexnova/io/mesh/mesh_loader.h"
 #include "vertexnova/io/mesh/assimp_loader.h"
 #include "vertexnova/io/mesh/mesh_exporter.h"
+#include "vertexnova/io/mesh/mesh_utils.h"
 
 // Image (requires stb; tar-slice loader requires tar library; gzip-flat/compression require ZLIB)
 #include "vertexnova/io/image/image.h"
@@ -43,6 +44,7 @@
 #include "vertexnova/io/image/volume_format.h"
 #include "vertexnova/io/image/volume_loader_dispatch.h"
 #include "vertexnova/io/image/volume_exporter.h"
+#include "vertexnova/io/image/volume_utils.h"
 
 // DICOM (optional backends: GDCM/DCMTK)
 #include "vertexnova/io/dicom/dicom_series.h"

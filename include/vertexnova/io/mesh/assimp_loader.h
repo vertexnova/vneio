@@ -41,6 +41,11 @@ struct VNEIO_API AssimpLoaderOptions {
     float normalize_target_radius = 1.0f;                //!< Target radius when normalizing.
     float normalize_fill = kAssimpNormalizeFillDefault;  //!< Fill ratio when normalizing.
     bool generate_barycentrics = false;                  //!< Generate barycentric coordinates (e.g. for wireframe).
+    /**
+     * Crease angle in degrees for normal smoothing after loading (see mesh::smoothNormals); 0 = off.
+     * Hard edges sharper than this stay hard. Runs before barycentric generation.
+     */
+    float smooth_normals_max_angle_deg = 0.0f;
 };
 
 /**

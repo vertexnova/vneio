@@ -453,6 +453,7 @@ if(VNEIO_BUILD_MESH AND VNEIO_ASSIMP_TARGET)
     add_library(vneio_mesh ${_VNEIO_LIB_KIND}
         src/vertexnova/io/mesh/assimp_loader.cpp
         src/vertexnova/io/mesh/mesh_exporter_obj.cpp
+        src/vertexnova/io/mesh/mesh_utils.cpp
     )
     vneio_configure_component(vneio_mesh io::mesh)
     target_link_libraries(vneio_mesh PRIVATE ${VNEIO_ASSIMP_TARGET})
@@ -473,6 +474,7 @@ if(VNEIO_BUILD_IMAGE)
         src/vertexnova/io/image/gzip_flat_volume_loader.cpp
         src/vertexnova/io/image/volume_format.cpp
         src/vertexnova/io/image/volume_loader_dispatch.cpp
+        src/vertexnova/io/image/volume_utils.cpp
         src/vertexnova/io/image/volume_exporter_nrrd.cpp
         src/vertexnova/io/image/volume_exporter_mhd.cpp
     )

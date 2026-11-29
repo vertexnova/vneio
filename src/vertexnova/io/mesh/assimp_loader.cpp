@@ -14,6 +14,7 @@
  */
 
 #include "vertexnova/io/mesh/assimp_loader.h"
+#include "vertexnova/io/mesh/mesh_utils.h"
 #include "vertexnova/io/common/status.h"
 #include "vertexnova/io/common/string_utils.h"
 #include "vertexnova/io/load_request.h"
@@ -347,6 +348,11 @@ bool AssimpLoader::loadFileImpl(const std::string& path, Mesh& out_mesh, const A
         last_error_code_ = vne::io::ErrorCode::eDataCorrupt;
         VNE_LOG_DEBUG << last_error_;
         return false;
+    }
+
+    // ---- Optional: smooth normals across faces within a crease angle ----
+    if (opts.smooth_normals_max_angle_deg > 0.0f) {
+        smoothNormals(out_mesh, opts.smooth_normals_max_angle_deg);
     }
 
     // ---- Optional: normalize mesh to a canonical size ----

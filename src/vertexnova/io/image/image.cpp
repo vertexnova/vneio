@@ -51,13 +51,19 @@ Image::Image(const uint8_t* data, int width, int height, int channels) {
     channels_ = channels;
 }
 
-bool Image::loadFromFile(const std::string& file_path, bool flip_vertically) {
+bool Image::loadFromFile(const std::string& file_path, bool flip_vertically, int desired_channels) {
     clear();
+    if (desired_channels < 0 || desired_channels > 4) {
+        return false;
+    }
 
     int width = 0;
     int height = 0;
     int channels = 0;
-    uint8_t* data = image_utils::loadImage(file_path, &width, &height, &channels, 0, flip_vertically);
+    uint8_t* data = image_utils::loadImage(file_path, &width, &height, &channels, desired_channels, flip_vertically);
+    if (data != nullptr && desired_channels != 0) {
+        channels = desired_channels;  // stb reports the file's count, but the buffer holds the requested one
+    }
 
     if (!data) {
         return false;
@@ -72,6 +78,59 @@ bool Image::loadFromFile(const std::string& file_path, bool flip_vertically) {
     data_.assign(data, data + data_size);
 
     image_utils::freeImage(data);
+    return true;
+}
+
+bool Image::convertChannels(int new_channels) {
+    if (isEmpty() || new_channels < 1 || new_channels > 4) {
+        return false;
+    }
+    if (new_channels == channels_) {
+        return true;
+    }
+    const size_t pixels = static_cast<size_t>(width_) * static_cast<size_t>(height_);
+    std::vector<uint8_t> out(pixels * static_cast<size_t>(new_channels));
+    const int in_ch = channels_;
+    const bool in_has_alpha = in_ch == 2 || in_ch == 4;
+    const bool in_is_gray = in_ch <= 2;
+
+    for (size_t i = 0; i < pixels; ++i) {
+        const uint8_t* src = data_.data() + i * static_cast<size_t>(in_ch);
+        uint8_t* dst = out.data() + i * static_cast<size_t>(new_channels);
+        uint8_t rgb[3];
+        if (in_is_gray) {
+            rgb[0] = rgb[1] = rgb[2] = src[0];
+        } else {
+            rgb[0] = src[0];
+            rgb[1] = src[1];
+            rgb[2] = src[2];
+        }
+        const uint8_t alpha = in_has_alpha ? src[in_ch - 1] : 255;
+        // Rec. 601 luma in integer arithmetic (weights sum to 256).
+        const auto luma = static_cast<uint8_t>((77U * rgb[0] + 150U * rgb[1] + 29U * rgb[2] + 128U) >> 8U);
+        switch (new_channels) {
+            case 1:
+                dst[0] = in_is_gray ? src[0] : luma;
+                break;
+            case 2:
+                dst[0] = in_is_gray ? src[0] : luma;
+                dst[1] = alpha;
+                break;
+            case 3:
+                dst[0] = rgb[0];
+                dst[1] = rgb[1];
+                dst[2] = rgb[2];
+                break;
+            default:
+                dst[0] = rgb[0];
+                dst[1] = rgb[1];
+                dst[2] = rgb[2];
+                dst[3] = alpha;
+                break;
+        }
+    }
+    data_ = std::move(out);
+    channels_ = new_channels;
     return true;
 }
 
