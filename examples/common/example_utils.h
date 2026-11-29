@@ -7,16 +7,14 @@
  * Created:   April 2026
  *
  * Autodoc:   yes
- * ----------------------------------------------------------------------
- */
+ * ---------------------------------------------------------------------- */
 
 /**
  * @file example_utils.h
  * @brief Shared header-only helpers for VneIo headless examples.
  *
- * Pulls in @ref logging_guard.h (RAII + VertexNova logging when
- * VNEIO_EXAMPLES_HAS_LOGGING is set, or console @c VNE_LOG_* stubs).
- * Use @c VNE_LOG_INFO << …, @c VNE_LOG_WARN << …, @c VNE_LOG_ERROR << …
+ * Includes @ref LoggingGuard (RAII console setup for VertexNova logging).
+ * Use @c VNE_LOG_INFO << ..., @c VNE_LOG_WARN << ..., @c VNE_LOG_ERROR << ...
  * in example sources and in these helpers.
  */
 
@@ -24,9 +22,49 @@
 #include "vertexnova/io/image/volume.h"
 #include "vertexnova/io/mesh/mesh.h"
 
-#include "logging_guard.h"
+#include <vertexnova/logging/logging.h>
 
-#include <vneio_config.h>
+CREATE_VNE_LOGGER_CATEGORY("vne.io.examples")
+
+namespace vne::io::examples {
+
+/**
+ * @class LoggingGuard
+ * @brief RAII guard for console logging configuration in examples.
+ *
+ * Initializes the logging system with console output in its constructor
+ * and shuts it down in its destructor. Construct at the start of each
+ * run*Example() entry point (same pattern as VneInteraction examples).
+ *
+ * Usage:
+ * @code
+ * int runMyExample() {
+ *     LoggingGuard logging_guard;
+ *     // ... example code ...
+ *     return 0;
+ * }
+ * @endcode
+ */
+class LoggingGuard {
+   public:
+    LoggingGuard() {
+        vne::log::LoggerConfig config;
+        config.name = vne::log::kDefaultLoggerName;
+        config.sink = vne::log::LogSinkType::eConsole;
+        config.console_pattern = "[%l] [%n] %v";
+        config.log_level = vne::log::LogLevel::eInfo;
+        config.async = false;
+
+        vne::log::Logging::configureLogger(config);
+    }
+
+    ~LoggingGuard() { vne::log::Logging::shutdown(); }
+
+    LoggingGuard(const LoggingGuard&) = delete;
+    LoggingGuard& operator=(const LoggingGuard&) = delete;
+};
+
+}  // namespace vne::io::examples
 
 #include <algorithm>
 #include <chrono>
@@ -39,7 +77,7 @@
 
 namespace vne::io::examples {
 
-// ── Section banner ────────────────────────────────────────────────────────────
+// -- Section banner ------------------------------------------------------------
 
 inline void printSection(const char* title) {
     VNE_LOG_INFO << "=== " << title << " ===";
@@ -49,7 +87,7 @@ inline void printSection(const std::string& title) {
     printSection(title.c_str());
 }
 
-// ── Status ────────────────────────────────────────────────────────────────────
+// -- Status --------------------------------------------------------------------
 
 inline const char* errorCodeName(ErrorCode code) {
     switch (code) {
@@ -112,7 +150,7 @@ inline void printStatus(const Status& s) {
     }
 }
 
-// ── Volume info ───────────────────────────────────────────────────────────────
+// -- Volume info ---------------------------------------------------------------
 
 inline const char* pixelTypeName(vne::image::VolumePixelType t) {
     using T = vne::image::VolumePixelType;
@@ -154,7 +192,7 @@ inline void printVolumeInfo(const vne::image::Volume& v, const char* label = "Vo
                  << "  scalar: " << (v.hasScalarVoxels() ? "yes" : "no");
 }
 
-// ── Mesh info ─────────────────────────────────────────────────────────────────
+// -- Mesh info -----------------------------------------------------------------
 
 inline void printMeshInfo(const vne::mesh::Mesh& m, const char* label = "Mesh") {
     VNE_LOG_INFO << label << ":";
@@ -166,7 +204,7 @@ inline void printMeshInfo(const vne::mesh::Mesh& m, const char* label = "Mesh") 
                  << "  uv0: " << (m.has_uv0 ? "yes" : "no");
 }
 
-// ── Writable example artifacts (same dir as TestVneIo) ───────────────────────
+// -- Writable example artifacts (same dir as TestVneIo) -----------------------
 
 // Synthetic outputs under CMAKE_BINARY_DIR/test_output (not OS temp).
 inline std::string tmpPath(const std::string& filename) {
@@ -177,7 +215,7 @@ inline std::string tmpPath(const std::string& filename) {
     return (base / filename).string();
 }
 
-// ── Simple assertion ──────────────────────────────────────────────────────────
+// -- Simple assertion ----------------------------------------------------------
 
 inline bool check(bool condition, const char* description) {
     if (condition) {
@@ -188,7 +226,7 @@ inline bool check(bool condition, const char* description) {
     return condition;
 }
 
-// ── Benchmark timer ───────────────────────────────────────────────────────────
+// -- Benchmark timer -----------------------------------------------------------
 
 struct BenchTimer {
     using clock = std::chrono::high_resolution_clock;
@@ -211,7 +249,7 @@ inline std::vector<double> timeN(int n, Fn&& fn) {
     return times;
 }
 
-/// Print avg time and optional throughput (bytes → MB/s).  Also logs min/max.
+/// Print avg time and optional throughput (bytes -> MB/s).  Also logs min/max.
 inline void reportBench(const char* label, const std::vector<double>& times, std::size_t bytes = 0) {
     double sum = std::accumulate(times.begin(), times.end(), 0.0);
     double avg = sum / static_cast<double>(times.size());

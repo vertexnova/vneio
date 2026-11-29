@@ -7,8 +7,7 @@
  * Created:   June 2025
  *
  * Autodoc:   yes
- * ----------------------------------------------------------------------
- */
+ * ---------------------------------------------------------------------- */
 
 #include "vertexnova/io/export.h"
 #include "vertexnova/io/mesh/mesh.h"
@@ -42,6 +41,11 @@ struct VNEIO_API AssimpLoaderOptions {
     float normalize_target_radius = 1.0f;                //!< Target radius when normalizing.
     float normalize_fill = kAssimpNormalizeFillDefault;  //!< Fill ratio when normalizing.
     bool generate_barycentrics = false;                  //!< Generate barycentric coordinates (e.g. for wireframe).
+    /**
+     * Crease angle in degrees for normal smoothing after loading (see mesh::smoothNormals); 0 = off.
+     * Hard edges sharper than this stay hard. Runs before barycentric generation.
+     */
+    float smooth_normals_max_angle_deg = 0.0f;
 };
 
 /**
@@ -54,6 +58,9 @@ struct VNEIO_API AssimpLoaderOptions {
  * opts.generate_barycentrics = true;
  * io.registerMeshLoader(std::make_unique<AssimpLoader>(opts));
  * @endcode
+ *
+ * @warning Not thread-safe: a loader instance keeps its last error, so one instance must not be used from two threads
+ *       at once. Separate instances may load concurrently.
  */
 class VNEIO_API AssimpLoader : public IMeshLoader {
    public:
@@ -88,11 +95,16 @@ class VNEIO_API AssimpLoader : public IMeshLoader {
     [[nodiscard]] bool loadFile(const std::string& path, Mesh& out_mesh, const AssimpLoaderOptions& opts);
 
     [[nodiscard]] bool isExtensionSupported(const std::string& path) const override;
-    [[nodiscard]] const std::string& getLastError() const override { return last_error_; }
+    [[nodiscard]] const std::string& getLastError() const noexcept override { return last_error_; }
+    /** @brief Error code of the last failed load (ErrorCode::eOk after a success). */
+    [[nodiscard]] vne::io::ErrorCode getLastErrorCode() const noexcept { return last_error_code_; }
 
    private:
+    [[nodiscard]] bool loadFileImpl(const std::string& path, Mesh& out_mesh, const AssimpLoaderOptions& opts);
+
     AssimpLoaderOptions options_{};
     std::string last_error_;
+    vne::io::ErrorCode last_error_code_ = vne::io::ErrorCode::eOk;
 };
 
 }  // namespace mesh

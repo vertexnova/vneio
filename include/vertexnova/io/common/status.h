@@ -1,14 +1,13 @@
 #pragma once
 /* ---------------------------------------------------------------------
  * Copyright (c) 2025 Ajeet Singh Yadav. All rights reserved.
- * Licensed under the Apache License, Version 2.0 (the "License").
+ * Licensed under the Apache License, Version 2.0 (the "License")
  *
  * Author:    Ajeet Singh Yadav
  * Created:   January 2026
  *
  * Autodoc:   yes
- * ----------------------------------------------------------------------
- */
+ * ---------------------------------------------------------------------- */
 
 #include "vertexnova/io/export.h"
 
@@ -67,7 +66,7 @@ struct VNEIO_API Status {
     explicit constexpr operator bool() const noexcept { return ok(); }
 
     /** @brief Returns a success status. */
-    static Status okStatus() { return {}; }
+    [[nodiscard]] static Status okStatus() { return {}; }
 
     /**
      * @brief Build a status with the given code, message, and optional path/subsystem.
@@ -77,7 +76,7 @@ struct VNEIO_API Status {
      * @param sub Optional subsystem name.
      * @return Constructed Status.
      */
-    static Status make(ErrorCode c, std::string msg, std::string p = {}, std::string sub = {}) {
+    [[nodiscard]] static Status make(ErrorCode c, std::string msg, std::string p = {}, std::string sub = {}) {
         Status s;
         s.code = c;
         s.message = std::move(msg);
@@ -86,6 +85,16 @@ struct VNEIO_API Status {
         return s;
     }
 };
+
+/**
+ * @brief A failure code that can never mean success: @p code itself, or eUnknown when it is eOk.
+ *
+ * Loaders remember the code of their last failure. Building a failed Status from a code that was never set
+ * would otherwise produce `Status{eOk, "message"}`, which callers read as success.
+ */
+[[nodiscard]] constexpr ErrorCode failureCode(ErrorCode code) noexcept {
+    return code == ErrorCode::eOk ? ErrorCode::eUnknown : code;
+}
 
 /**
  * @struct Result

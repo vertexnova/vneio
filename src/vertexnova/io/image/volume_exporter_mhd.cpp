@@ -1,9 +1,16 @@
 /* ---------------------------------------------------------------------
  * Copyright (c) 2025 Ajeet Singh Yadav. All rights reserved.
- * Licensed under the Apache License, Version 2.0 (the "License").
+ * Licensed under the Apache License, Version 2.0 (the "License")
  *
- * MetaImage exporter (MHD/MHA).
- * ----------------------------------------------------------------------
+ * Author:    Ajeet Singh Yadav
+ * Created:   January 2026
+ *
+ * Autodoc:   yes
+ * ---------------------------------------------------------------------- */
+
+/**
+ * @file volume_exporter_mhd.cpp
+ * @brief MetaImage exporter (MHD/MHA).
  */
 
 #include "vertexnova/io/image/volume_exporter.h"
@@ -11,19 +18,19 @@
 #include "vertexnova/logging/logging.h"
 
 #include <fstream>
+#include <locale>
+#include <limits>
+#include <iomanip>
 #include <filesystem>
 
 namespace {
 
-CREATE_VNE_LOGGER_CATEGORY("vne.io.image.volume_export_mhd");
+CREATE_VNE_LOGGER_CATEGORY("vne.io.image.volume_exporter_mhd")
 
 constexpr int kMetaImageSpatialDims = 3;
 
-}  // namespace
-
-namespace vne::image {
-
-namespace {
+using vne::image::Volume;
+using vne::image::VolumePixelType;
 
 void setError(std::string* out_error, const std::string& msg) {
     if (out_error) {
@@ -62,29 +69,31 @@ std::string dirname(const std::string& p) {
 
 }  // namespace
 
+namespace vne::image {
+
 bool exportMhd(const std::string& mhd_or_mha_path,
                const Volume& vol,
                const MhdExportOptions& opts,
                std::string* out_error) {
     if (vol.isEmpty()) {
         setError(out_error, "exportMhd: volume is empty");
-        VNE_LOG_ERROR << "exportMhd: volume is empty (path=\"" << mhd_or_mha_path << "\")";
+        VNE_LOG_DEBUG << "exportMhd: volume is empty (path=\"" << mhd_or_mha_path << "\")";
         return false;
     }
     if (vol.components != 1) {
         setError(out_error, "exportMhd: only scalar volumes (components==1) are supported");
-        VNE_LOG_ERROR << "exportMhd: components != 1 for \"" << mhd_or_mha_path << "\"";
+        VNE_LOG_DEBUG << "exportMhd: components != 1 for \"" << mhd_or_mha_path << "\"";
         return false;
     }
     const std::string et = pixelTypeToMet(vol.pixel_type);
     if (et == "MET_UNKNOWN") {
         setError(out_error, "exportMhd: unsupported pixel type");
-        VNE_LOG_ERROR << "exportMhd: unsupported pixel type for \"" << mhd_or_mha_path << "\"";
+        VNE_LOG_DEBUG << "exportMhd: unsupported pixel type for \"" << mhd_or_mha_path << "\"";
         return false;
     }
 
     const std::string ext = std::filesystem::path(mhd_or_mha_path).extension().string();
-    const bool writing_mha = (ext == ".mha" || ext == ".MHA") || opts.inline_data;
+    const bool is_writing_mha = (ext == ".mha" || ext == ".MHA") || opts.inline_data;
 
     std::string raw_name = opts.raw_data_name;
     if (raw_name.empty()) {
@@ -96,12 +105,14 @@ bool exportMhd(const std::string& mhd_or_mha_path,
     std::ofstream h(mhd_or_mha_path, std::ios::binary | std::ios::trunc);
     if (!h) {
         setError(out_error, "exportMhd: cannot open header for writing");
-        VNE_LOG_ERROR << "exportMhd: cannot open \"" << mhd_or_mha_path << "\" for writing";
+        VNE_LOG_DEBUG << "exportMhd: cannot open \"" << mhd_or_mha_path << "\" for writing";
         return false;
     }
+    h.imbue(std::locale::classic());  // "." decimal point whatever the global locale
+    h << std::setprecision(std::numeric_limits<float>::max_digits10);
 
-    VNE_LOG_INFO << "exportMhd: writing \"" << mhd_or_mha_path << "\" dims=" << vol.dims[0] << "x" << vol.dims[1] << "x"
-                 << vol.dims[2];
+    VNE_LOG_DEBUG << "exportMhd: writing \"" << mhd_or_mha_path << "\" dims=" << vol.dims[0] << "x" << vol.dims[1]
+                  << "x" << vol.dims[2];
 
     h << "ObjectType = Image\n";
     h << "NDims = " << kMetaImageSpatialDims << "\n";
@@ -115,24 +126,27 @@ bool exportMhd(const std::string& mhd_or_mha_path,
       << vol.direction[volumeDirectionIndex(1, 2)] << " " << vol.direction[volumeDirectionIndex(2, 0)] << " "
       << vol.direction[volumeDirectionIndex(2, 1)] << " " << vol.direction[volumeDirectionIndex(2, 2)] << "\n";
     h << "ElementByteOrderMSB = False\n";
+    if (!vol.anatomical_orientation.empty()) {
+        h << "AnatomicalOrientation = " << vol.anatomical_orientation << "\n";
+    }
 
-    if (writing_mha) {
-        h << "ElementDataFile = LOCAL\n\n";
+    if (is_writing_mha) {
+        h << "ElementDataFile = LOCAL\n";
         const size_t bytes = vol.byteCount();
         h.write(reinterpret_cast<const char*>(vol.data.data()), static_cast<std::streamsize>(bytes));
         if (!h) {
             setError(out_error, "exportMhd: failed while writing inline payload");
-            VNE_LOG_ERROR << "exportMhd: failed while writing inline payload to \"" << mhd_or_mha_path << "\"";
+            VNE_LOG_DEBUG << "exportMhd: failed while writing inline payload to \"" << mhd_or_mha_path << "\"";
             return false;
         }
-        VNE_LOG_INFO << "exportMhd: finished inline MHA \"" << mhd_or_mha_path << "\"";
+        VNE_LOG_DEBUG << "exportMhd: finished inline MHA \"" << mhd_or_mha_path << "\"";
         return true;
     }
 
-    h << "ElementDataFile = " << raw_name << "\n\n";
+    h << "ElementDataFile = " << raw_name << "\n";
     if (!h) {
         setError(out_error, "exportMhd: failed while writing header");
-        VNE_LOG_ERROR << "exportMhd: failed while writing header \"" << mhd_or_mha_path << "\"";
+        VNE_LOG_DEBUG << "exportMhd: failed while writing header \"" << mhd_or_mha_path << "\"";
         return false;
     }
 
@@ -140,10 +154,10 @@ bool exportMhd(const std::string& mhd_or_mha_path,
     auto st = vne::io::binaryio::writeFile(raw_path, vol.data.data(), bytes);
     if (!st) {
         setError(out_error, "exportMhd: " + st.message);
-        VNE_LOG_ERROR << "exportMhd: " << st.message;
+        VNE_LOG_DEBUG << "exportMhd: " << st.message;
         return false;
     }
-    VNE_LOG_INFO << "exportMhd: finished MHD + raw \"" << mhd_or_mha_path << "\"";
+    VNE_LOG_DEBUG << "exportMhd: finished MHD + raw \"" << mhd_or_mha_path << "\"";
     return true;
 }
 

@@ -10,11 +10,11 @@
 
 # ----------------------------------------------------------------------
 # Description: Release Please + publish prebuilt install trees per platform.
-# Stage 1 — release-please opens/updates the Release PR; auto-merge when CI allows.
-# Stage 2 — on tag/release, publish platform tarballs (see docs below).
+# Stage 1 - release-please opens/updates the Release PR; auto-merge when CI allows.
+# Stage 2 - on tag/release, publish platform tarballs (see docs below).
 #
 # Repo settings (one-time):
-#   Settings -> General -> Pull Requests -> "Allow auto-merge" — ON
+#   Settings -> General -> Pull Requests -> "Allow auto-merge" - ON
 #   REPO_ACCESS_TOKEN (optional): PAT for higher API limits; else github.token.
 #
 # Artifact naming, install layout, troubleshooting:
@@ -160,7 +160,7 @@ jobs:
         shell: bash
         run: rm -rf deps/external/assimp
 
-      - name: Install Assimp (macOS — desktop + iOS jobs)
+      - name: Install Assimp (macOS - desktop + iOS jobs)
         if: matrix.platform == 'macos' || matrix.platform == 'ios-static'
         run: brew install assimp
 
@@ -186,12 +186,12 @@ jobs:
           fi
           BUILD_DIR="${{ matrix.build_dir }}"
           if [[ "${{ runner.os }}" == "Windows" ]]; then
-            cmake -B "$BUILD_DIR" -S . -G "Visual Studio 17 2022" -A x64 \
+            # No -G: CMake picks the newest Visual Studio on the runner (the image moves from VS 2022 to later
+            # versions, so a pinned "Visual Studio 17 2022" stops configuring). The build step passes --config.
+            cmake -B "$BUILD_DIR" -S . -A x64 \
               -DVNEIO_CI=ON \
               -DVNEIO_LIB_TYPE=shared \
               -DVNEIO_BUILD_TESTS=OFF \
-              -DVNEIO_SANITIZE_INSTALL=ON \
-              -DENABLE_IPO=OFF \
               -DCMAKE_INSTALL_PREFIX="$INSTALL_PREFIX" \
               $COMPILER_FLAGS
           else
@@ -200,8 +200,6 @@ jobs:
               -DVNEIO_CI=ON \
               -DVNEIO_LIB_TYPE=shared \
               -DVNEIO_BUILD_TESTS=OFF \
-              -DVNEIO_SANITIZE_INSTALL=ON \
-              -DENABLE_IPO=OFF \
               -DCMAKE_INSTALL_PREFIX="$INSTALL_PREFIX" \
               $COMPILER_FLAGS
           fi
@@ -227,8 +225,6 @@ jobs:
             -DVNEIO_CI=ON \
             -DVNEIO_LIB_TYPE=shared \
             -DVNEIO_BUILD_TESTS=OFF \
-            -DVNEIO_SANITIZE_INSTALL=ON \
-            -DENABLE_IPO=OFF \
             -DCMAKE_INSTALL_PREFIX="$INSTALL_PREFIX"
 
       - name: Configure CMake (Emscripten)
@@ -244,8 +240,6 @@ jobs:
             -DVNEIO_LIB_TYPE=shared \
             -DVNEIO_BUILD_TESTS=OFF \
             -DVNEIO_BUILD_MESH=OFF \
-            -DVNEIO_SANITIZE_INSTALL=ON \
-            -DENABLE_IPO=OFF \
             -DCMAKE_INSTALL_PREFIX="$INSTALL_PREFIX"
 
       - name: Configure CMake (iOS)
@@ -267,8 +261,6 @@ jobs:
             -DVNEIO_CI=ON \
             -DVNEIO_LIB_TYPE=static \
             -DVNEIO_BUILD_TESTS=OFF \
-            -DVNEIO_SANITIZE_INSTALL=ON \
-            -DENABLE_IPO=OFF \
             -DCMAKE_INSTALL_PREFIX="$INSTALL_PREFIX"
 
       - name: Build
@@ -297,10 +289,10 @@ jobs:
           fi
           INSTALL="$WS/install"
           if [[ "${{ matrix.platform }}" == "ios-static" ]]; then
-            echo "::group::iOS build tree — static libraries (.a)"
+            echo "::group::iOS build tree - static libraries (.a)"
             find "$WS/$BDIR" -type f -name "*.a" 2>/dev/null | sort | head -80 || true
             echo "::endgroup::"
-            echo "::group::iOS install prefix — static libraries (.a)"
+            echo "::group::iOS install prefix - static libraries (.a)"
             find "$INSTALL" -type f -name "*.a" 2>/dev/null | sort || true
             echo "::endgroup::"
           fi
@@ -309,11 +301,14 @@ jobs:
             find "$INSTALL" -type f 2>/dev/null | sort | head -50
             exit 1
           fi
-          if [[ -d "$INSTALL/include/vertexnova/logging" ]] || [[ -d "$INSTALL/include/vertexnova/common" ]]; then
-            echo "::error::VNEIO_SANITIZE_INSTALL should remove embedded vnelogging/vnecommon headers."
-            find "$INSTALL/include/vertexnova" -type d
-            exit 1
-          fi
+          # The package is consumed with find_package(VneIo); it ships its VneLogging dependency next to it.
+          for pkg in VneIo VneLogging; do
+            if [[ ! -d "$INSTALL/lib/cmake/$pkg" ]]; then
+              echo "::error::Expected install/lib/cmake/$pkg (find_package($pkg)) missing."
+              find "$INSTALL" -type d -path '*cmake*' | sort
+              exit 1
+            fi
+          done
           for f in LICENSE CHANGELOG.md; do
             if [[ ! -f "$INSTALL/$f" ]]; then
               echo "::error::Expected install/$f missing."
@@ -420,7 +415,14 @@ jobs:
               fi
               ;;
             windows)
-              detail="vs2022-x64"
+              # Name the artifact after the Visual Studio that CMake actually used ("Visual Studio 18 2026" -> vs2026).
+              generator="$(sed -n 's/^CMAKE_GENERATOR:INTERNAL=//p' "${{ matrix.build_dir }}/CMakeCache.txt")"
+              vs_year="$(printf '%s' "$generator" | grep -oE '[0-9]{4}$' || true)"
+              if [[ -z "$vs_year" ]]; then
+                echo "::error::windows: could not read the Visual Studio year from CMAKE_GENERATOR (got: ${generator:-empty})."
+                exit 1
+              fi
+              detail="vs${vs_year}-x64"
               ;;
             web-emscripten)
               emv="$(emcc -dumpversion 2>/dev/null || true)"

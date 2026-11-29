@@ -7,8 +7,7 @@
  * Created:   January 2026
  *
  * Autodoc:   yes
- * ----------------------------------------------------------------------
- */
+ * ---------------------------------------------------------------------- */
 
 #include "vertexnova/io/export.h"
 #include "vertexnova/io/asset_loader.h"

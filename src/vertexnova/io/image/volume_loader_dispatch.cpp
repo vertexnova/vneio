@@ -1,9 +1,20 @@
 /* ---------------------------------------------------------------------
  * Copyright (c) 2025 Ajeet Singh Yadav. All rights reserved.
  * Licensed under the Apache License, Version 2.0 (the "License")
+ *
+ * Author:    Ajeet Singh Yadav
+ * Created:   June 2026
+ *
+ * Autodoc:   yes
  * ---------------------------------------------------------------------- */
 
+/**
+ * @file volume_loader_dispatch.cpp
+ * @brief VolumeLoader implementation: routes a path to the matching volume loader.
+ */
+
 #include "vertexnova/io/image/volume_loader_dispatch.h"
+#include "vertexnova/io/common/string_utils.h"
 
 #include "vertexnova/io/common/status.h"
 #include "vertexnova/io/image/mhd_loader.h"
@@ -16,9 +27,6 @@
 namespace {
 
 CREATE_VNE_LOGGER_CATEGORY("vne.io.image.volume_loader_dispatch")
-
-constexpr std::size_t kTarGzSuffixLen = 7U;  // ".tar.gz"
-constexpr std::size_t kBinGzSuffixLen = 7U;  // ".bin-gz"
 
 void mergeFlatHints(vne::image::FlatVolumeLayout& layout, const vne::image::FlatVolumeLayout& hints) {
     if (hints.width > 0) {
@@ -77,10 +85,12 @@ namespace image {
 
 bool VolumeLoader::load(const std::string& path, Volume& out_volume, const VolumeLoadHints& hints) {
     last_error_.clear();
+    last_error_code_ = vne::io::ErrorCode::eOk;
     out_volume = Volume{};
 
     if (path.empty()) {
         last_error_ = "VolumeLoader: empty path";
+        last_error_code_ = vne::io::ErrorCode::eInvalidArgument;
         return false;
     }
 
@@ -89,20 +99,15 @@ bool VolumeLoader::load(const std::string& path, Volume& out_volume, const Volum
     const VolumeLoadRoute route = hints.format != VolumeLoadRoute::eUnknown ? hints.format : detected;
 
     if (route == VolumeLoadRoute::eUnknown) {
-        std::string lower = path;
-        std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char c) {
-            return static_cast<char>(std::tolower(c));
-        });
-        if (lower.size() >= 3U && lower.compare(lower.size() - 3U, 3U, ".gz") == 0
-            && !(lower.size() >= kTarGzSuffixLen
-                 && lower.compare(lower.size() - kTarGzSuffixLen, kTarGzSuffixLen, ".tar.gz") == 0)
-            && !(lower.size() >= kBinGzSuffixLen
-                 && lower.compare(lower.size() - kBinGzSuffixLen, kBinGzSuffixLen, ".bin-gz") == 0)) {
+        using vne::io::detail::endsWithIgnoreCase;
+        if (endsWithIgnoreCase(path, ".gz") && !endsWithIgnoreCase(path, ".tar.gz")
+            && !endsWithIgnoreCase(path, ".bin-gz")) {
             last_error_ = "VolumeLoader: bare '.gz' is ambiguous (gzip(tar) vs gzip(flat)); use '.tar.gz' or '.bin-gz'";
         } else {
             last_error_ = "VolumeLoader: unrecognized path '" + path
-                          + "' — use .nrrd/.mhd, .tar/.tar.gz (slice stack), or .bin-gz (dense grid)";
+                          + "' - use .nrrd/.mhd, .tar/.tar.gz (slice stack), or .bin-gz (dense grid)";
         }
+        last_error_code_ = vne::io::ErrorCode::eUnsupportedFormat;
         return false;
     }
 
@@ -110,7 +115,8 @@ bool VolumeLoader::load(const std::string& path, Volume& out_volume, const Volum
         last_error_ = std::string("VolumeLoader: route hint '") + volumeLoadRouteName(hints.format)
                       + "' does not match detected '" + volumeLoadRouteName(detected) + "' ("
                       + describeVolumePath(path_desc) + ") for '" + path + "'";
-        VNE_LOG_WARN << last_error_;
+        last_error_code_ = vne::io::ErrorCode::eInvalidArgument;
+        VNE_LOG_DEBUG << last_error_;
         return false;
     }
 
@@ -118,7 +124,8 @@ bool VolumeLoader::load(const std::string& path, Volume& out_volume, const Volum
         case VolumeLoadRoute::eDenseGridGzip: {
             if (detected == VolumeLoadRoute::eSliceStackArchive) {
                 last_error_ = "VolumeLoader: '" + path + "' is tar + slice-stack layout, not a .bin-gz dense grid";
-                VNE_LOG_ERROR << last_error_;
+                last_error_code_ = vne::io::ErrorCode::eInvalidArgument;
+                VNE_LOG_DEBUG << last_error_;
                 return false;
             }
             GzipFlatVolumeLoader loader;
@@ -127,12 +134,14 @@ bool VolumeLoader::load(const std::string& path, Volume& out_volume, const Volum
                 if (!loader.detectLayout(path, layout)) {
                     last_error_ = loader.getLastError().empty() ? "VolumeLoader: gzip-flat layout detection failed"
                                                                 : loader.getLastError();
+                    last_error_code_ = vne::io::ErrorCode::eInvalidDimensions;
                     return false;
                 }
                 mergeFlatHints(layout, hints.flat);
             }
             if (!loader.load(path, layout, out_volume)) {
                 last_error_ = loader.getLastError();
+                last_error_code_ = loader.getLastErrorCode();
                 return false;
             }
             return true;
@@ -140,7 +149,8 @@ bool VolumeLoader::load(const std::string& path, Volume& out_volume, const Volum
         case VolumeLoadRoute::eSliceStackArchive: {
             if (detected == VolumeLoadRoute::eDenseGridGzip) {
                 last_error_ = "VolumeLoader: '" + path + "' is a .bin-gz dense grid, not tar + slice-stack layout";
-                VNE_LOG_ERROR << last_error_;
+                last_error_code_ = vne::io::ErrorCode::eInvalidArgument;
+                VNE_LOG_DEBUG << last_error_;
                 return false;
             }
             TarSliceVolumeLoader loader;
@@ -153,6 +163,7 @@ bool VolumeLoader::load(const std::string& path, Volume& out_volume, const Volum
             if (!has_partial_hints) {
                 if (!loader.load(path, out_volume)) {
                     last_error_ = loader.getLastError();
+                    last_error_code_ = loader.getLastErrorCode();
                     return false;
                 }
                 return true;
@@ -160,12 +171,14 @@ bool VolumeLoader::load(const std::string& path, Volume& out_volume, const Volum
             if (layout.width <= 0 || layout.height <= 0 || layout.depth <= 0) {
                 if (!loader.detectLayout(path, layout)) {
                     last_error_ = "VolumeLoader: tar-slice layout detection failed";
+                    last_error_code_ = vne::io::ErrorCode::eInvalidDimensions;
                     return false;
                 }
             }
             mergeTarSliceHints(layout, hints.tar_slice);
             if (!loader.load(path, layout, out_volume)) {
                 last_error_ = loader.getLastError();
+                last_error_code_ = loader.getLastErrorCode();
                 return false;
             }
             return true;
@@ -174,6 +187,7 @@ bool VolumeLoader::load(const std::string& path, Volume& out_volume, const Volum
             NrrdLoader loader;
             if (!loader.load(path, out_volume)) {
                 last_error_ = loader.getLastError();
+                last_error_code_ = loader.getLastErrorCode();
                 return false;
             }
             return true;
@@ -182,6 +196,7 @@ bool VolumeLoader::load(const std::string& path, Volume& out_volume, const Volum
             MhdLoader loader;
             if (!loader.load(path, out_volume)) {
                 last_error_ = loader.getLastError();
+                last_error_code_ = loader.getLastErrorCode();
                 return false;
             }
             return true;
@@ -191,6 +206,7 @@ bool VolumeLoader::load(const std::string& path, Volume& out_volume, const Volum
     }
 
     last_error_ = "VolumeLoader: unhandled load route";
+    last_error_code_ = vne::io::ErrorCode::eUnsupportedFormat;
     return false;
 }
 
@@ -211,7 +227,7 @@ vne::io::LoadResult<Volume> VolumeLoader::loadVolume(const vne::io::LoadRequest&
 
     if (!load(request.uri, result.value, hints)) {
         result.status =
-            vne::io::Status::make(vne::io::ErrorCode::eParseError, getLastError(), request.uri, "VolumeLoader");
+            vne::io::Status::make(vne::io::failureCode(last_error_code_), getLastError(), request.uri, "VolumeLoader");
         return result;
     }
     result.status = vne::io::Status::okStatus();

@@ -1,14 +1,13 @@
 #pragma once
 /* ---------------------------------------------------------------------
  * Copyright (c) 2025 Ajeet Singh Yadav. All rights reserved.
- * Licensed under the Apache License, Version 2.0 (the "License").
+ * Licensed under the Apache License, Version 2.0 (the "License")
  *
  * Author:    Ajeet Singh Yadav
  * Created:   January 2026
  *
  * Autodoc:   yes
- * ----------------------------------------------------------------------
- */
+ * ---------------------------------------------------------------------- */
 
 #include "vertexnova/io/export.h"
 #include "vertexnova/io/mesh/mesh.h"
@@ -48,9 +47,9 @@ struct ObjExportOptions {
  * @param out_error  If non-null, receives an error description on failure.
  * @return true if export succeeded, false otherwise (check out_error if provided).
  */
-VNEIO_API bool exportObj(const std::string& obj_path,
-                         const Mesh& mesh,
-                         const ObjExportOptions& opts = {},
-                         std::string* out_error = nullptr);
+[[nodiscard]] VNEIO_API bool exportObj(const std::string& obj_path,
+                                       const Mesh& mesh,
+                                       const ObjExportOptions& opts = {},
+                                       std::string* out_error = nullptr);
 
 }  // namespace vne::mesh

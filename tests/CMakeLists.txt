@@ -5,128 +5,108 @@
 # Author:    Ajeet Singh Yadav
 # Created:   January 2026
 #
-# VneIo tests - layout and Google Test setup follow vnemath/tests
+# Autodoc:   yes
 #==============================================================================
+
+# VneIo tests (Google Test). Optional features get their own test files, which are added here only when
+# the feature is built: sources never test build options with #if.
 
 cmake_minimum_required(VERSION 3.16)
 
 project(TestVneIo)
 
-set(_VNEIO_TESTS_CONFIGURE TRUE)
-# Disable tests for iOS and Web
-if(DEFINED VNE_TARGET_PLATFORM AND (VNE_TARGET_PLATFORM STREQUAL "iOS" OR VNE_TARGET_PLATFORM STREQUAL "Web"))
+if(VNE_TARGET_PLATFORM STREQUAL "iOS" OR VNE_TARGET_PLATFORM STREQUAL "visionOS" OR VNE_TARGET_PLATFORM STREQUAL "Web")
     message(STATUS "VneIo tests disabled for ${VNE_TARGET_PLATFORM}")
-    set(_VNEIO_TESTS_CONFIGURE FALSE)
+    return()
 endif()
-# Require both mesh and image components
 if(NOT TARGET vneio_mesh OR NOT TARGET vneio_image)
     message(STATUS "VneIo tests require VNEIO_BUILD_MESH and VNEIO_BUILD_IMAGE; skipping.")
-    set(_VNEIO_TESTS_CONFIGURE FALSE)
+    return()
 endif()
 
-if(_VNEIO_TESTS_CONFIGURE)
 #-----------------------------------------------------------------------------
-# Google Test (deps/external submodule, stable v1.14.0)
+# Google Test: deps/external submodule, then system, then FetchContent (pinned)
 #-----------------------------------------------------------------------------
-if(EXISTS "${VNEIO_ROOT}/deps/external/googletest/CMakeLists.txt")
-    message(STATUS "Using Google Test from deps/external/googletest (v1.14.0)")
-    add_subdirectory(${VNEIO_ROOT}/deps/external/googletest ${CMAKE_BINARY_DIR}/deps/external/googletest)
-    include(GoogleTest)
+if(TARGET gtest_main AND TARGET gmock)
     set(GTEST_LIBRARIES gtest_main gmock)
-    set(GTEST_INCLUDE_DIRS
-        ${VNEIO_ROOT}/deps/external/googletest/googletest/include
-        ${VNEIO_ROOT}/deps/external/googletest/googlemock/include
-    )
+elseif(EXISTS "${VNEIO_ROOT}/deps/external/googletest/CMakeLists.txt")
+    # Static gtest regardless of the parent's BUILD_SHARED_LIBS (function scope keeps it local).
+    function(_vneio_add_googletest)
+        set(BUILD_SHARED_LIBS OFF)
+        set(INSTALL_GTEST OFF)
+        add_subdirectory("${VNEIO_ROOT}/deps/external/googletest" "${PROJECT_BINARY_DIR}/deps/external/googletest")
+    endfunction()
+    _vneio_add_googletest()
+    set(GTEST_LIBRARIES gtest_main gmock)
 else()
     find_package(GTest QUIET)
     if(GTest_FOUND)
-        message(STATUS "Using system Google Test")
         set(GTEST_LIBRARIES GTest::gtest_main GTest::gmock)
-        set(GTEST_INCLUDE_DIRS "")
     else()
-        message(STATUS "deps/external/googletest not found, using FetchContent")
         include(FetchContent)
-        FetchContent_Declare(
-            googletest
+        FetchContent_Declare(googletest
             GIT_REPOSITORY https://github.com/google/googletest.git
             GIT_TAG        v1.14.0
         )
+        set(INSTALL_GTEST OFF CACHE BOOL "" FORCE)
         FetchContent_MakeAvailable(googletest)
         set(GTEST_LIBRARIES gtest_main gmock)
-        set(GTEST_INCLUDE_DIRS ${googletest_SOURCE_DIR}/googletest/include ${googletest_SOURCE_DIR}/googlemock/include)
     endif()
 endif()
-
-if(COMMAND vneio_target_suppress_external_warnings)
-    foreach(_vneio_ext_gtest IN ITEMS gtest gtest_main gmock)
-        if(TARGET "${_vneio_ext_gtest}")
-            vneio_target_suppress_external_warnings("${_vneio_ext_gtest}")
-        endif()
-    endforeach()
-endif()
+include(GoogleTest)
+foreach(_vneio_ext_gtest IN ITEMS gtest gtest_main gmock gmock_main)
+    vneio_target_suppress_external_warnings("${_vneio_ext_gtest}")
+endforeach()
 
 #-----------------------------------------------------------------------------
-# Test sources (mesh + image, from vertexnova/tests/core)
+# Test sources
 #-----------------------------------------------------------------------------
 set(TEST_SOURCES
-    asset_io_test.cpp
-    mesh/mesh_loader_test.cpp
-    image/image_test.cpp
-    image/volume_test.cpp
     main.cpp
+    asset_io_test.cpp
+    common_test.cpp
+    image_test.cpp
+    mesh_test.cpp
+    volume_test.cpp
 )
-# path_utils (needs vneio_config.h from build dir)
-list(APPEND TEST_SOURCES ${VNEIO_ROOT}/src/vertexnova/io/utils/path_utils.cpp)
+# Font tests exist only when the font component is built.
+if(TARGET vneio_font)
+    list(APPEND TEST_SOURCES font_test.cpp)
+endif()
+# Video: the null-source/factory tests always run when the component is built; the decode tests need a real
+# backend (FFmpeg or AVFoundation).
+if(TARGET vneio_video)
+    list(APPEND TEST_SOURCES video_test.cpp)
+    if(VNEIO_VIDEO_BACKEND_SELECTED STREQUAL "ffmpeg" OR VNEIO_VIDEO_BACKEND_SELECTED STREQUAL "avfoundation")
+        list(APPEND TEST_SOURCES video_decode_test.cpp)
+    endif()
+endif()
+# USD tests only when the in-tree Assimp was built with its USD importer.
+if(VNEIO_BUILD_USD AND TARGET assimp AND ASSIMP_BUILD_USD_IMPORTER)
+    list(APPEND TEST_SOURCES mesh_usd_test.cpp)
+endif()
 
 add_executable(TestVneIo ${TEST_SOURCES})
 
-# Shared DLL + tests: consumers see VNEIO_DLL / dllimport; MSVC C4251 on STL in exported
-# classes is expected (same as vneio targets' /wd4251 /wd4275). Match actual vneio_asset_io TYPE.
-if(MSVC AND TARGET vneio_asset_io)
-    get_target_property(_VNEIO_TEST_ASSET_IO_TYPE vneio_asset_io TYPE)
-    if(_VNEIO_TEST_ASSET_IO_TYPE STREQUAL "SHARED_LIBRARY")
-        target_compile_options(TestVneIo PRIVATE /wd4251 /wd4275)
-    endif()
+target_include_directories(TestVneIo PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${VNEIO_SRC_DIR})
+target_link_libraries(TestVneIo PRIVATE ${GTEST_LIBRARIES} vne::io::AssetIO $<BUILD_INTERFACE:VneIoWarnings>)
+if(TARGET vneio_font)
+    target_link_libraries(TestVneIo PRIVATE vne::io::font)
 endif()
-
-target_include_directories(TestVneIo
-    PUBLIC
-        $<BUILD_INTERFACE:${VNEIO_INCLUDE_DIR}>
-        $<BUILD_INTERFACE:${VNEIO_SRC_DIR}>
-        $<BUILD_INTERFACE:${CMAKE_BINARY_DIR}>
-)
-if(GTEST_INCLUDE_DIRS)
-    target_include_directories(TestVneIo SYSTEM PUBLIC ${GTEST_INCLUDE_DIRS})
+if(TARGET vneio_video)
+    target_link_libraries(TestVneIo PRIVATE vne::io::video)
 endif()
-
-# Link asset_io (it PUBLIC-depends on vneio_mesh and vneio_image, so no need to list them again)
-set(VNEIO_TEST_LIBS "")
-if(TARGET vneio_asset_io)
-    list(APPEND VNEIO_TEST_LIBS vneio_asset_io)
-endif()
-# NrrdIO OBJECT sources are merged into vneio_image; linking NrrdIO again duplicates symbols (e.g. main in sampleIO.c).
-if(VNEIO_NRRDIO_TARGET)
-    get_target_property(_vneio_test_nrrd_type "${VNEIO_NRRDIO_TARGET}" TYPE)
-    get_target_property(_vneio_test_nrrd_imported "${VNEIO_NRRDIO_TARGET}" IMPORTED)
-    if(_vneio_test_nrrd_imported OR NOT _vneio_test_nrrd_type STREQUAL "OBJECT_LIBRARY")
-        list(APPEND VNEIO_TEST_LIBS ${VNEIO_NRRDIO_TARGET})
-    endif()
-endif()
-
-target_link_libraries(TestVneIo
-    PRIVATE
-        ${GTEST_LIBRARIES}
-        ${VNEIO_TEST_LIBS}
+target_compile_definitions(TestVneIo PRIVATE
+    "VNEIO_TESTDATA_DIR=\"${VNEIO_TESTDATA_DIR}\""
+    "VNEIO_TEST_OUTPUT_DIR=\"${VNEIO_TEST_OUTPUT_DIR}\""
 )
 
-# Ensure testdata root is defined (config.h or fallback from CMake)
-target_compile_definitions(TestVneIo PRIVATE "VNEIO_TESTDATA_DIR=\"${VNEIO_TESTDATA_DIR}\"")
-if(VNEIO_BUILD_USD)
-    target_compile_definitions(TestVneIo PRIVATE VNEIO_HAS_USD=1)
+# Shared DLL + tests: consumers see VNEIO_DLL / dllimport; MSVC C4251 on STL members of exported classes.
+get_target_property(_vneio_test_asset_io_type vneio_asset_io TYPE)
+if(MSVC AND _vneio_test_asset_io_type STREQUAL "SHARED_LIBRARY")
+    target_compile_options(TestVneIo PRIVATE /wd4251 /wd4275)
 endif()
 
-# Run from project root so testdata paths resolve; testdata root is absolute from config
+# Run from the project root so relative testdata paths resolve too.
 add_test(NAME vneio.test COMMAND TestVneIo)
 set_tests_properties(vneio.test PROPERTIES WORKING_DIRECTORY ${VNEIO_ROOT})
-
-endif()

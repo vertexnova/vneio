@@ -22,16 +22,16 @@ Examples and `tests/image/image_test.cpp` typically use `textures/sample.png`.
 
 ### `volumes/`
 
-- **`small3d.nrrd`** — Attached NRRD, 4×4×4 `uint8`, voxel values 0…63 (ramp). Used by volume tests and examples.
-- **`small3d.mhd`** + **`small3d.raw`** — Detached MetaImage with the **same** 4×4×4 uchar volume as `small3d.nrrd`.
-- **`small3d.mha`** — Single-file MetaImage variant of the same volume.
-- **`an-hist.nrrd`** — 1D NRRD (256-bin histogram, ASCII encoding); used for loader smoke tests.
-- **`fool.nrrd`** — 2D NRRD; tests expect depth padded to 1 when loaded as a volume.
+- **`small3d.nrrd`** - Attached NRRD, 4x4x4 `uint8`, voxel values 0...63 (ramp). Used by volume tests and examples.
+- **`small3d.mhd`** + **`small3d.raw`** - Detached MetaImage with the **same** 4x4x4 uchar volume as `small3d.nrrd`.
+- **`small3d.mha`** - Single-file MetaImage variant of the same volume.
+- **`an-hist.nrrd`** - 1D NRRD (256-bin histogram, ASCII encoding); used for loader smoke tests.
+- **`fool.nrrd`** - 2D NRRD; tests expect depth padded to 1 when loaded as a volume.
 
 ### `meshes/`
 
-- **`minimal.stl`**, **`minimal.ply`** — Minimal triangle geometry for mesh load / round-trip examples.
-- **`minimal.usd`** — Tiny USDA scene (single triangle) for USD coverage via Assimp.
+- **`minimal.stl`**, **`minimal.ply`** - Minimal triangle geometry for mesh load / round-trip examples.
+- **`minimal.usd`** - Tiny USDA scene (single triangle) for USD coverage via Assimp.
 
 ## How paths are resolved
 

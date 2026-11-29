@@ -9,7 +9,7 @@ Thank you for your interest in contributing. This document explains how to build
   ```bash
   git submodule update --init --recursive
   ```
-- **Configure and build** (typical layout — adjust `shared`/`static` and `Release`/`Debug` as needed):
+- **Configure and build** (typical layout - adjust `shared`/`static` and `Release`/`Debug` as needed):
   ```bash
   cmake -B build/shared/Release -S . -DCMAKE_BUILD_TYPE=Release -DVNEIO_CI=ON -DVNEIO_BUILD_TESTS=ON -DVNEIO_LIB_TYPE=shared
   cmake --build build/shared/Release --parallel
@@ -31,13 +31,13 @@ Thank you for your interest in contributing. This document explains how to build
   ```bash
   python3 scripts/clang_formatter.py all --dry-run
   ```
-  (`--folder all` is equivalent.) Remove `--dry-run` to apply fixes. CI uses `clang-format-17` when available (see [.github/workflows/ci.yml](.github/workflows/ci.yml)).
+  (`--folder all` is equivalent.) Remove `--dry-run` to apply fixes. The script uses the same clang-format 17 and the same directories as CI (see [.github/workflows/ci.yml](.github/workflows/ci.yml)); on macOS install it with `brew install llvm@17`.
 - **Style and naming** are defined in [CODING_GUIDELINES.md](CODING_GUIDELINES.md). Static analysis uses [.clang-tidy](.clang-tidy).
 
 ## Pull requests
 
 - Ensure the project builds and tests pass (locally or via CI).
-- Keep changes focused. [CHANGELOG.md](CHANGELOG.md) is updated by [release-please](https://github.com/googleapis/release-please) from [Conventional Commits](https://www.conventionalcommits.org/)–style PR titles when releases are cut.
+- Keep changes focused. [CHANGELOG.md](CHANGELOG.md) is updated by [release-please](https://github.com/googleapis/release-please) from [Conventional Commits](https://www.conventionalcommits.org/)-style PR titles when releases are cut.
 - If you add or change behavior, add or update tests as appropriate.
 
 ## Code review

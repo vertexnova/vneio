@@ -6,7 +6,7 @@ This directory holds **design notes**, **diagram sources**, and the **Doxygen** 
 
 | Resource | Description |
 |----------|-------------|
-| [**vertexnova/io/vneio.md**](vertexnova/io/vneio.md) | End-to-end module design: layers, loaders, `AssetIO`, build options, integration patterns, and links to diagrams. Start here for “how vneio fits together.” |
+| [**vertexnova/io/vneio.md**](vertexnova/io/vneio.md) | End-to-end module design: layers, loaders, `AssetIO`, build options, integration patterns, and links to diagrams. Start here for "how vneio fits together." |
 
 ## Diagrams (Draw.io)
 
@@ -25,7 +25,7 @@ Sources are **`.drawio`** files under [`vertexnova/io/diagrams/`](vertexnova/io/
 |------|------|
 | [**doxyfile.in**](doxyfile.in) | Doxygen configuration template (`@CMAKE_PROJECT_NAME@`, `@PROJECT_SOURCE_DIR@`, `@CMAKE_BINARY_DIR@`, version, and `INPUT` paths are filled by CMake `configure_file`). |
 
-HTML output directory is set to **`${CMAKE_BINARY_DIR}/docs`** in the template (Doxygen’s usual `html/` subfolder holds the site).
+HTML output directory is set to **`${CMAKE_BINARY_DIR}/docs`** in the template (Doxygen's usual `html/` subfolder holds the site).
 
 **Generating docs today**
 
@@ -36,5 +36,5 @@ The repo includes a reusable helper in [`cmake/vnecmake/modules/Doxygen.cmake`](
 
 ## See also
 
-- Repository [README.md](../README.md) — overview, features, quick start, and links back to these docs.
-- [CONTRIBUTING.md](../CONTRIBUTING.md) and [CODING_GUIDELINES.md](../CODING_GUIDELINES.md) — contribution and style expectations.
+- Repository [README.md](../README.md) - overview, features, quick start, and links back to these docs.
+- [CONTRIBUTING.md](../CONTRIBUTING.md) and [CODING_GUIDELINES.md](../CODING_GUIDELINES.md) - contribution and style expectations.

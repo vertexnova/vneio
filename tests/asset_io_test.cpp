@@ -6,7 +6,11 @@
  * Created:   January 2026
  *
  * Autodoc:   yes
- * ----------------------------------------------------------------------
+ * ---------------------------------------------------------------------- */
+
+/**
+ * @file asset_io_test.cpp
+ * @brief AssetIO registry tests: image, volume and mesh loading through registered loaders.
  */
 
 #include "vertexnova/io/asset_io.h"
@@ -14,14 +18,14 @@
 #include "vertexnova/io/image/mhd_loader.h"
 #include "vertexnova/io/image/stb_image_loader.h"
 #include "vertexnova/io/mesh/assimp_loader.h"
-#include "vertexnova/io/utils/path_utils.h"
+#include "test_support.h"
 
 #include <filesystem>
 
 #include <gtest/gtest.h>
 
 using namespace vne::io;
-using vne::io::utils::getTestdataPath;
+using vne::io::test::getTestdataPath;
 
 TEST(AssetIOTest, LoadVolumeViaRegistry) {
     AssetIO io;
@@ -30,7 +34,7 @@ TEST(AssetIOTest, LoadVolumeViaRegistry) {
 
     std::string path = getTestdataPath("volumes/small3d.nrrd");
     if (!std::filesystem::exists(path)) {
-        GTEST_SKIP() << "Test volume not found: " << path;
+        FAIL() << "Missing test fixture (volume): " << path;
     }
 
     LoadRequest request;
@@ -50,7 +54,7 @@ TEST(AssetIOTest, LoadImageViaRegistry) {
 
     std::string path = getTestdataPath("textures/sample.png");
     if (!std::filesystem::exists(path)) {
-        GTEST_SKIP() << "Test image not found: " << path;
+        FAIL() << "Missing test fixture (image): " << path;
     }
 
     LoadRequest request;
@@ -68,7 +72,7 @@ TEST(AssetIOTest, LoadMeshViaRegistry) {
 
     std::string path = getTestdataPath("meshes/minimal.stl");
     if (!std::filesystem::exists(path)) {
-        GTEST_SKIP() << "Test mesh not found: " << path;
+        FAIL() << "Missing test fixture (mesh): " << path;
     }
 
     LoadRequest request;
@@ -93,7 +97,7 @@ TEST(AssetIOTest, LoadMeshViaRegistryWithOptions) {
 
     std::string path = getTestdataPath("meshes/minimal.stl");
     if (!std::filesystem::exists(path)) {
-        GTEST_SKIP() << "Test mesh not found: " << path;
+        FAIL() << "Missing test fixture (mesh): " << path;
     }
 
     LoadRequest request;

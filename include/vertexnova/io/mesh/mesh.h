@@ -7,8 +7,7 @@
  * Created:   October 2025
  *
  * Autodoc:   yes
- * ----------------------------------------------------------------------
- */
+ * ---------------------------------------------------------------------- */
 
 #include "vertexnova/io/export.h"
 
@@ -28,12 +27,12 @@ namespace vne::mesh {
  * @brief Vertex structure with position, normal, tangent, bitangent, UV and optional barycentric coordinates.
  */
 struct VNEIO_API VertexAttributes {
-    float position[3];     //!< 3D position coordinates
-    float normal[3];       //!< Normal vector
-    float tangent[3];      //!< Tangent vector for normal mapping
-    float bitangent[3];    //!< Bitangent vector for normal mapping
-    float texcoord0[2];    //!< Primary UV coordinates
-    float barycentric[3];  //!< (Optional) barycentric coords for wireframe (default 0)
+    float position[3] = {0.0f, 0.0f, 0.0f};     //!< 3D position coordinates
+    float normal[3] = {0.0f, 0.0f, 0.0f};       //!< Normal vector
+    float tangent[3] = {0.0f, 0.0f, 0.0f};      //!< Tangent vector for normal mapping
+    float bitangent[3] = {0.0f, 0.0f, 0.0f};    //!< Bitangent vector for normal mapping
+    float texcoord0[2] = {0.0f, 0.0f};          //!< Primary UV coordinates
+    float barycentric[3] = {0.0f, 0.0f, 0.0f};  //!< (Optional) barycentric coords for wireframe (default 0)
 };
 
 /**
@@ -75,12 +74,12 @@ struct VNEIO_API Mesh {
     float aabb_min[3] = {0, 0, 0};  //!< Axis-aligned bounding box minimum
     float aabb_max[3] = {0, 0, 0};  //!< Axis-aligned bounding box maximum
 
-    [[nodiscard]] bool hasTexcoords() const { return has_uv0; }
-    [[nodiscard]] size_t getVertexCount() const { return vertices.size(); }
-    [[nodiscard]] size_t getIndexCount() const { return indices.size(); }
-    [[nodiscard]] size_t getSubmeshCount() const { return parts.size(); }
-    [[nodiscard]] size_t getMaterialCount() const { return materials.size(); }
-    [[nodiscard]] bool isEmpty() const { return vertices.empty() || indices.empty(); }
+    [[nodiscard]] bool hasTexcoords() const noexcept { return has_uv0; }
+    [[nodiscard]] size_t getVertexCount() const noexcept { return vertices.size(); }
+    [[nodiscard]] size_t getIndexCount() const noexcept { return indices.size(); }
+    [[nodiscard]] size_t getSubmeshCount() const noexcept { return parts.size(); }
+    [[nodiscard]] size_t getMaterialCount() const noexcept { return materials.size(); }
+    [[nodiscard]] bool isEmpty() const noexcept { return vertices.empty() || indices.empty(); }
 };
 
 /** @brief Canonical CPU mesh type alias (for AssetIO / upload documentation). */

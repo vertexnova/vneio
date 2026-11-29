@@ -46,7 +46,7 @@ done
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(dirname "$SCRIPT_DIR")"
-print_status "VneIo Web — $PROJECT_ROOT — $BUILD_TYPE — lib $LIB_TYPE — jobs $JOBS"
+print_status "VneIo Web - $PROJECT_ROOT - $BUILD_TYPE - lib $LIB_TYPE - jobs $JOBS"
 
 [[ ! -f "$PROJECT_ROOT/CMakeLists.txt" ]] && { print_error "CMakeLists.txt not found"; exit 1; }
 

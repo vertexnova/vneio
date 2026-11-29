@@ -1,4 +1,4 @@
-# =============================================================================
+#==============================================================================
 # Copyright (c) 2025 Ajeet Singh Yadav. All rights reserved.
 # Licensed under the Apache License, Version 2.0 (the "License")
 #
@@ -6,80 +6,76 @@
 # Created:   January 2026
 #
 # Autodoc:   yes
-# =============================================================================
+#==============================================================================
 
-# =============================================================================
-# Description: CMake build system for VneIo — core library, mesh, image.
-# =============================================================================
-
-# VneIo — mesh and image I/O (VertexNova core)
+# VneIo - mesh, image and volume I/O (VertexNova core).
 #
 # File map (top to bottom):
-#   1. Project & toolchain defaults
-#   2. Paths, generated headers, CMake module path
-#   3. Library kind (static vs shared) and helper for DLL/export
-#   4. Options, coverage/ASAN, platform string (VNE_TARGET_PLATFORM)
-#   5. VneIo interface targets (warnings, build settings)
-#   6. Internal deps: vnecommon / vnelogging / vneio_logging_embed (static only)
-#   7. External deps: Assimp, stb_image, NrrdIO
-#   8. Libraries: vneio_mesh, vneio_image, vneio_asset_io, vneio_dicom
-#   9. Aggregate target vneio
-#  10. Tests & examples
-#  11. Install, LICENSE/CHANGELOG, optional install-tree sanitize
+#   1. Project, version, top-level detection
+#   2. Paths and CMake module path
+#   3. Library kind (static vs shared), options, platform
+#   4. Compile interface (warnings) and helpers
+#   5. Internal deps: vnecommon + vnelogging (only when no parent provides them)
+#   6. External deps: Assimp, stb_image, NrrdIO, zlib
+#   7. Libraries: vneio_mesh, vneio_image, vneio_dicom, vneio_asset_io, aggregate vneio
+#   8. Tests and examples
+#   9. Install and package config (find_package(VneIo))
+#
+# Used as a subproject by vnerhi (cmake/VneRhiDeps.cmake) and vnegfx (cmake/VneGfxDeps.cmake). Keep the
+# VNEIO_* cache options, the vne::io* aliases and the raw target names (vneio_mesh, vneio_image, stb_image,
+# NrrdIO, assimp, zlibstatic) stable: those projects set and touch them.
 
-# =============================================================================
 cmake_minimum_required(VERSION 3.16)
-project(vneio VERSION 1.0.0 LANGUAGES CXX)
+
+# A second add_subdirectory of vneio in the same build (e.g. vnerhi, then vnegfx) reuses the first one.
+if(TARGET vne::io)
+    message(STATUS "VneIo: already configured in this build; reusing existing vne::io targets")
+    return()
+endif()
+
+file(READ "${CMAKE_CURRENT_LIST_DIR}/VERSION" _vneio_version)
+string(STRIP "${_vneio_version}" _vneio_version)
+project(vneio VERSION ${_vneio_version} LANGUAGES CXX)
+
+if(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
+    set(_VNEIO_IS_TOP_LEVEL TRUE)
+else()
+    set(_VNEIO_IS_TOP_LEVEL FALSE)
+endif()
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
-set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+if(_VNEIO_IS_TOP_LEVEL)
+    set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+endif()
 
 # =============================================================================
-# Paths, generated config, CMake module path
+# Paths and CMake module path
 # =============================================================================
 
 set(VNEIO_ROOT ${CMAKE_CURRENT_SOURCE_DIR})
 set(VNEIO_INCLUDE_DIR ${VNEIO_ROOT}/include)
 set(VNEIO_SRC_DIR ${VNEIO_ROOT}/src)
 set(VNEIO_EXTERNAL_DIR ${VNEIO_ROOT}/deps/external)
-set(VNEIO_THIRD_PARTY_DIR ${VNEIO_ROOT}/3rd_party)
 set(VNEIO_TESTDATA_DIR "${VNEIO_ROOT}/testdata")
-
-# vneio_config.h (note: vnelogging may use config.h in its own build dir)
-set(VNEIO_TEST_OUTPUT_DIR "${CMAKE_BINARY_DIR}/test_output")
-file(MAKE_DIRECTORY "${VNEIO_TEST_OUTPUT_DIR}")
-configure_file(${VNEIO_ROOT}/config/config.h.in ${CMAKE_BINARY_DIR}/vneio_config.h @ONLY)
+set(VNEIO_TEST_OUTPUT_DIR "${PROJECT_BINARY_DIR}/test_output")
+set(VNEIO_GENERATED_INCLUDE_DIR "${PROJECT_BINARY_DIR}/include")
 
 if(EXISTS "${VNEIO_ROOT}/cmake/vnecmake/modules")
     list(APPEND CMAKE_MODULE_PATH "${VNEIO_ROOT}/cmake/vnecmake/modules")
 endif()
 list(APPEND CMAKE_MODULE_PATH "${VNEIO_ROOT}/cmake")
 
-# Optional configure-time git submodule update (top-level VneIo only). Off by default so
-# add_subdirectory/FetchContent consumers are not hit with git side effects or marker fatals.
-option(VNEIO_UPDATE_SUBMODULES
-    "Top-level VneIo: run git submodule update and submodule path checks at configure time"
-    OFF)
-set(_VNEIO_RUN_GIT_SUBMODULE FALSE)
-if(VNEIO_UPDATE_SUBMODULES)
-    if(CMAKE_VERSION VERSION_GREATER_EQUAL "3.21")
-        if(PROJECT_IS_TOP_LEVEL)
-            set(_VNEIO_RUN_GIT_SUBMODULE TRUE)
-        endif()
-    else()
-        if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
-            set(_VNEIO_RUN_GIT_SUBMODULE TRUE)
-        endif()
-    endif()
-endif()
-if(_VNEIO_RUN_GIT_SUBMODULE AND EXISTS "${VNEIO_ROOT}/cmake/GitSubmodule.cmake")
+# Optional configure-time git submodule update (top-level only). Off by default so add_subdirectory /
+# FetchContent consumers are not hit with git side effects.
+option(VNEIO_UPDATE_SUBMODULES "Top-level VneIo: run git submodule update at configure time" OFF)
+if(VNEIO_UPDATE_SUBMODULES AND _VNEIO_IS_TOP_LEVEL AND EXISTS "${VNEIO_ROOT}/cmake/GitSubmodule.cmake")
     include(GitSubmodule)
 endif()
 
 # =============================================================================
-# Library type — one of static or shared for all VneIo component libraries
+# Library type - one of static or shared for all VneIo component libraries
 # =============================================================================
 # Typical layout: cmake -B build/<static|shared>/<Release|Debug>
 
@@ -88,155 +84,105 @@ set_property(CACHE VNEIO_LIB_TYPE PROPERTY STRINGS static shared)
 if(NOT VNEIO_LIB_TYPE STREQUAL "static" AND NOT VNEIO_LIB_TYPE STREQUAL "shared")
     message(FATAL_ERROR "VNEIO_LIB_TYPE must be 'static' or 'shared'. Got: ${VNEIO_LIB_TYPE}")
 endif()
-
 if(VNEIO_LIB_TYPE STREQUAL "shared")
     set(CMAKE_POSITION_INDEPENDENT_CODE ON)
     set(_VNEIO_LIB_KIND SHARED)
 else()
     set(_VNEIO_LIB_KIND STATIC)
 endif()
-
-message(STATUS "VneIo: VNEIO_LIB_TYPE=${VNEIO_LIB_TYPE} — typical -B build/${VNEIO_LIB_TYPE}/Release or .../Debug")
-# Subdirectories that branch on static vs shared should use get_target_property(TYPE vneio_asset_io)
-# (SHARED_LIBRARY vs STATIC_LIBRARY), not only this cache variable, so behavior matches real targets.
+message(STATUS "VneIo ${PROJECT_VERSION}: VNEIO_LIB_TYPE=${VNEIO_LIB_TYPE}")
 
 # =============================================================================
-# Helper: visibility / DLL export for shared component libs
+# Options
 # =============================================================================
 
-function(vneio_target_apply_shared_export target_name)
-    if(_VNEIO_LIB_KIND STREQUAL "SHARED")
-        target_compile_definitions(${target_name}
-            PRIVATE VNEIO_BUILDING_DLL
-            INTERFACE VNEIO_DLL
-        )
-        if(MSVC)
-            target_compile_options(${target_name} PRIVATE /wd4251 /wd4275)
-        else()
-            set_target_properties(${target_name} PROPERTIES
-                CXX_VISIBILITY_PRESET hidden
-                VISIBILITY_INLINES_HIDDEN ON
-            )
-        endif()
-    endif()
-endfunction()
-
-# Embed or link VertexNova logging for a component library (static embed vs shared vne::logging).
-function(vneio_target_add_logging target_name)
-    if(NOT VNEIO_HAS_LOGGING)
-        return()
-    endif()
-    if(_VNEIO_LIB_KIND STREQUAL "STATIC" AND TARGET vneio_logging_embed)
-        target_sources(${target_name} PRIVATE $<TARGET_OBJECTS:vneio_logging_embed>)
-        add_dependencies(${target_name} vneio_logging_embed)
-        target_include_directories(${target_name} PRIVATE
-            "${VNEIO_DEPS_INTERNAL_DIR}/vnelogging/include"
-            "${VNEIO_DEPS_INTERNAL_DIR}/vnelogging/src"
-            "${CMAKE_BINARY_DIR}/deps/internal/vnelogging"
-            "${VNEIO_DEPS_INTERNAL_DIR}/vnecommon/include")
-        if(NOT WIN32 AND NOT EMSCRIPTEN)
-            target_link_libraries(${target_name} PUBLIC Threads::Threads)
-        endif()
-        if(VNE_TARGET_PLATFORM STREQUAL "Android")
-            target_link_libraries(${target_name} PUBLIC log)
-        elseif(VNE_TARGET_PLATFORM STREQUAL "iOS" OR VNE_TARGET_PLATFORM STREQUAL "visionOS")
-            target_link_libraries(${target_name} PUBLIC "-framework" "Foundation")
-        endif()
-    elseif(TARGET vne::logging)
-        target_link_libraries(${target_name} PRIVATE vne::logging)
-    endif()
-    target_compile_definitions(${target_name} PRIVATE VNEIO_HAS_LOGGING=1)
-endfunction()
-
-# =============================================================================
-# Options, presets (DEV/CI), coverage, sanitizers
-# =============================================================================
-if(CMAKE_PROJECT_NAME STREQUAL "vneio")
-    set(VNEIO_DEV_DEFAULT ON)
-else()
-    set(VNEIO_DEV_DEFAULT OFF)
-endif()
-option(VNEIO_DEV "Dev build: tests + examples ON for local development (-DVNEIO_DEV=ON)" ${VNEIO_DEV_DEFAULT})
-option(VNEIO_CI "CI/release-style build: examples OFF; use with pipeline CMake (-DVNEIO_CI=ON)" OFF)
+option(VNEIO_DEV "Dev build: tests + examples ON for local development" ${_VNEIO_IS_TOP_LEVEL})
+option(VNEIO_CI "CI/release-style build: examples OFF" OFF)
 option(VNEIO_BUILD_TESTS "Build VneIo tests" OFF)
-option(VNEIO_BUILD_EXAMPLES
-    "Build VneIo headless examples (default OFF; ON when VNEIO_DEV=ON; OFF when VNEIO_CI=ON or ENABLE_COVERAGE=ON)"
-    OFF)
-option(ENABLE_COVERAGE "Enable code coverage reporting" OFF)
-option(ENABLE_ASAN "Enable AddressSanitizer + UndefinedBehaviorSanitizer (Clang/GCC, Linux/macOS only)" OFF)
-option(VNEIO_BUILD_MESH "Build mesh component" ON)
-# tinyusdz is FetchContent-cloned at a pinned tag and patched at configure time, so this
-# needs network access on first configure and adds noticeably to build time. Off by default.
+option(VNEIO_BUILD_EXAMPLES "Build VneIo headless examples (ON when VNEIO_DEV=ON)" OFF)
+option(VNEIO_BUILD_MESH "Build mesh component (Assimp)" ON)
+# tinyusdz is FetchContent-cloned at a pinned tag and patched at configure time, so this needs network
+# access on first configure and adds noticeably to build time.
 option(VNEIO_BUILD_USD "Enable USD import (.usd/.usda/.usdc/.usdz) via Assimp + tinyusdz" OFF)
-option(VNEIO_BUILD_IMAGE "Build image component" ON)
-option(VNEIO_USE_STB_IMAGE_RESIZE "Enable stb_image_resize for higher-quality resizing" OFF)
+option(VNEIO_BUILD_IMAGE "Build image and volume component" ON)
+option(VNEIO_BUILD_VIDEO "Build video component (files and camera); opt-in because it needs a platform backend" OFF)
+set(VNEIO_VIDEO_BACKEND "auto" CACHE STRING "Video backend: auto, ffmpeg, avfoundation, web or null")
+set_property(CACHE VNEIO_VIDEO_BACKEND PROPERTY STRINGS auto ffmpeg avfoundation web null)
+option(VNEIO_BUILD_FONT "Build font component (msdf-atlas-gen loader, TTF SDF baker); needs the image component" ON)
+option(VNEIO_SKIP_INSTALL "Do not generate install rules for VneIo (and the internal deps it adds)" OFF)
+option(ENABLE_COVERAGE "Top-level VneIo: code coverage (gcov/lcov)" OFF)
+option(ENABLE_ASAN "Top-level VneIo: AddressSanitizer + UndefinedBehaviorSanitizer (Clang/GCC, not Windows)" OFF)
+option(ENABLE_TSAN "Top-level VneIo: ThreadSanitizer (Clang/GCC, not Windows; cannot be combined with ASan)" OFF)
 
 if(VNEIO_CI)
     set(VNEIO_DEV OFF CACHE BOOL "" FORCE)
     set(VNEIO_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
-    set(ENABLE_IPO OFF CACHE BOOL "" FORCE)
-    set(CMAKE_INTERPROCEDURAL_OPTIMIZATION OFF)
-    message(STATUS "VneIo: CI/release-style (VNEIO_CI=ON) -> VNEIO_BUILD_EXAMPLES=OFF, ENABLE_IPO=OFF")
+    message(STATUS "VneIo: CI/release-style (VNEIO_CI=ON) -> VNEIO_BUILD_EXAMPLES=OFF")
 elseif(VNEIO_DEV)
     set(VNEIO_BUILD_TESTS ON CACHE BOOL "" FORCE)
     set(VNEIO_BUILD_EXAMPLES ON CACHE BOOL "" FORCE)
     message(STATUS "VneIo: DEV (VNEIO_DEV=ON) -> VNEIO_BUILD_TESTS=ON, VNEIO_BUILD_EXAMPLES=ON")
 endif()
 
-# iOS + Xcode: only under CI — skip code signing for static libs (no signing identity on runners).
-# Local iOS consumers keep Xcode defaults unless they set these (no CACHE FORCE).
+# iOS + Xcode under CI: skip code signing for static libs (no signing identity on runners).
 if(VNEIO_CI AND CMAKE_SYSTEM_NAME STREQUAL "iOS")
     set(CMAKE_XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED NO)
     set(CMAKE_XCODE_ATTRIBUTE_CODE_SIGNING_REQUIRED NO)
 endif()
 
-if(ENABLE_COVERAGE AND ENABLE_ASAN)
-    message(FATAL_ERROR
-        "ENABLE_COVERAGE and ENABLE_ASAN cannot both be ON. "
-        "Reconfigure with -DENABLE_COVERAGE=OFF or -DENABLE_ASAN=OFF.")
-endif()
-
-include(FindCoverage OPTIONAL)
-if(ENABLE_COVERAGE)
-    message(STATUS "Code coverage enabled (gcov/lcov); compile and link flags will add --coverage")
-    if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
-        set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} --coverage")
-        set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} --coverage")
-        set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} --coverage")
+# Coverage and sanitizers change global flags, so they only apply when VneIo is the top-level project.
+if(_VNEIO_IS_TOP_LEVEL)
+    if(ENABLE_COVERAGE AND ENABLE_ASAN)
+        message(FATAL_ERROR "ENABLE_COVERAGE and ENABLE_ASAN cannot both be ON.")
     endif()
-    set(VNEIO_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
-    message(STATUS "VneIo: ENABLE_COVERAGE=ON -> VNEIO_BUILD_EXAMPLES=OFF (examples not built for coverage)")
-endif()
-
-if(ENABLE_ASAN)
-    if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang" AND NOT WIN32)
-        add_compile_options(-fsanitize=address,undefined -fno-omit-frame-pointer)
-        add_link_options(-fsanitize=address,undefined)
-    else()
-        message(WARNING "ENABLE_ASAN is only supported with GCC/Clang on Linux/macOS — ignoring.")
+    if(ENABLE_TSAN AND (ENABLE_ASAN OR ENABLE_COVERAGE))
+        message(FATAL_ERROR "ENABLE_TSAN cannot be combined with ENABLE_ASAN or ENABLE_COVERAGE.")
+    endif()
+    include(FindCoverage OPTIONAL)
+    if(ENABLE_COVERAGE)
+        if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+            add_compile_options(--coverage)
+            add_link_options(--coverage)
+        endif()
+        set(VNEIO_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+        message(STATUS "VneIo: ENABLE_COVERAGE=ON -> VNEIO_BUILD_EXAMPLES=OFF")
+    endif()
+    if(ENABLE_ASAN)
+        if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang" AND NOT WIN32)
+            add_compile_options(-fsanitize=address,undefined -fno-omit-frame-pointer)
+            add_link_options(-fsanitize=address,undefined)
+        else()
+            message(WARNING "ENABLE_ASAN is only supported with GCC/Clang on Linux/macOS - ignoring.")
+        endif()
+    endif()
+    if(ENABLE_TSAN)
+        if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang" AND NOT WIN32)
+            add_compile_options(-fsanitize=thread -fno-omit-frame-pointer)
+            add_link_options(-fsanitize=thread)
+        else()
+            message(WARNING "ENABLE_TSAN is only supported with GCC/Clang on Linux/macOS - ignoring.")
+        endif()
     endif()
 endif()
 
 # =============================================================================
-# Platform (VNE_TARGET_PLATFORM) — used by deps and embed targets
+# Platform (VNE_TARGET_PLATFORM) - shared with the VertexNova deps
 # =============================================================================
 if(NOT DEFINED VNE_TARGET_PLATFORM)
     if(EMSCRIPTEN)
         set(VNE_TARGET_PLATFORM "Web")
     elseif(WIN32)
         set(VNE_TARGET_PLATFORM "Windows")
+    elseif(CMAKE_SYSTEM_NAME STREQUAL "visionOS")
+        set(VNE_TARGET_PLATFORM "visionOS")
+    elseif(IOS OR CMAKE_SYSTEM_NAME STREQUAL "iOS")
+        set(VNE_TARGET_PLATFORM "iOS")
     elseif(APPLE)
-        if(IOS OR CMAKE_SYSTEM_NAME STREQUAL "iOS")
-            set(VNE_TARGET_PLATFORM "iOS")
-        else()
-            set(VNE_TARGET_PLATFORM "macOS")
-        endif()
+        set(VNE_TARGET_PLATFORM "macOS")
+    elseif(CMAKE_SYSTEM_NAME STREQUAL "Android")
+        set(VNE_TARGET_PLATFORM "Android")
     elseif(UNIX)
-        if(CMAKE_SYSTEM_NAME STREQUAL "Android")
-            set(VNE_TARGET_PLATFORM "Android")
-        else()
-            set(VNE_TARGET_PLATFORM "Linux")
-        endif()
+        set(VNE_TARGET_PLATFORM "Linux")
     else()
         set(VNE_TARGET_PLATFORM "Unknown")
     endif()
@@ -244,8 +190,10 @@ endif()
 message(STATUS "VneIo: platform ${VNE_TARGET_PLATFORM}")
 
 # =============================================================================
-# VneIo-wide compile interface: warnings and build-type macros
+# Compile interface and helpers
 # =============================================================================
+
+# Warnings apply to VneIo's own sources only; consumers never inherit them (linked as BUILD_INTERFACE PRIVATE).
 add_library(VneIoWarnings INTERFACE)
 if(EXISTS "${VNEIO_ROOT}/cmake/vnecmake/modules/ProjectWarnings.cmake")
     include(ProjectWarnings)
@@ -258,27 +206,14 @@ else()
 endif()
 add_library(vne::io::Warnings ALIAS VneIoWarnings)
 
-add_library(VneIoBuildSettings INTERFACE)
-add_library(vne::io::BuildSettings ALIAS VneIoBuildSettings)
-if(CMAKE_BUILD_TYPE MATCHES Debug)
-    target_compile_definitions(VneIoBuildSettings INTERFACE VNE_BUILD_TYPE_DEBUG)
-elseif(CMAKE_BUILD_TYPE MATCHES Release)
-    target_compile_definitions(VneIoBuildSettings INTERFACE VNE_BUILD_TYPE_RELEASE)
-endif()
-
-# -----------------------------------------------------------------------------
-# Third-party targets under deps/external (and similar): do not use VneIo strict warnings.
-# -----------------------------------------------------------------------------
+# Third-party targets built in-tree: never use VneIo's strict warnings.
 function(vneio_target_suppress_external_warnings target_name)
     if(NOT TARGET "${target_name}")
         return()
     endif()
-    get_target_property(_vneio_ext_imported "${target_name}" IMPORTED)
-    if(_vneio_ext_imported)
-        return()
-    endif()
-    get_target_property(_vneio_ext_type "${target_name}" TYPE)
-    if(_vneio_ext_type STREQUAL "INTERFACE_LIBRARY")
+    get_target_property(_imported "${target_name}" IMPORTED)
+    get_target_property(_type "${target_name}" TYPE)
+    if(_imported OR _type STREQUAL "INTERFACE_LIBRARY")
         return()
     endif()
     if(MSVC)
@@ -288,284 +223,261 @@ function(vneio_target_suppress_external_warnings target_name)
     endif()
 endfunction()
 
+# Common setup for every VneIo component library.
+#   vneio_configure_component(<target> <export-name>)
+function(vneio_configure_component target_name export_name)
+    target_compile_features(${target_name} PUBLIC cxx_std_20)
+    target_include_directories(${target_name}
+        PUBLIC
+            $<BUILD_INTERFACE:${VNEIO_INCLUDE_DIR}>
+            $<BUILD_INTERFACE:${VNEIO_GENERATED_INCLUDE_DIR}>
+            $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
+        PRIVATE
+            ${VNEIO_SRC_DIR}
+    )
+    # Copy the warning flags instead of linking VneIoWarnings, so nothing about them reaches the export.
+    target_compile_options(${target_name} PRIVATE $<TARGET_PROPERTY:VneIoWarnings,INTERFACE_COMPILE_OPTIONS>)
+    target_link_libraries(${target_name} PRIVATE vne::logging)
+    set_target_properties(${target_name} PROPERTIES EXPORT_NAME ${export_name})
+    if(_VNEIO_LIB_KIND STREQUAL "SHARED")
+        target_compile_definitions(${target_name} PRIVATE VNEIO_BUILDING_DLL INTERFACE VNEIO_DLL)
+        set_target_properties(${target_name} PROPERTIES
+            VERSION ${PROJECT_VERSION}
+            SOVERSION ${PROJECT_VERSION_MAJOR}
+        )
+        if(MSVC)
+            target_compile_options(${target_name} PRIVATE /wd4251 /wd4275)
+        else()
+            set_target_properties(${target_name} PROPERTIES
+                CXX_VISIBILITY_PRESET hidden
+                VISIBILITY_INLINES_HIDDEN ON
+            )
+            # Installed libraries find their siblings (the other vneio libraries and libvnelogging) in their own
+            # directory. Without this the install step empties the runtime path, and on Linux a library's
+            # dependencies are searched with that library's RUNPATH, not the executable's.
+            if(APPLE)
+                set_target_properties(${target_name} PROPERTIES INSTALL_RPATH "@loader_path")
+            else()
+                set_target_properties(${target_name} PROPERTIES INSTALL_RPATH "$ORIGIN")
+            endif()
+        endif()
+    endif()
+    if(MSVC)
+        target_compile_definitions(${target_name} PRIVATE _CRT_SECURE_NO_WARNINGS)
+    endif()
+endfunction()
+
+include(GNUInstallDirs)
+
+# Public, installed version header (vertexnova/io/version.h).
+configure_file("${VNEIO_ROOT}/cmake/version.h.in" "${VNEIO_GENERATED_INCLUDE_DIR}/vertexnova/io/version.h" @ONLY)
+
 # =============================================================================
-# Internal: vnecommon + vnelogging (deps/internal), static embed target
+# Internal deps: vnecommon + vnelogging (deps/internal), added only when no parent provides them
 # =============================================================================
-# vneio_logging_embed: duplicate logging sources as OBJECT for static builds so
-# install(EXPORT) does not need the vnelogging target. Shared builds link the
-# static vnelogging archive into libvneio_mesh.
 if(NOT VNEIO_DEPS_INTERNAL_DIR)
     set(VNEIO_DEPS_INTERNAL_DIR ${VNEIO_ROOT}/deps/internal)
 endif()
-set(_vneio_owns_vnelogging FALSE)
-if(EXISTS "${VNEIO_DEPS_INTERNAL_DIR}/vnelogging/CMakeLists.txt")
+
+# Variables set here are scoped to the function, so the subprojects' options see them (CMP0077) without
+# VneIo writing global names such as BUILD_TESTS / BUILD_EXAMPLES into the cache.
+function(_vneio_add_internal_deps)
+    set(BUILD_TESTS OFF)
+    set(BUILD_EXAMPLES OFF)
+    set(VNE_COMMON_SKIP_INSTALL ${VNEIO_SKIP_INSTALL})
+    set(VNE_LOGGING_SKIP_INSTALL ${VNEIO_SKIP_INSTALL})
+    set(VNE_LOGGING_TESTS OFF)
+    set(VNE_LOGGING_DEV OFF)
     if(NOT TARGET vne::common AND EXISTS "${VNEIO_DEPS_INTERNAL_DIR}/vnecommon/CMakeLists.txt")
-        set(BUILD_TESTS OFF CACHE BOOL "" FORCE)
-        set(BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
-        add_subdirectory("${VNEIO_DEPS_INTERNAL_DIR}/vnecommon" deps/internal/vnecommon)
+        add_subdirectory("${VNEIO_DEPS_INTERNAL_DIR}/vnecommon" "${PROJECT_BINARY_DIR}/deps/internal/vnecommon")
     endif()
-    if(NOT TARGET vne::logging)
-        set(BUILD_TESTS OFF CACHE BOOL "" FORCE)
-        set(BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
-        add_subdirectory("${VNEIO_DEPS_INTERNAL_DIR}/vnelogging" ${CMAKE_BINARY_DIR}/deps/internal/vnelogging)
-        set(BUILD_TESTS ${VNEIO_BUILD_TESTS} CACHE BOOL "" FORCE)
-        set(BUILD_EXAMPLES ${VNEIO_BUILD_EXAMPLES} CACHE BOOL "" FORCE)
-        set(_vneio_owns_vnelogging TRUE)
+    if(NOT TARGET vne::logging AND EXISTS "${VNEIO_DEPS_INTERNAL_DIR}/vnelogging/CMakeLists.txt")
+        # vnelogging asks parents to align its library type through the cache (see its CMakeLists.txt).
+        set(VNE_LOGGING_LIB_TYPE "${VNEIO_LIB_TYPE}" CACHE STRING "" FORCE)
+        add_subdirectory("${VNEIO_DEPS_INTERNAL_DIR}/vnelogging" "${PROJECT_BINARY_DIR}/deps/internal/vnelogging")
+        message(STATUS "VneIo: using vnelogging from ${VNEIO_DEPS_INTERNAL_DIR}/vnelogging")
     endif()
-    if(VNEIO_LIB_TYPE STREQUAL "static" AND TARGET vnelogging AND _vneio_owns_vnelogging)
-        set(_VNEIO_VLR "${VNEIO_DEPS_INTERNAL_DIR}/vnelogging/src")
-        add_library(vneio_logging_embed OBJECT
-            ${_VNEIO_VLR}/vertexnova/logging/core/console_log_sink.cpp
-            ${_VNEIO_VLR}/vertexnova/logging/core/file_log_sink.cpp
-            ${_VNEIO_VLR}/vertexnova/logging/core/log_formatter.cpp
-            ${_VNEIO_VLR}/vertexnova/logging/core/log_stream.cpp
-            ${_VNEIO_VLR}/vertexnova/logging/core/text_color.cpp
-            ${_VNEIO_VLR}/vertexnova/logging/core/log_queue.cpp
-            ${_VNEIO_VLR}/vertexnova/logging/core/log_queue_worker.cpp
-            ${_VNEIO_VLR}/vertexnova/logging/core/log_dispatcher.cpp
-            ${_VNEIO_VLR}/vertexnova/logging/core/logger_controller.cpp
-            ${_VNEIO_VLR}/vertexnova/logging/core/sync_logger.cpp
-            ${_VNEIO_VLR}/vertexnova/logging/core/async_logger.cpp
-            ${_VNEIO_VLR}/vertexnova/logging/log_manager.cpp
-            ${_VNEIO_VLR}/vertexnova/logging/logging.cpp
-        )
-        target_include_directories(vneio_logging_embed PRIVATE
-            "${VNEIO_DEPS_INTERNAL_DIR}/vnelogging/include"
-            "${VNEIO_DEPS_INTERNAL_DIR}/vnelogging/src"
-            "${CMAKE_BINARY_DIR}/deps/internal/vnelogging"
-        )
-        target_compile_features(vneio_logging_embed PUBLIC cxx_std_20)
-        target_link_libraries(vneio_logging_embed PRIVATE
-            vne::logging::Warnings
-            vne::logging::BuildSettings
-            vne::common
-        )
-        if(NOT WIN32 AND NOT EMSCRIPTEN)
-            find_package(Threads REQUIRED)
-            target_link_libraries(vneio_logging_embed PRIVATE Threads::Threads)
-        endif()
-        if(VNE_TARGET_PLATFORM STREQUAL "Android")
-            target_link_libraries(vneio_logging_embed PRIVATE log)
-        elseif(VNE_TARGET_PLATFORM STREQUAL "iOS" OR VNE_TARGET_PLATFORM STREQUAL "visionOS")
-            target_link_libraries(vneio_logging_embed PRIVATE "-framework" "Foundation")
-        endif()
-        if(MSVC)
-            target_compile_definitions(vneio_logging_embed PRIVATE _CRT_SECURE_NO_WARNINGS)
-        endif()
-    endif()
-    set(VNEIO_HAS_LOGGING ON)
-    if(_vneio_owns_vnelogging)
-        message(STATUS "VneIo: using vnelogging from deps/internal/vnelogging")
-    else()
-        message(STATUS "VneIo: using vne::logging from parent")
-    endif()
-elseif(TARGET vne::logging)
-    set(VNEIO_HAS_LOGGING ON)
+endfunction()
+
+if(TARGET vne::logging)
     message(STATUS "VneIo: using vne::logging from parent")
+else()
+    _vneio_add_internal_deps()
 endif()
+if(NOT TARGET vne::logging)
+    message(FATAL_ERROR
+        "VneIo needs vne::logging. Init deps/internal/vnelogging (git submodule update --init --recursive) "
+        "or add vnelogging before VneIo.")
+endif()
+find_package(Threads REQUIRED)
 
 # =============================================================================
-# External: Assimp (mesh) — external → 3rd_party → find_package
+# External: Assimp (mesh) - parent target, deps/external/assimp, then find_package
 # =============================================================================
+# In-tree Assimp is always a static library: a shared VneIo embeds it in libvneio_mesh, so there is no extra
+# shared library to ship. It is installed (assimp::assimp) only for static VneIo, whose consumers link it.
+function(_vneio_add_assimp)
+    set(BUILD_SHARED_LIBS OFF)
+    set(ASSIMP_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+    set(ASSIMP_BUILD_ASSIMP_TOOLS OFF CACHE BOOL "" FORCE)
+    set(ASSIMP_BUILD_SAMPLES OFF CACHE BOOL "" FORCE)
+    # Minimal Assimp: OBJ, STL, PLY, glTF (+ USD on request); no exporters (VneIo has its own OBJ exporter).
+    set(ASSIMP_NO_EXPORT ON CACHE BOOL "" FORCE)
+    set(ASSIMP_BUILD_ALL_IMPORTERS_BY_DEFAULT OFF CACHE BOOL "" FORCE)
+    set(ASSIMP_BUILD_OBJ_IMPORTER ON CACHE BOOL "" FORCE)
+    set(ASSIMP_BUILD_STL_IMPORTER ON CACHE BOOL "" FORCE)
+    set(ASSIMP_BUILD_PLY_IMPORTER ON CACHE BOOL "" FORCE)
+    set(ASSIMP_BUILD_GLTF_IMPORTER ON CACHE BOOL "" FORCE)
+    # Always written, so turning VNEIO_BUILD_USD off on reconfigure disables the importer again.
+    set(ASSIMP_BUILD_USD_IMPORTER ${VNEIO_BUILD_USD} CACHE BOOL "" FORCE)
+    # Static VneIo consumers link assimp::assimp, so Assimp installs its library and package config; its
+    # install rules only run when the directory is not EXCLUDE_FROM_ALL.
+    if(VNEIO_LIB_TYPE STREQUAL "static" AND NOT VNEIO_SKIP_INSTALL)
+        set(ASSIMP_INSTALL ON CACHE BOOL "" FORCE)
+        add_subdirectory("${VNEIO_EXTERNAL_DIR}/assimp" "${PROJECT_BINARY_DIR}/deps/external/assimp")
+    else()
+        set(ASSIMP_INSTALL OFF CACHE BOOL "" FORCE)
+        add_subdirectory("${VNEIO_EXTERNAL_DIR}/assimp" "${PROJECT_BINARY_DIR}/deps/external/assimp" EXCLUDE_FROM_ALL)
+    endif()
+    # The tinyusdz headers Assimp fetches use uint32_t / uint8_t without including <cstdint>; newer libstdc++
+    # (GCC 15) no longer provides it indirectly. Force it for C++ only; the same sources are compiled as C too.
+    if(VNEIO_BUILD_USD AND TARGET assimp AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(assimp PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:SHELL:-include cstdint>")
+    endif()
+endfunction()
+
+set(VNEIO_ASSIMP_TARGET "")
 if(VNEIO_BUILD_MESH)
-    if(EXISTS "${VNEIO_EXTERNAL_DIR}/assimp/CMakeLists.txt")
-        set(ASSIMP_BUILD_TESTS OFF CACHE BOOL "" FORCE)
-        set(ASSIMP_BUILD_ASSIMP_TOOLS OFF CACHE BOOL "" FORCE)
-        set(ASSIMP_BUILD_SAMPLES OFF CACHE BOOL "" FORCE)
-        # Minimal Assimp build: OBJ + STL + PLY import (no exporters; we use our own OBJ exporter)
-        set(ASSIMP_NO_EXPORT ON CACHE BOOL "" FORCE)
-        set(ASSIMP_BUILD_ALL_IMPORTERS_BY_DEFAULT OFF CACHE BOOL "" FORCE)
-        set(ASSIMP_BUILD_OBJ_IMPORTER ON CACHE BOOL "" FORCE)
-        set(ASSIMP_BUILD_STL_IMPORTER ON CACHE BOOL "" FORCE)
-        set(ASSIMP_BUILD_PLY_IMPORTER ON CACHE BOOL "" FORCE)
-        set(ASSIMP_BUILD_GLTF_IMPORTER ON CACHE BOOL "" FORCE)
-        # Always write the cache entry so turning VNEIO_BUILD_USD off on reconfigure
-        # disables the importer the same way the USD tests drop VNEIO_HAS_USD.
-        set(ASSIMP_BUILD_USD_IMPORTER ${VNEIO_BUILD_USD} CACHE BOOL "" FORCE)
-        add_subdirectory(deps/external/assimp deps/external/assimp EXCLUDE_FROM_ALL)
+    if(TARGET assimp::assimp)
+        set(VNEIO_ASSIMP_TARGET assimp::assimp)
+        message(STATUS "VneIo: using assimp::assimp from parent")
+    elseif(TARGET assimp)
         set(VNEIO_ASSIMP_TARGET assimp)
-        set(VNEIO_ASSIMP_INCLUDE "${VNEIO_EXTERNAL_DIR}/assimp/include")
-        message(STATUS "VneIo: using Assimp from deps/external/assimp")
-    elseif(EXISTS "${VNEIO_THIRD_PARTY_DIR}/assimp/CMakeLists.txt")
-        set(ASSIMP_BUILD_TESTS OFF CACHE BOOL "" FORCE)
-        set(ASSIMP_BUILD_ASSIMP_TOOLS OFF CACHE BOOL "" FORCE)
-        set(ASSIMP_BUILD_SAMPLES OFF CACHE BOOL "" FORCE)
-        set(ASSIMP_NO_EXPORT ON CACHE BOOL "" FORCE)
-        set(ASSIMP_BUILD_ALL_IMPORTERS_BY_DEFAULT OFF CACHE BOOL "" FORCE)
-        set(ASSIMP_BUILD_OBJ_IMPORTER ON CACHE BOOL "" FORCE)
-        set(ASSIMP_BUILD_STL_IMPORTER ON CACHE BOOL "" FORCE)
-        set(ASSIMP_BUILD_PLY_IMPORTER ON CACHE BOOL "" FORCE)
-        set(ASSIMP_BUILD_GLTF_IMPORTER ON CACHE BOOL "" FORCE)
-        # Always write the cache entry so turning VNEIO_BUILD_USD off on reconfigure
-        # disables the importer the same way the USD tests drop VNEIO_HAS_USD.
-        set(ASSIMP_BUILD_USD_IMPORTER ${VNEIO_BUILD_USD} CACHE BOOL "" FORCE)
-        add_subdirectory(3rd_party/assimp 3rd_party/assimp EXCLUDE_FROM_ALL)
+        message(STATUS "VneIo: using assimp from parent")
+    elseif(EXISTS "${VNEIO_EXTERNAL_DIR}/assimp/CMakeLists.txt")
+        _vneio_add_assimp()
         set(VNEIO_ASSIMP_TARGET assimp)
-        set(VNEIO_ASSIMP_INCLUDE "${VNEIO_THIRD_PARTY_DIR}/assimp/include")
-        message(STATUS "VneIo: using Assimp from 3rd_party/assimp")
+        vneio_target_suppress_external_warnings(assimp)
+        message(STATUS "VneIo: using Assimp from deps/external/assimp (static)")
     else()
         find_package(assimp QUIET)
         if(assimp_FOUND)
             set(VNEIO_ASSIMP_TARGET assimp::assimp)
-            set(VNEIO_ASSIMP_INCLUDE "")
             message(STATUS "VneIo: using Assimp from find_package")
         else()
-            message(WARNING "VneIo: Assimp not found. Mesh loader will not be available. Add deps/external/assimp, 3rd_party/assimp, or set assimp_DIR.")
+            message(WARNING "VneIo: Assimp not found; the mesh component is disabled. "
+                            "Init deps/external/assimp or set assimp_DIR.")
         endif()
     endif()
 endif()
 
-# Assimp's zlibstatic uses directory-scope includes; record paths for consumers (NrrdIO, vneio_image).
-if(TARGET zlibstatic)
-    set(_vneio_assimp_zlib_includes "")
-    if(EXISTS "${VNEIO_EXTERNAL_DIR}/assimp/contrib/zlib")
-        list(APPEND _vneio_assimp_zlib_includes
-            "${VNEIO_EXTERNAL_DIR}/assimp/contrib/zlib"
-            "${CMAKE_CURRENT_BINARY_DIR}/deps/external/assimp/contrib/zlib"
-        )
-    elseif(EXISTS "${VNEIO_THIRD_PARTY_DIR}/assimp/contrib/zlib")
-        list(APPEND _vneio_assimp_zlib_includes
-            "${VNEIO_THIRD_PARTY_DIR}/assimp/contrib/zlib"
-            "${CMAKE_CURRENT_BINARY_DIR}/3rd_party/assimp/contrib/zlib"
-        )
-    endif()
+# Assimp's bundled zlib (zlibstatic) uses directory-scope includes; record them for NrrdIO / vneio_image.
+set(_vneio_assimp_zlib_includes "")
+if(TARGET zlibstatic AND EXISTS "${VNEIO_EXTERNAL_DIR}/assimp/contrib/zlib")
+    set(_vneio_assimp_zlib_includes
+        "${VNEIO_EXTERNAL_DIR}/assimp/contrib/zlib"
+        "${PROJECT_BINARY_DIR}/deps/external/assimp/contrib/zlib"
+    )
 endif()
 
 # =============================================================================
-# External: stb_image — external → 3rd_party → FetchContent (header-only)
+# External: zlib (image) - system ZLIB, then Assimp's zlibstatic, then the Emscripten port
 # =============================================================================
+# Selects which compression implementation is compiled: compression_zlib.cpp or compression_none.cpp.
+set(_vneio_zlib_target "")
+set(_vneio_zlib_emscripten_port FALSE)
 if(VNEIO_BUILD_IMAGE)
-    set(VNEIO_STB_TARGET "")
-    set(VNEIO_STB_INCLUDE "")
-    if(EXISTS "${VNEIO_EXTERNAL_DIR}/stb_image/CMakeLists.txt")
-        set(VNE_TARGET_PLATFORM ${VNE_TARGET_PLATFORM})
-        set(STB_IMAGE_OBJECT_LIBRARY ON CACHE BOOL "Embed stb into vneio_image (VneIo)" FORCE)
-        add_subdirectory(deps/external/stb_image deps/external/stb_image)
-        set(VNEIO_STB_TARGET stb_image)
-        set(VNEIO_STB_INCLUDE "${VNEIO_EXTERNAL_DIR}/stb_image/src")
-        message(STATUS "VneIo: using stb_image from deps/external/stb_image")
-        # Do not define VNEIO_STB_HEADER_ONLY: we use the library's implementation
-    elseif(EXISTS "${VNEIO_THIRD_PARTY_DIR}/stb_image/CMakeLists.txt")
-        set(VNE_TARGET_PLATFORM ${VNE_TARGET_PLATFORM})
-        set(STB_IMAGE_OBJECT_LIBRARY ON CACHE BOOL "Embed stb into vneio_image (VneIo)" FORCE)
-        add_subdirectory(3rd_party/stb_image 3rd_party/stb_image)
-        set(VNEIO_STB_TARGET stb_image)
-        set(VNEIO_STB_INCLUDE "${VNEIO_THIRD_PARTY_DIR}/stb_image/src")
-        message(STATUS "VneIo: using stb_image from 3rd_party/stb_image")
-    else()
-        # FetchContent from nothings/stb (header-only, no CMake)
-        include(FetchContent)
-        FetchContent_Declare(
-            stb
-            GIT_REPOSITORY https://github.com/nothings/stb.git
-            GIT_TAG        master
-        )
-        FetchContent_MakeAvailable(stb)
-        set(VNEIO_STB_INCLUDE ${stb_SOURCE_DIR})
-        message(STATUS "VneIo: using stb from FetchContent")
-        set(VNEIO_STB_HEADER_ONLY ON)
-    endif()
-endif()
-
-# =============================================================================
-# External: NrrdIO (image / NRRD) — external → 3rd_party → find_package
-# =============================================================================
-# In-tree builds force NRRDIO_OBJECT_LIBRARY so NrrdIO can merge into vneio_image.
-# ZLIB optional for gzip NRRD; disabled automatically if ZLIB is missing.
-if(VNEIO_BUILD_IMAGE)
-    set(VNEIO_NRRDIO_TARGET "")
-    set(VNEIO_NRRDIO_INCLUDE "")
-    set(VNEIO_NRRDIO_FOUND OFF)
-
-    if(EXISTS "${VNEIO_EXTERNAL_DIR}/nrrdio/CMakeLists.txt"
-       OR EXISTS "${VNEIO_EXTERNAL_DIR}/nrrdio/nrrdio/CMakeLists.txt"
-       OR EXISTS "${VNEIO_THIRD_PARTY_DIR}/nrrdio/CMakeLists.txt")
+    if(NOT TARGET ZLIB::ZLIB)
         find_package(ZLIB QUIET)
-        if(NOT ZLIB_FOUND AND TARGET zlibstatic AND NOT TARGET ZLIB::ZLIB)
-            add_library(ZLIB::ZLIB ALIAS zlibstatic)
-            set(ZLIB_FOUND TRUE)
-            message(STATUS "VneIo: using Assimp zlibstatic for NrrdIO/compression")
-        endif()
-        if(NOT ZLIB_FOUND)
-            set(NRRDIO_USE_ZLIB OFF CACHE BOOL "Disable ZLIB in NrrdIO when ZLIB not found" FORCE)
-            message(STATUS "VneIo: ZLIB not found; building NrrdIO without gzip support")
-        endif()
     endif()
+    if(TARGET ZLIB::ZLIB)
+        set(_vneio_zlib_target ZLIB::ZLIB)
+    elseif(TARGET zlibstatic)
+        add_library(ZLIB::ZLIB ALIAS zlibstatic)
+        set(ZLIB_FOUND TRUE)
+        set(_vneio_zlib_target zlibstatic)
+        message(STATUS "VneIo: using Assimp zlibstatic for compression")
+    elseif(EMSCRIPTEN)
+        set(_vneio_zlib_emscripten_port TRUE)
+        message(STATUS "VneIo: using the Emscripten zlib port (-sUSE_ZLIB=1)")
+    else()
+        message(STATUS "VneIo: zlib not found; gzip/zlib volumes are unsupported in this build")
+    endif()
+    # NrrdIO links ZLIB::ZLIB itself; without that target (no zlib, or the Emscripten port) it must not try.
+    if(NOT TARGET ZLIB::ZLIB)
+        set(NRRDIO_USE_ZLIB OFF CACHE BOOL "Disable ZLIB in NrrdIO when ZLIB::ZLIB is not available" FORCE)
+    endif()
+endif()
+
+# =============================================================================
+# External: stb_image and NrrdIO (image) - in-tree, merged into vneio_image
+# =============================================================================
+set(VNEIO_STB_TARGET "")
+set(VNEIO_NRRDIO_TARGET "")
+if(VNEIO_BUILD_IMAGE)
+    if(NOT EXISTS "${VNEIO_EXTERNAL_DIR}/stb_image/CMakeLists.txt")
+        message(FATAL_ERROR "VneIo: deps/external/stb_image is missing (it is committed in the repository).")
+    endif()
+    set(STB_IMAGE_OBJECT_LIBRARY ON CACHE BOOL "Embed stb into vneio_image (VneIo)" FORCE)
+    add_subdirectory("${VNEIO_EXTERNAL_DIR}/stb_image" "${PROJECT_BINARY_DIR}/deps/external/stb_image")
+    # Decode only what the documentation promises (PNG, JPG, BMP, TGA, HDR); every extra format is attack surface.
+    # Image sides are capped so a small header cannot ask for a huge allocation.
+    target_compile_definitions(stb_image PRIVATE STBI_NO_GIF STBI_NO_PSD STBI_NO_PIC STBI_NO_PNM
+                               STBI_MAX_DIMENSIONS=16384)
+    set(VNEIO_STB_TARGET stb_image)
+    vneio_target_suppress_external_warnings(stb_image)
 
     if(DEFINED BUILD_SHARED_LIBS)
-        set(_vneio_save_build_shared_libs ${BUILD_SHARED_LIBS})
-    else()
-        unset(_vneio_save_build_shared_libs)
+        set(_vneio_saved_bsl ${BUILD_SHARED_LIBS})
     endif()
     set(BUILD_SHARED_LIBS OFF)
-
-    if(EXISTS "${VNEIO_EXTERNAL_DIR}/nrrdio/CMakeLists.txt" OR EXISTS "${VNEIO_EXTERNAL_DIR}/nrrdio/nrrdio/CMakeLists.txt")
-        # Try nrrdio subdirectory first (if cloned as teem-nrrdio-nrrdio.git)
-        if(EXISTS "${VNEIO_EXTERNAL_DIR}/nrrdio/nrrdio/CMakeLists.txt")
-            set(NRRDIO_OBJECT_LIBRARY ON CACHE BOOL "Embed NrrdIO into vneio_image (VneIo)" FORCE)
-            add_subdirectory(deps/external/nrrdio/nrrdio deps/external/nrrdio/nrrdio EXCLUDE_FROM_ALL)
-            set(VNEIO_NRRDIO_TARGET NrrdIO)
-            set(VNEIO_NRRDIO_INCLUDE "${VNEIO_EXTERNAL_DIR}/nrrdio/nrrdio")
-            set(VNEIO_NRRDIO_FOUND ON)
-            message(STATUS "VneIo: using nrrdio from deps/external/nrrdio/nrrdio")
-        elseif(EXISTS "${VNEIO_EXTERNAL_DIR}/nrrdio/CMakeLists.txt")
-            set(NRRDIO_OBJECT_LIBRARY ON CACHE BOOL "Embed NrrdIO into vneio_image (VneIo)" FORCE)
-            add_subdirectory(deps/external/nrrdio deps/external/nrrdio EXCLUDE_FROM_ALL)
-            set(VNEIO_NRRDIO_TARGET NrrdIO)
-            set(VNEIO_NRRDIO_INCLUDE "${VNEIO_EXTERNAL_DIR}/nrrdio")
-            set(VNEIO_NRRDIO_FOUND ON)
-            message(STATUS "VneIo: using nrrdio from deps/external/nrrdio")
-        endif()
-    elseif(EXISTS "${VNEIO_THIRD_PARTY_DIR}/nrrdio/CMakeLists.txt")
-        set(NRRDIO_OBJECT_LIBRARY ON CACHE BOOL "Embed NrrdIO into vneio_image (VneIo)" FORCE)
-        add_subdirectory(3rd_party/nrrdio 3rd_party/nrrdio EXCLUDE_FROM_ALL)
+    if(TARGET NrrdIO)
         set(VNEIO_NRRDIO_TARGET NrrdIO)
-        set(VNEIO_NRRDIO_INCLUDE "${VNEIO_THIRD_PARTY_DIR}/nrrdio")
-        set(VNEIO_NRRDIO_FOUND ON)
-        message(STATUS "VneIo: using nrrdio from 3rd_party/nrrdio")
+        message(STATUS "VneIo: using NrrdIO from parent")
+    elseif(EXISTS "${VNEIO_EXTERNAL_DIR}/nrrdio/nrrdio/CMakeLists.txt")
+        add_subdirectory("${VNEIO_EXTERNAL_DIR}/nrrdio/nrrdio" "${PROJECT_BINARY_DIR}/deps/external/nrrdio" EXCLUDE_FROM_ALL)
+        set(VNEIO_NRRDIO_TARGET NrrdIO)
+    elseif(EXISTS "${VNEIO_EXTERNAL_DIR}/nrrdio/CMakeLists.txt")
+        add_subdirectory("${VNEIO_EXTERNAL_DIR}/nrrdio" "${PROJECT_BINARY_DIR}/deps/external/nrrdio" EXCLUDE_FROM_ALL)
+        set(VNEIO_NRRDIO_TARGET NrrdIO)
     else()
         find_package(nrrdio QUIET)
         if(nrrdio_FOUND)
             set(VNEIO_NRRDIO_TARGET nrrdio::nrrdio)
-            set(VNEIO_NRRDIO_INCLUDE "")
-            set(VNEIO_NRRDIO_FOUND ON)
-            message(STATUS "VneIo: using nrrdio from find_package")
-        else()
-            set(VNEIO_NRRDIO_FOUND OFF)
-            message(STATUS "VneIo: nrrdio not found.")
         endif()
     endif()
-
-    if(DEFINED _vneio_save_build_shared_libs)
-        set(BUILD_SHARED_LIBS ${_vneio_save_build_shared_libs})
+    if(DEFINED _vneio_saved_bsl)
+        set(BUILD_SHARED_LIBS ${_vneio_saved_bsl})
     else()
         unset(BUILD_SHARED_LIBS)
     endif()
-endif()
-
-if(TARGET NrrdIO)
-    set_target_properties(NrrdIO PROPERTIES POSITION_INDEPENDENT_CODE ON)
-endif()
-
-if(VNEIO_BUILD_IMAGE AND NOT VNEIO_NRRDIO_FOUND)
-    message(FATAL_ERROR "VneIo: nrrdio is required for the image component. Add deps/external/nrrdio or set nrrdio_DIR.")
-endif()
-
-# In-tree third-party libraries: silence compiler warnings in their sources only.
-if(VNEIO_BUILD_IMAGE)
-    if(TARGET stb_image)
-        vneio_target_suppress_external_warnings(stb_image)
+    if(NOT VNEIO_NRRDIO_TARGET)
+        message(FATAL_ERROR "VneIo: NrrdIO is required for the image component. "
+                            "Init deps/external/nrrdio or set nrrdio_DIR.")
     endif()
     if(TARGET NrrdIO)
+        set_target_properties(NrrdIO PROPERTIES POSITION_INDEPENDENT_CODE ON)
         vneio_target_suppress_external_warnings(NrrdIO)
         if(_vneio_assimp_zlib_includes)
             target_include_directories(NrrdIO PRIVATE ${_vneio_assimp_zlib_includes})
         endif()
+        if(WIN32)
+            target_compile_definitions(NrrdIO PRIVATE TEEM_STATIC)
+        endif()
     endif()
 endif()
-if(VNEIO_BUILD_MESH AND TARGET assimp)
-    vneio_target_suppress_external_warnings(assimp)
-endif()
+
+# Links an in-tree dependency: OBJECT libraries are merged into the component, others are linked.
+function(_vneio_link_or_merge target_name dep)
+    get_target_property(_imported ${dep} IMPORTED)
+    get_target_property(_type ${dep} TYPE)
+    if(NOT _imported AND _type STREQUAL "OBJECT_LIBRARY")
+        target_sources(${target_name} PRIVATE $<TARGET_OBJECTS:${dep}>)
+        add_dependencies(${target_name} ${dep})
+    else()
+        target_link_libraries(${target_name} PRIVATE ${dep})
+    endif()
+endfunction()
 
 # =============================================================================
 # Target: vneio_mesh
@@ -574,31 +486,18 @@ if(VNEIO_BUILD_MESH AND VNEIO_ASSIMP_TARGET)
     add_library(vneio_mesh ${_VNEIO_LIB_KIND}
         src/vertexnova/io/mesh/assimp_loader.cpp
         src/vertexnova/io/mesh/mesh_exporter_obj.cpp
+        src/vertexnova/io/mesh/mesh_utils.cpp
     )
-    vneio_target_apply_shared_export(vneio_mesh)
-    target_include_directories(vneio_mesh
-        PUBLIC
-            $<BUILD_INTERFACE:${VNEIO_INCLUDE_DIR}>
-            $<BUILD_INTERFACE:${VNEIO_SRC_DIR}>
-            $<INSTALL_INTERFACE:include>
-        PRIVATE
-            ${VNEIO_ASSIMP_INCLUDE}
-    )
-    target_link_libraries(vneio_mesh
-        PUBLIC VneIoWarnings VneIoBuildSettings
-        PRIVATE ${VNEIO_ASSIMP_TARGET}
-    )
-    # Static embed: pthread / log / Foundation are PUBLIC so static lib consumers link them.
-    vneio_target_add_logging(vneio_mesh)
+    vneio_configure_component(vneio_mesh io::mesh)
+    target_link_libraries(vneio_mesh PRIVATE ${VNEIO_ASSIMP_TARGET})
     add_library(vne::io::mesh ALIAS vneio_mesh)
 endif()
 
 # =============================================================================
 # Target: vneio_image
 # =============================================================================
-if(VNEIO_BUILD_IMAGE AND VNEIO_STB_INCLUDE)
-    add_library(vneio_image ${_VNEIO_LIB_KIND}
-        src/vertexnova/io/common/compression.cpp
+if(VNEIO_BUILD_IMAGE)
+    set(_vneio_image_sources
         src/vertexnova/io/image/image.cpp
         src/vertexnova/io/image/nrrd_loader.cpp
         src/vertexnova/io/image/mhd_loader.cpp
@@ -607,248 +506,295 @@ if(VNEIO_BUILD_IMAGE AND VNEIO_STB_INCLUDE)
         src/vertexnova/io/image/gzip_flat_volume_loader.cpp
         src/vertexnova/io/image/volume_format.cpp
         src/vertexnova/io/image/volume_loader_dispatch.cpp
+        src/vertexnova/io/image/volume_utils.cpp
         src/vertexnova/io/image/volume_exporter_nrrd.cpp
         src/vertexnova/io/image/volume_exporter_mhd.cpp
     )
-    vneio_target_apply_shared_export(vneio_image)
-    target_include_directories(vneio_image
-        PUBLIC
-            $<BUILD_INTERFACE:${VNEIO_INCLUDE_DIR}>
-            $<BUILD_INTERFACE:${VNEIO_SRC_DIR}>
-            $<INSTALL_INTERFACE:include>
-        PRIVATE
-            ${VNEIO_STB_INCLUDE}
-    )
-    if(VNEIO_STB_HEADER_ONLY)
-        target_compile_definitions(vneio_image PRIVATE VNEIO_STB_HEADER_ONLY)
-    endif()
-    if(VNEIO_USE_STB_IMAGE_RESIZE)
-        target_compile_definitions(vneio_image PRIVATE VNEIO_USE_STB_IMAGE_RESIZE)
-    endif()
-    target_link_libraries(vneio_image
-        PUBLIC VneIoWarnings VneIoBuildSettings
-    )
-    get_target_property(_vneio_nrrd_imported ${VNEIO_NRRDIO_TARGET} IMPORTED)
-    get_target_property(_vneio_nrrd_type ${VNEIO_NRRDIO_TARGET} TYPE)
-    set(_vneio_image_zlib_linked FALSE)
-    if(_vneio_nrrd_imported OR NOT _vneio_nrrd_type STREQUAL "OBJECT_LIBRARY")
-        target_link_libraries(vneio_image PRIVATE ${VNEIO_NRRDIO_TARGET})
+    # Exactly one compression implementation, chosen by whether zlib is available.
+    if(_vneio_zlib_target OR _vneio_zlib_emscripten_port)
+        list(APPEND _vneio_image_sources src/vertexnova/io/common/compression_zlib.cpp)
     else()
-        target_sources(vneio_image PRIVATE $<TARGET_OBJECTS:${VNEIO_NRRDIO_TARGET}>)
-        add_dependencies(vneio_image ${VNEIO_NRRDIO_TARGET})
-        if(NRRDIO_USE_ZLIB AND TARGET ZLIB::ZLIB)
-            target_link_libraries(vneio_image PRIVATE ZLIB::ZLIB)
-            set(_vneio_image_zlib_linked TRUE)
-        endif()
-        if(NRRDIO_USE_BZIP2 AND TARGET BZip2::BZip2)
-            target_link_libraries(vneio_image PRIVATE BZip2::BZip2)
-        endif()
+        list(APPEND _vneio_image_sources src/vertexnova/io/common/compression_none.cpp)
     endif()
-    if(VNEIO_STB_TARGET)
-        get_target_property(_vneio_stb_imported ${VNEIO_STB_TARGET} IMPORTED)
-        get_target_property(_vneio_stb_type ${VNEIO_STB_TARGET} TYPE)
-        if(_vneio_stb_imported OR NOT _vneio_stb_type STREQUAL "OBJECT_LIBRARY")
-            target_link_libraries(vneio_image PRIVATE ${VNEIO_STB_TARGET})
-        else()
-            target_sources(vneio_image PRIVATE $<TARGET_OBJECTS:${VNEIO_STB_TARGET}>)
-            add_dependencies(vneio_image ${VNEIO_STB_TARGET})
-        endif()
+    add_library(vneio_image ${_VNEIO_LIB_KIND} ${_vneio_image_sources})
+    vneio_configure_component(vneio_image io::image)
+    target_include_directories(vneio_image PRIVATE "${VNEIO_EXTERNAL_DIR}/stb_image/src")
+    _vneio_link_or_merge(vneio_image ${VNEIO_STB_TARGET})
+    _vneio_link_or_merge(vneio_image ${VNEIO_NRRDIO_TARGET})
+    if(TARGET NrrdIO)
+        get_target_property(_vneio_nrrd_src NrrdIO SOURCE_DIR)
+        target_include_directories(vneio_image PRIVATE "${_vneio_nrrd_src}")
     endif()
-    if(VNEIO_NRRDIO_INCLUDE)
-        target_include_directories(vneio_image PRIVATE ${VNEIO_NRRDIO_INCLUDE})
-    endif()
-    if(TARGET zlibstatic AND NOT _vneio_image_zlib_linked)
+    if(_vneio_zlib_target)
+        target_link_libraries(vneio_image PRIVATE ${_vneio_zlib_target})
         if(_vneio_assimp_zlib_includes)
             target_include_directories(vneio_image PRIVATE ${_vneio_assimp_zlib_includes})
         endif()
-        target_link_libraries(vneio_image PRIVATE zlibstatic)
-        set(_vneio_image_zlib_linked TRUE)
-    elseif(NOT _vneio_image_zlib_linked)
-        if(NOT TARGET ZLIB::ZLIB)
-            find_package(ZLIB QUIET)
-        endif()
-        if(TARGET ZLIB::ZLIB)
-            target_link_libraries(vneio_image PRIVATE ZLIB::ZLIB)
-            set(_vneio_image_zlib_linked TRUE)
-        endif()
+    elseif(_vneio_zlib_emscripten_port)
+        target_compile_options(vneio_image PRIVATE "SHELL:-sUSE_ZLIB=1")
+        target_link_options(vneio_image INTERFACE "SHELL:-sUSE_ZLIB=1")
     endif()
-    if(_vneio_image_zlib_linked)
-        target_compile_definitions(vneio_image PRIVATE VNEIO_HAS_ZLIB=1)
-    endif()
-    if(WIN32 AND TARGET vneio_image AND TARGET NrrdIO)
-        target_compile_definitions(NrrdIO PRIVATE TEEM_STATIC)
+    if(WIN32 AND TARGET NrrdIO)
         target_compile_definitions(vneio_image PRIVATE TEEM_STATIC)
     endif()
-    vneio_target_add_logging(vneio_image)
     add_library(vne::io::image ALIAS vneio_image)
 endif()
+
+# =============================================================================
+# Target: vneio_font (needs the image component for the atlas PNG)
+# =============================================================================
+if(VNEIO_BUILD_FONT AND TARGET vneio_image)
+    add_library(vneio_font ${_VNEIO_LIB_KIND}
+        src/vertexnova/io/font/font_atlas.cpp
+        src/vertexnova/io/font/ttf_sdf_baker.cpp
+    )
+    vneio_configure_component(vneio_font io::font)
+    target_link_libraries(vneio_font PUBLIC vneio_image)
+    # stb_truetype and RapidJSON are third-party: system include paths keep their warnings out of the build.
+    target_include_directories(vneio_font SYSTEM PRIVATE "${VNEIO_EXTERNAL_DIR}/stb_truetype" "${VNEIO_EXTERNAL_DIR}/rapidjson/include")
+    add_library(vne::io::font ALIAS vneio_font)
+endif()
+
+# =============================================================================
+# Target: vneio_video (opt-in). Exactly one backend is compiled, chosen here, never by #if in sources:
+#   avfoundation  Apple platforms (default there)       web  Emscripten (default there)
+#   ffmpeg        everywhere else when FFmpeg is found   null  fails every open
+# =============================================================================
+if(VNEIO_BUILD_VIDEO)
+    set(_vneio_apple FALSE)
+    if(VNE_TARGET_PLATFORM STREQUAL "macOS" OR VNE_TARGET_PLATFORM STREQUAL "iOS" OR VNE_TARGET_PLATFORM STREQUAL "visionOS")
+        set(_vneio_apple TRUE)
+    endif()
+    set(_vneio_video_backend "${VNEIO_VIDEO_BACKEND}")
+    if(_vneio_video_backend STREQUAL "ffmpeg" OR _vneio_video_backend STREQUAL "auto")
+        # FFmpeg is only searched when it can be used.
+        if(NOT EMSCRIPTEN AND NOT (_vneio_apple AND _vneio_video_backend STREQUAL "auto"))
+            include(VneIoFFmpeg)
+        endif()
+    endif()
+    if(_vneio_video_backend STREQUAL "auto")
+        if(EMSCRIPTEN)
+            set(_vneio_video_backend web)
+        elseif(_vneio_apple)
+            set(_vneio_video_backend avfoundation)
+        elseif(VNEIO_FFMPEG_FOUND)
+            set(_vneio_video_backend ffmpeg)
+        else()
+            set(_vneio_video_backend null)
+            message(STATUS "VneIo video: FFmpeg not found; the video component will use the null backend")
+        endif()
+    endif()
+    if(_vneio_video_backend STREQUAL "ffmpeg" AND NOT VNEIO_FFMPEG_FOUND)
+        message(FATAL_ERROR "VNEIO_VIDEO_BACKEND=ffmpeg but FFmpeg was not found (set FFMPEG_ROOT).")
+    endif()
+    if(_vneio_video_backend STREQUAL "avfoundation" AND NOT _vneio_apple)
+        message(FATAL_ERROR "VNEIO_VIDEO_BACKEND=avfoundation needs an Apple platform.")
+    endif()
+    if(_vneio_video_backend STREQUAL "web" AND NOT EMSCRIPTEN)
+        message(FATAL_ERROR "VNEIO_VIDEO_BACKEND=web needs Emscripten.")
+    endif()
+    if(NOT _vneio_video_backend MATCHES "^(ffmpeg|avfoundation|web|null)$")
+        message(FATAL_ERROR "VNEIO_VIDEO_BACKEND must be auto, ffmpeg, avfoundation, web or null. Got: ${VNEIO_VIDEO_BACKEND}")
+    endif()
+    message(STATUS "VneIo video: backend ${_vneio_video_backend}")
+    set(VNEIO_VIDEO_BACKEND_SELECTED "${_vneio_video_backend}" CACHE INTERNAL "Video backend compiled into vneio_video")
+
+    set(_vneio_video_sources src/vertexnova/io/video/video_source.cpp)
+    if(_vneio_video_backend STREQUAL "avfoundation")
+        enable_language(OBJCXX)
+        list(APPEND _vneio_video_sources src/vertexnova/io/video/video_backend_avfoundation.mm)
+    else()
+        list(APPEND _vneio_video_sources src/vertexnova/io/video/video_backend_${_vneio_video_backend}.cpp)
+    endif()
+    if(_vneio_video_backend STREQUAL "ffmpeg")
+        # Camera support: the libavdevice input depends on the platform; without libavdevice there is none.
+        set(_vneio_camera_file ffmpeg_camera_none.cpp)
+        set(_vneio_camera_format "")
+        set(_vneio_camera_url "")
+        if(VNEIO_FFMPEG_HAS_AVDEVICE)
+            if(WIN32)
+                set(_vneio_camera_file ffmpeg_camera_dshow.cpp)
+            elseif(_vneio_apple)
+                set(_vneio_camera_file ffmpeg_camera_avdevice.cpp)
+                set(_vneio_camera_format "avfoundation")
+                set(_vneio_camera_url "0")
+            elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+                set(_vneio_camera_file ffmpeg_camera_avdevice.cpp)
+                set(_vneio_camera_format "v4l2")
+                set(_vneio_camera_url "/dev/video0")
+            endif()
+        endif()
+        list(APPEND _vneio_video_sources src/vertexnova/io/video/${_vneio_camera_file})
+    endif()
+
+    add_library(vneio_video ${_VNEIO_LIB_KIND} ${_vneio_video_sources})
+    vneio_configure_component(vneio_video io::video)
+    if(_vneio_video_backend STREQUAL "ffmpeg")
+        target_include_directories(vneio_video SYSTEM PRIVATE "${VNEIO_FFMPEG_INCLUDE_DIR}")
+        target_link_libraries(vneio_video PRIVATE ${VNEIO_FFMPEG_LIBRARIES})
+        if(_vneio_camera_file STREQUAL "ffmpeg_camera_avdevice.cpp")
+            set_source_files_properties(src/vertexnova/io/video/ffmpeg_camera_avdevice.cpp PROPERTIES
+                COMPILE_DEFINITIONS "VNEIO_FFMPEG_CAMERA_FORMAT=\"${_vneio_camera_format}\";VNEIO_FFMPEG_CAMERA_URL=\"${_vneio_camera_url}\"")
+        endif()
+        if(WIN32)
+            set_source_files_properties(src/vertexnova/io/video/ffmpeg_camera_dshow.cpp PROPERTIES
+                COMPILE_DEFINITIONS "WIN32_LEAN_AND_MEAN;NOMINMAX")
+            target_link_libraries(vneio_video PRIVATE ole32 oleaut32 strmiids)
+        endif()
+    elseif(_vneio_video_backend STREQUAL "avfoundation")
+        target_link_libraries(vneio_video PRIVATE "-framework AVFoundation" "-framework CoreMedia"
+                              "-framework CoreVideo" "-framework Foundation")
+        set_source_files_properties(src/vertexnova/io/video/video_backend_avfoundation.mm PROPERTIES
+            COMPILE_OPTIONS "-fobjc-arc")
+    endif()
+    add_library(vne::io::video ALIAS vneio_video)
+endif()
+
+# =============================================================================
+# Target: vneio_dicom - INTERFACE only (DICOM headers; no in-tree backend)
+#
+# Ships include/vertexnova/io/dicom/*.h (IDicomLoader, DicomSeries). There is no bundled GDCM/DCMTK
+# implementation; register an external IDicomLoader with AssetIO.
+# =============================================================================
+add_library(vneio_dicom INTERFACE)
+target_include_directories(vneio_dicom INTERFACE
+    $<BUILD_INTERFACE:${VNEIO_INCLUDE_DIR}>
+    $<BUILD_INTERFACE:${VNEIO_GENERATED_INCLUDE_DIR}>
+    $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
+)
+set_target_properties(vneio_dicom PROPERTIES EXPORT_NAME io::dicom)
+add_library(vne::io::dicom ALIAS vneio_dicom)
 
 # =============================================================================
 # Target: vneio_asset_io (requires mesh + image)
 # =============================================================================
 if(TARGET vneio_image AND TARGET vneio_mesh)
     add_library(vneio_asset_io ${_VNEIO_LIB_KIND} src/vertexnova/io/asset_io.cpp)
-    vneio_target_apply_shared_export(vneio_asset_io)
-    target_include_directories(vneio_asset_io
-        PUBLIC
-            $<BUILD_INTERFACE:${VNEIO_INCLUDE_DIR}>
-            $<INSTALL_INTERFACE:include>
-    )
-    target_link_libraries(vneio_asset_io PUBLIC vneio_image vneio_mesh)
-    if(TARGET vneio_dicom)
-        target_link_libraries(vneio_asset_io PUBLIC vneio_dicom)
-    endif()
-    target_link_libraries(vneio_asset_io PUBLIC VneIoWarnings VneIoBuildSettings)
+    vneio_configure_component(vneio_asset_io io::AssetIO)
+    target_link_libraries(vneio_asset_io PUBLIC vneio_image vneio_mesh vneio_dicom)
     add_library(vne::io::AssetIO ALIAS vneio_asset_io)
 endif()
 
 # =============================================================================
-# Target: vneio_dicom — INTERFACE only (DICOM headers; no in-tree backend)
-#
-# Ships include/vertexnova/io/dicom/*.h (IDicomLoader, DicomSeries). There is no
-# bundled GDCM/DCMTK implementation; register an external IDicomLoader with AssetIO.
-# Reintroduce CMake options and find_package/link here when a backend is added in-tree.
+# Aggregate interface target: vneio (vne::io)
 # =============================================================================
-add_library(vneio_dicom INTERFACE)
-target_include_directories(vneio_dicom
-    INTERFACE
-        $<BUILD_INTERFACE:${VNEIO_INCLUDE_DIR}>
-        $<INSTALL_INTERFACE:include>
-)
-add_library(vne::io::dicom ALIAS vneio_dicom)
-
-# =============================================================================
-# Aggregate interface target: vneio
-# =============================================================================
-
 add_library(vneio INTERFACE)
 target_include_directories(vneio INTERFACE
     $<BUILD_INTERFACE:${VNEIO_INCLUDE_DIR}>
-    $<INSTALL_INTERFACE:include>
+    $<BUILD_INTERFACE:${VNEIO_GENERATED_INCLUDE_DIR}>
+    $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
 )
-if(TARGET vneio_mesh)
-    target_link_libraries(vneio INTERFACE vneio_mesh)
-endif()
-if(TARGET vneio_image)
-    target_link_libraries(vneio INTERFACE vneio_image)
-endif()
-if(TARGET vneio_asset_io)
-    target_link_libraries(vneio INTERFACE vneio_asset_io)
-endif()
-if(TARGET vneio_dicom)
-    target_link_libraries(vneio INTERFACE vneio_dicom)
-endif()
+foreach(_vneio_component IN ITEMS vneio_mesh vneio_image vneio_font vneio_video vneio_asset_io vneio_dicom)
+    if(TARGET ${_vneio_component})
+        target_link_libraries(vneio INTERFACE ${_vneio_component})
+    endif()
+endforeach()
+set_target_properties(vneio PROPERTIES EXPORT_NAME io)
 add_library(vne::io ALIAS vneio)
 
 # =============================================================================
 # Tests and examples
 # =============================================================================
 if(VNEIO_BUILD_TESTS AND EXISTS "${VNEIO_ROOT}/tests/CMakeLists.txt")
+    file(MAKE_DIRECTORY "${VNEIO_TEST_OUTPUT_DIR}")
     enable_testing()
     add_subdirectory(tests)
 endif()
 if(VNEIO_BUILD_EXAMPLES AND EXISTS "${VNEIO_ROOT}/examples/CMakeLists.txt")
+    file(MAKE_DIRECTORY "${VNEIO_TEST_OUTPUT_DIR}")
     add_subdirectory(examples)
 endif()
 
 # =============================================================================
-# Installation
+# Install and package config
 # =============================================================================
-#
-#   - GNUInstallDirs, export set VneIoTargets (namespace vne::)
-#   - Public headers under include/vertexnova/
-#   - Optional: LICENSE, CHANGELOG at prefix root
-#   - Optional: VNEIO_SANITIZE_INSTALL strips embedded vnelogging/vnecommon paths
-#     from the prefix after install (release tarballs)
-
-include(GNUInstallDirs)
-
-# --- Targets to install and export ---
-
-set(VNEIO_INSTALL_TARGETS VneIoWarnings VneIoBuildSettings)
-if(TARGET vneio_mesh)
-    list(APPEND VNEIO_INSTALL_TARGETS vneio_mesh)
+#   find_package(VneIo 1.9 REQUIRED)
+#   target_link_libraries(app PRIVATE vne::io)          # or vne::io::mesh / vne::io::image / ...
+if(VNEIO_SKIP_INSTALL)
+    return()
 endif()
-if(TARGET vneio_image)
-    list(APPEND VNEIO_INSTALL_TARGETS vneio_image)
-    # In-tree stb_image / NrrdIO can be OBJECT libraries merged into vneio_image,
-    # or regular library targets that must be exported for downstream consumers.
-    foreach(_vneio_image_dep IN ITEMS "${VNEIO_NRRDIO_TARGET}" "${VNEIO_STB_TARGET}")
-        if(_vneio_image_dep AND TARGET "${_vneio_image_dep}")
-            get_target_property(_vneio_image_dep_type "${_vneio_image_dep}" TYPE)
-            get_target_property(_vneio_image_dep_imported "${_vneio_image_dep}" IMPORTED)
-            if(NOT _vneio_image_dep_imported AND NOT _vneio_image_dep_type STREQUAL "OBJECT_LIBRARY")
-                list(FIND VNEIO_INSTALL_TARGETS "${_vneio_image_dep}" _vneio_image_dep_index)
-                if(_vneio_image_dep_index EQUAL -1)
-                    list(APPEND VNEIO_INSTALL_TARGETS "${_vneio_image_dep}")
-                endif()
+
+include(CMakePackageConfigHelpers)
+
+set(VNEIO_INSTALL_TARGETS vneio vneio_dicom)
+foreach(_vneio_component IN ITEMS vneio_mesh vneio_image vneio_font vneio_video vneio_asset_io)
+    if(TARGET ${_vneio_component})
+        list(APPEND VNEIO_INSTALL_TARGETS ${_vneio_component})
+    endif()
+endforeach()
+# A static vneio_image links in-tree NrrdIO / stb_image (when not merged as OBJECT): export them too. A shared one
+# has them inside the library itself, so its consumers never see them (and NrrdIO would drag zlibstatic in).
+if(TARGET vneio_image AND VNEIO_LIB_TYPE STREQUAL "static")
+    foreach(_vneio_dep IN ITEMS ${VNEIO_NRRDIO_TARGET} ${VNEIO_STB_TARGET})
+        if(TARGET ${_vneio_dep})
+            get_target_property(_imported ${_vneio_dep} IMPORTED)
+            get_target_property(_type ${_vneio_dep} TYPE)
+            if(NOT _imported AND NOT _type STREQUAL "OBJECT_LIBRARY")
+                list(APPEND VNEIO_INSTALL_TARGETS ${_vneio_dep})
             endif()
         endif()
     endforeach()
 endif()
-if(TARGET vneio_asset_io)
-    list(APPEND VNEIO_INSTALL_TARGETS vneio_asset_io)
-endif()
-if(TARGET vneio_dicom)
-    list(APPEND VNEIO_INSTALL_TARGETS vneio_dicom)
-endif()
 
-install(TARGETS ${VNEIO_INSTALL_TARGETS} vneio
+install(TARGETS ${VNEIO_INSTALL_TARGETS}
     EXPORT VneIoTargets
     LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
     ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
     INCLUDES DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
 )
-
-install(DIRECTORY include/vertexnova/
-    DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/vertexnova
+install(DIRECTORY include/vertexnova/io/
+    DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/vertexnova/io
     FILES_MATCHING PATTERN "*.h"
 )
+install(FILES "${VNEIO_GENERATED_INCLUDE_DIR}/vertexnova/io/version.h"
+    DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/vertexnova/io
+)
 
+set(VNEIO_CONFIG_INSTALL_DIR "${CMAKE_INSTALL_LIBDIR}/cmake/VneIo")
 install(EXPORT VneIoTargets
     FILE VneIoTargets.cmake
     NAMESPACE vne::
-    DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/VneIo
+    DESTINATION ${VNEIO_CONFIG_INSTALL_DIR}
 )
 
-# --- Root metadata (optional) ---
-
-if(EXISTS "${VNEIO_ROOT}/LICENSE")
-    install(FILES "${VNEIO_ROOT}/LICENSE" DESTINATION .)
+# What the installed config must find before VneIoTargets.cmake: private deps of static libraries
+# appear in their link interface.
+set(VNEIO_CONFIG_NEEDS_ZLIB FALSE)
+set(VNEIO_CONFIG_NEEDS_ASSIMP FALSE)
+if(VNEIO_LIB_TYPE STREQUAL "static")
+    if(_vneio_zlib_target STREQUAL "ZLIB::ZLIB" OR (TARGET NrrdIO AND NRRDIO_USE_ZLIB))
+        set(VNEIO_CONFIG_NEEDS_ZLIB TRUE)
+    endif()
+    if(VNEIO_ASSIMP_TARGET)
+        set(VNEIO_CONFIG_NEEDS_ASSIMP TRUE)
+    endif()
 endif()
-if(EXISTS "${VNEIO_ROOT}/CHANGELOG.md")
-    install(FILES "${VNEIO_ROOT}/CHANGELOG.md" DESTINATION .)
-endif()
+configure_package_config_file(
+    "${VNEIO_ROOT}/cmake/VneIoConfig.cmake.in"
+    "${PROJECT_BINARY_DIR}/VneIoConfig.cmake"
+    INSTALL_DESTINATION ${VNEIO_CONFIG_INSTALL_DIR}
+)
+write_basic_package_version_file(
+    "${PROJECT_BINARY_DIR}/VneIoConfigVersion.cmake"
+    VERSION ${PROJECT_VERSION}
+    COMPATIBILITY SameMajorVersion
+)
+install(FILES
+    "${PROJECT_BINARY_DIR}/VneIoConfig.cmake"
+    "${PROJECT_BINARY_DIR}/VneIoConfigVersion.cmake"
+    DESTINATION ${VNEIO_CONFIG_INSTALL_DIR}
+)
 
-# --- Post-install: strip vendored logging/common trees from prefix ---
-
-option(VNEIO_SANITIZE_INSTALL "Remove vnelogging and vnecommon files from install prefix after install" OFF)
-if(VNEIO_SANITIZE_INSTALL)
-    set(VNEIO_SANITIZE_INCLUDEDIR "${CMAKE_INSTALL_INCLUDEDIR}")
-    set(VNEIO_SANITIZE_LIBDIR "${CMAKE_INSTALL_LIBDIR}")
-    set(VNEIO_SANITIZE_BINDIR "${CMAKE_INSTALL_BINDIR}")
-    install(CODE "
-        set(_vfx \"\${CMAKE_INSTALL_PREFIX}\")
-        foreach(_vd \"\${_vfx}/${VNEIO_SANITIZE_INCLUDEDIR}/vertexnova/logging\" \"\${_vfx}/${VNEIO_SANITIZE_INCLUDEDIR}/vertexnova/common\")
-            if(EXISTS \"\${_vd}\")
-                file(REMOVE_RECURSE \"\${_vd}\")
-            endif()
-        endforeach()
-        foreach(_vc \"\${_vfx}/${VNEIO_SANITIZE_LIBDIR}/cmake/VneLogging\" \"\${_vfx}/${VNEIO_SANITIZE_LIBDIR}/cmake/vnecommon\")
-            if(EXISTS \"\${_vc}\")
-                file(REMOVE_RECURSE \"\${_vc}\")
-            endif()
-        endforeach()
-        foreach(_vn \"vnelogging\" \"vnecommon\")
-            file(GLOB _vlibs \"\${_vfx}/${VNEIO_SANITIZE_LIBDIR}/*\${_vn}*\")
-            if(_vlibs)
-                file(REMOVE \${_vlibs})
-            endif()
-            file(GLOB _vbins \"\${_vfx}/${VNEIO_SANITIZE_BINDIR}/*\${_vn}*\")
-            if(_vbins)
-                file(REMOVE \${_vbins})
-            endif()
-        endforeach()
-    ")
+# LICENSE / CHANGELOG at the prefix root for a standalone install; under share/doc when VneIo is a subproject,
+# so a parent's own LICENSE is never overwritten.
+if(_VNEIO_IS_TOP_LEVEL)
+    set(_vneio_doc_dir ".")
+else()
+    set(_vneio_doc_dir "${CMAKE_INSTALL_DATADIR}/doc/vneio")
 endif()
+foreach(_vneio_doc IN ITEMS LICENSE CHANGELOG.md)
+    if(EXISTS "${VNEIO_ROOT}/${_vneio_doc}")
+        install(FILES "${VNEIO_ROOT}/${_vneio_doc}" DESTINATION ${_vneio_doc_dir})
+    endif()
+endforeach()

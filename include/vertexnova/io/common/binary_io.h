@@ -1,26 +1,31 @@
 #pragma once
 /* ---------------------------------------------------------------------
  * Copyright (c) 2025 Ajeet Singh Yadav. All rights reserved.
- * Licensed under the Apache License, Version 2.0 (the "License").
+ * Licensed under the Apache License, Version 2.0 (the "License")
  *
  * Author:    Ajeet Singh Yadav
  * Created:   January 2026
  *
  * Autodoc:   yes
- * ----------------------------------------------------------------------
- */
+ * ---------------------------------------------------------------------- */
 
 #include "vertexnova/io/common/status.h"
 
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <fstream>
+#include <limits>
 #include <string>
+#include <system_error>
 #include <vector>
 
 namespace vne {
 namespace io {
 namespace binaryio {
+
+/** Default upper bound for a text header read by readHeaderThroughKey: 1 MiB. */
+inline constexpr std::size_t kDefaultMaxHeaderBytes = 1U << 20U;
 
 /**
  * @file binary_io.h
@@ -37,6 +42,11 @@ namespace binaryio {
     out.clear();
     std::ifstream f(path, std::ios::binary);
     if (!f) {
+        std::error_code ec;
+        const bool does_exist = std::filesystem::exists(path, ec);
+        if (!does_exist && !ec) {
+            return Status::make(ErrorCode::eFileNotFound, "File not found", path, "BinaryIO");
+        }
         return Status::make(ErrorCode::eFileOpenFailed, "Cannot open file", path, "BinaryIO");
     }
     f.seekg(0, std::ios::end);
@@ -44,12 +54,19 @@ namespace binaryio {
     if (size < 0) {
         return Status::make(ErrorCode::eFileReadFailed, "Failed to determine file size", path, "BinaryIO");
     }
+    // On 32-bit targets (wasm32) both size_t and std::streamsize are narrower than std::streamoff: refuse files
+    // that do not fit instead of silently truncating the size.
+    if (static_cast<unsigned long long>(size) > static_cast<unsigned long long>(std::numeric_limits<size_t>::max())
+        || size > static_cast<std::streamoff>(std::numeric_limits<std::streamsize>::max())) {
+        return Status::make(ErrorCode::eDataCorrupt, "File too large for this platform", path, "BinaryIO");
+    }
+    const auto byte_count = static_cast<std::streamsize>(size);
     f.seekg(0, std::ios::beg);
-    out.resize(static_cast<size_t>(size));
+    out.resize(static_cast<size_t>(byte_count));
     if (!out.empty()) {
-        f.read(reinterpret_cast<char*>(out.data()), size);
+        f.read(reinterpret_cast<char*>(out.data()), byte_count);
         const std::streamsize n = f.gcount();
-        if (n != size) {
+        if (n != byte_count) {
             out.clear();
             if (f.bad()) {
                 return Status::make(ErrorCode::eFileReadFailed, "Failed to read file", path, "BinaryIO");
@@ -122,6 +139,85 @@ namespace binaryio {
         }
     }
     return Status::make(ErrorCode::eDataTruncated, "Header not terminated with blank line", {}, "BinaryIO");
+}
+
+/**
+ * @brief Reads a text header line by line, stopping right after the line whose key equals @p stop_key
+ *        (case-insensitive, key = text before '='), or after a blank line, whichever comes first.
+ *
+ * MetaImage headers end with the `ElementDataFile` line: for an inline `.mha` the binary payload starts
+ * on the very next byte, with no blank separator line. The header is read byte by byte with a hard
+ * limit, so a binary file with no newlines cannot be pulled into memory as one huge "line".
+ *
+ * @param f Open binary stream positioned at the start of the file.
+ * @param header_text Receives the header lines (CR removed, each ending in '\n').
+ * @param data_offset Receives the byte offset of the first byte after the terminating line.
+ * @param stop_key Key that ends the header (for example "ElementDataFile").
+ * @param max_header_bytes Maximum header size; eDataCorrupt if exceeded.
+ * @return Status::ok on success; eDataTruncated if neither the key nor a blank line was found.
+ */
+[[nodiscard]] inline Status readHeaderThroughKey(std::ifstream& f,
+                                                 std::string& header_text,
+                                                 std::streamoff& data_offset,
+                                                 const std::string& stop_key,
+                                                 std::size_t max_header_bytes = kDefaultMaxHeaderBytes) {
+    header_text.clear();
+    data_offset = 0;
+    if (!f) {
+        return Status::make(ErrorCode::eFileReadFailed, "readHeaderThroughKey: invalid stream", {}, "BinaryIO");
+    }
+    auto lower = [](std::string v) {
+        for (char& c : v) {
+            c = static_cast<char>((c >= 'A' && c <= 'Z') ? (c - 'A' + 'a') : c);
+        }
+        return v;
+    };
+    auto trimmed = [](const std::string& v) {
+        const auto b = v.find_first_not_of(" \t");
+        if (b == std::string::npos) {
+            return std::string();
+        }
+        return v.substr(b, v.find_last_not_of(" \t") - b + 1);
+    };
+    const std::string wanted = lower(stop_key);
+
+    std::string line;
+    std::streamoff consumed = 0;
+    char c = 0;
+    bool eof = false;
+    while (!eof) {
+        line.clear();
+        bool got_newline = false;
+        while (f.get(c)) {
+            ++consumed;
+            if (c == '\n') {
+                got_newline = true;
+                break;
+            }
+            line.push_back(c);
+            if (static_cast<std::size_t>(consumed) > max_header_bytes) {
+                return Status::make(ErrorCode::eDataCorrupt, "Header exceeds size limit", {}, "BinaryIO");
+            }
+        }
+        if (!got_newline) {
+            eof = true;
+        }
+        while (!line.empty() && line.back() == '\r') {
+            line.pop_back();
+        }
+        if (line.empty() && !got_newline) {
+            break;  // end of file, nothing pending
+        }
+        header_text += line;
+        header_text += "\n";
+        const std::size_t eq = line.find('=');
+        const bool is_stop_line = eq != std::string::npos && lower(trimmed(line.substr(0, eq))) == wanted;
+        if (is_stop_line || line.empty()) {
+            data_offset = consumed;
+            return Status::okStatus();
+        }
+    }
+    return Status::make(ErrorCode::eDataTruncated, "Header not terminated (no " + stop_key + " line)", {}, "BinaryIO");
 }
 
 /**

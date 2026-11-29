@@ -7,19 +7,19 @@
  * Created:   April 2026
  *
  * Autodoc:   yes
- * ----------------------------------------------------------------------
- */
+ * ---------------------------------------------------------------------- */
 
 /**
  * @file export.h
- * @brief `VNEIO_API` — DLL export/import macro for shared-library builds.
+ * @brief `VNEIO_API` - symbol export/import for shared-library builds.
  *
- * On Windows, define @c VNEIO_BUILDING_DLL when compiling the library and
- * @c VNEIO_DLL when linking the DLL from an app.
- * On Unix shared builds, @c VNEIO_BUILDING_DLL selects default visibility; otherwise empty.
+ * CMake defines @c VNEIO_BUILDING_DLL while compiling a shared VneIo component and @c VNEIO_DLL for code that
+ * links one. Static builds define neither, so the macro is empty. On Unix, shared VneIo builds use hidden
+ * visibility, and @c VNEIO_API marks what is exported. This is the only VneIo header with preprocessor
+ * conditionals: everything else is chosen by CMake compiling different files.
  */
 
-#if defined(_WIN32) || defined(_WIN64) || defined(__CYGWIN__)
+#if defined(_WIN32)
 #if defined(VNEIO_BUILDING_DLL)
 #define VNEIO_API __declspec(dllexport)
 #elif defined(VNEIO_DLL)
@@ -27,10 +27,8 @@
 #else
 #define VNEIO_API
 #endif
-#else
-#if defined(VNEIO_BUILDING_DLL) && (defined(__GNUC__) || defined(__clang__))
+#elif defined(VNEIO_BUILDING_DLL)
 #define VNEIO_API __attribute__((visibility("default")))
 #else
 #define VNEIO_API
-#endif
 #endif

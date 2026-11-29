@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """
-Clang formatter for C/C++. Same scope as CI (src, include, tests; examples if present).
+Clang formatter for C/C++. Same scope and same clang-format as the CI format gate:
+src, include, tests, examples and ci; .h .hpp .cpp .c files; clang-format 17.
 
 Usage (from repo root; use ``python3`` so PATH is yours, not the kernel's):
     python3 scripts/clang_formatter.py all --dry-run
@@ -15,12 +16,19 @@ import sys
 from pathlib import Path
 
 
+# What the CI format gate checks (see .github/workflows/ci.yml). Objective-C++ (.mm) is not part of it.
+SOURCE_EXTENSIONS = (".h", ".hpp", ".cpp", ".c")
+CI_DIRS = ("src", "include", "tests", "examples", "ci")
+# CI installs clang-format 17.0.x. Other majors (and Apple's 17.0.0 build) format some constructs differently.
+CI_MAJOR = 17
+
+
 def find_source_files(folder_path: Path) -> list:
     """Find all C/C++ source files recursively under the given folder."""
     source_files = []
     root_path = Path(folder_path).resolve()
 
-    extensions = (".h", ".cpp", ".mm", ".m", ".hpp", ".c")
+    extensions = SOURCE_EXTENSIONS
     exclude_dirs = {"build", ".git", "node_modules", "CMakeFiles", "__pycache__"}
 
     for root, dirs, files in os.walk(root_path, topdown=True):
@@ -33,17 +41,35 @@ def find_source_files(folder_path: Path) -> list:
 
 
 def is_source_file(file_path: Path) -> bool:
-    extensions = (".h", ".cpp", ".mm", ".m", ".hpp", ".c")
-    return file_path.suffix.lower() in extensions
+    return file_path.suffix.lower() in SOURCE_EXTENSIONS
+
+
+def _major_version(binary: str):
+    """Returns the major version of a clang-format binary, or None when it cannot be run."""
+    try:
+        out = subprocess.run([binary, "--version"], capture_output=True, text=True, check=True).stdout
+    except (subprocess.CalledProcessError, FileNotFoundError):
+        return None
+    for token in out.replace("version", " ").split():
+        head = token.split(".")[0]
+        if head.isdigit():
+            return int(head)
+    return None
 
 
 def get_clang_format_binary() -> str:
-    for name in ("clang-format-17", "clang-format"):
-        try:
-            subprocess.run([name, "--version"], capture_output=True, check=True)
+    """The clang-format 17 that matches CI, searched in the usual install places, else whatever is on PATH."""
+    candidates = [
+        os.environ.get("CLANG_FORMAT", ""),
+        "clang-format-17",
+        "/opt/homebrew/opt/llvm@17/bin/clang-format",  # macOS, Apple silicon (brew install llvm@17)
+        "/usr/local/opt/llvm@17/bin/clang-format",  # macOS, Intel
+        "/usr/lib/llvm-17/bin/clang-format",  # Debian/Ubuntu llvm.org packages
+        "clang-format",
+    ]
+    for name in candidates:
+        if name and _major_version(name) == CI_MAJOR:
             return name
-        except (subprocess.CalledProcessError, FileNotFoundError):
-            continue
     return "clang-format"
 
 
@@ -94,14 +120,14 @@ def run_clang_format(files: list, style_file: Path, dry_run: bool = False) -> bo
                 text=True,
                 check=True,
             )
-            print("  ✓ Formatted successfully")
+            print("  OK: Formatted successfully")
         except subprocess.CalledProcessError as e:
-            print(f"  ✗ Error formatting {file_path}: {e}")
+            print(f"  FAILED: Error formatting {file_path}: {e}")
             if e.stderr:
                 print(f"    stderr: {e.stderr}")
             return False
         except FileNotFoundError:
-            print("  ✗ clang-format not found. Please install clang-format.")
+            print("  FAILED: clang-format not found. Please install clang-format.")
             return False
 
     return True
@@ -174,14 +200,13 @@ def main():
         else:
             folder_arg = args.folder_positional
         if folder_arg.lower() in ("all", "ci"):
-            ci_dirs = ("src", "include", "examples", "tests")
             source_files = []
-            for d in ci_dirs:
+            for d in CI_DIRS:
                 p = project_root / d
                 if p.is_dir():
                     source_files.extend(find_source_files(p))
             source_files = sorted(set(source_files))
-            print(f"Target: CI dirs — {len(source_files)} files")
+            print(f"Target: CI dirs - {len(source_files)} files")
         else:
             target_folder = (project_root / folder_arg).resolve()
             if not target_folder.is_dir():
@@ -201,15 +226,19 @@ def main():
         print("Error: clang-format not found.")
         print("  Ubuntu/Debian: sudo apt install clang-format-17")
         sys.exit(1)
-    if binary != "clang-format-17":
-        print(f"Note: Using '{binary}'. For CI-identical formatting, install clang-format-17.")
+    if _major_version(binary) != CI_MAJOR:
+        print(f"WARNING: '{binary}' is not clang-format {CI_MAJOR}; the output can differ from CI.")
+        print("  macOS: brew install llvm@17   Ubuntu/Debian: sudo apt install clang-format-17")
+        print("  (or point CLANG_FORMAT at a clang-format 17 binary)")
+    else:
+        print(f"Using {binary} ({subprocess.run([binary, '--version'], capture_output=True, text=True).stdout.strip()})")
 
     success = run_clang_format(source_files, style_file, args.dry_run)
 
     if success:
-        print("\n✓ Formatting completed successfully!")
+        print("\nOK: Formatting completed successfully!")
     else:
-        print("\n✗ Formatting failed!")
+        print("\nFAILED: Formatting failed!")
         sys.exit(1)
 
 

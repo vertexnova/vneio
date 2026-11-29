@@ -7,8 +7,7 @@
  * Created:   January 2026
  *
  * Autodoc:   yes
- * ----------------------------------------------------------------------
- */
+ * ---------------------------------------------------------------------- */
 
 #include "vertexnova/io/export.h"
 
@@ -18,6 +17,8 @@
 #include <cstring>
 #include <span>
 #include <type_traits>
+#include <string>
+#include <utility>
 #include <vector>
 
 namespace vne {
@@ -27,6 +28,39 @@ namespace image {
  * @file volume.h
  * @brief 3D volume type for medical/imaging data (dimensions, spacing, origin, pixel type, buffer).
  */
+
+/**
+ * @enum AnatomicalSpace
+ * @brief Patient coordinate system in which a volume's origin and direction are expressed.
+ *
+ * The same scan has different coordinates in different systems: DICOM uses LPS (+x toward the patient's
+ * left, +y toward posterior, +z toward superior), NIfTI and 3D Slicer use RAS. A volume whose system is
+ * unknown cannot be placed correctly next to other data, so loaders record it whenever the file says.
+ * Values mirror the NRRD `space` field exactly; MetaImage only provides @ref Volume::anatomical_orientation.
+ */
+enum class AnatomicalSpace : uint8_t {
+    eUnknown = 0,     //!< The file does not say (or names a space not listed here).
+    eRAS = 1,         //!< Right-Anterior-Superior (NIfTI, 3D Slicer).
+    eLAS = 2,         //!< Left-Anterior-Superior (Analyze).
+    eLPS = 3,         //!< Left-Posterior-Superior (DICOM, ITK).
+    eScannerXYZ = 4,  //!< Scanner coordinates (ACR/NEMA 2.0).
+};
+
+[[nodiscard]] inline const char* anatomicalSpaceName(AnatomicalSpace s) {
+    switch (s) {
+        case AnatomicalSpace::eRAS:
+            return "RAS";
+        case AnatomicalSpace::eLAS:
+            return "LAS";
+        case AnatomicalSpace::eLPS:
+            return "LPS";
+        case AnatomicalSpace::eScannerXYZ:
+            return "ScannerXYZ";
+        case AnatomicalSpace::eUnknown:
+            break;
+    }
+    return "Unknown";
+}
 
 /**
  * @enum VolumePixelType
@@ -67,7 +101,7 @@ constexpr float kVolumeDirectionMinDeterminant =
  * @param t Pixel type.
  * @return Byte count (0 for eUnknown).
  */
-[[nodiscard]] inline int bytesPerVoxel(VolumePixelType t) {
+[[nodiscard]] inline int bytesPerVoxel(VolumePixelType t) noexcept {
     switch (t) {
         case VolumePixelType::eUint8:
             return 1;
@@ -96,7 +130,7 @@ constexpr float kVolumeDirectionMinDeterminant =
  * @brief 3D volume for medical/imaging data.
  *
  * **Geometry convention (for I/O and rendering):** @a spacing[i] is the sample distance
- * along axis i. @a direction stores a row-major 3×3 matrix whose rows are **unit** axis
+ * along axis i. @a direction stores a row-major 3x3 matrix whose rows are **unit** axis
  * direction vectors (world space). NRRD writers combine them as `space directions` =
  * `direction[row] * spacing[row]`. Loaders must normalize NRRD space directions into this form.
  *
@@ -104,7 +138,7 @@ constexpr float kVolumeDirectionMinDeterminant =
  *
  * **Typed access:** @c std::vector<uint8_t> storage is only byte-aligned. There is no @c dataAs()
  * returning @c T* (that pattern was removed). Do not @c reinterpret_cast the buffer to @c T* and
- * dereference for multi-byte @c T — that can be UB on strict-alignment platforms. Use @ref
+ * dereference for multi-byte @c T - that can be UB on strict-alignment platforms. Use @ref
  * readVoxelAt for @c memcpy-based scalar reads, @ref byteSpan / @ref rawByteSpan / @ref getData for
  * raw bytes, or @c memcpy in your own code. An aligned custom allocator for @c data is optional
  * and not required when using @ref readVoxelAt.
@@ -124,6 +158,9 @@ struct VNEIO_API Volume {
         0.0f,
         1.0f,
     };
+    AnatomicalSpace space = AnatomicalSpace::eUnknown;  //!< Coordinate system of origin/direction (NRRD `space`).
+    std::string anatomical_orientation;  //!< MetaImage AnatomicalOrientation code (e.g. "RAI"), as written in the file;
+                                         //!< empty if absent.
     VolumePixelType pixel_type = VolumePixelType::eUint8;  //!< Scalar type of voxels.
     int components = 1;                                    //!< Components per voxel (1 for scalar).
     std::vector<uint8_t> data;                             //!< Contiguous voxel data.
@@ -157,7 +194,7 @@ struct VNEIO_API Volume {
 
     [[nodiscard]] bool hasScalarVoxels() const { return components == 1; }
 
-    /** True if @a direction is approximately the 3×3 identity. */
+    /** True if @a direction is approximately the 3x3 identity. */
     [[nodiscard]] bool hasIdentityDirection() const {
         for (int r = 0; r < kVolumeSpatialDim; ++r) {
             for (int c = 0; c < kVolumeSpatialDim; ++c) {
@@ -206,30 +243,42 @@ struct VNEIO_API Volume {
      * @brief Heuristic validity for upload / rendering: positive dims, known scalar type,
      *        positive finite spacing, well-conditioned direction rows, exact buffer size.
      */
-    [[nodiscard]] bool isMetadataValid() const {
-        if (!hasExactBufferSize() || !hasScalarVoxels()) {
+    /**
+     * @brief True when the buffer and geometry are usable.
+     *
+     * Checks the buffer size and scalar voxels, spacing finite and > 0, origin finite, direction rows unit length
+     * within @ref kVolumeDirectionRowUnitSlack and a determinant that is not close to zero (a mirrored, negative
+     * determinant basis is legitimate). Loaders call this before returning a volume.
+     * @param out_reason When not null and the result is false, receives what is wrong (left untouched otherwise).
+     */
+    [[nodiscard]] bool isMetadataValid(std::string* out_reason = nullptr) const {
+        const auto invalid = [out_reason](std::string reason) {
+            if (out_reason != nullptr) {
+                *out_reason = std::move(reason);
+            }
             return false;
+        };
+        if (!hasExactBufferSize()) {
+            return invalid("voxel buffer size does not match the dimensions");
+        }
+        if (!hasScalarVoxels()) {
+            return invalid("voxels are not single-component scalars");
         }
         for (int i = 0; i < kVolumeSpatialDim; ++i) {
             if (!std::isfinite(spacing[i]) || spacing[i] <= 0.0f) {
-                return false;
+                return invalid("spacing[" + std::to_string(i) + "] must be finite and greater than zero");
             }
             if (!std::isfinite(origin[i])) {
-                return false;
+                return invalid("origin[" + std::to_string(i) + "] must be finite");
             }
         }
-        auto row_len = [this](int row) {
-            const int b = row * kVolumeSpatialDim;
-            const float x = direction[b + 0];
-            const float y = direction[b + 1];
-            const float z = direction[b + 2];
-            return std::sqrt(x * x + y * y + z * z);
-        };
         for (int r = 0; r < kVolumeSpatialDim; ++r) {
-            float len = row_len(r);
+            const int b = r * kVolumeSpatialDim;
+            const float len = std::sqrt(direction[b] * direction[b] + direction[b + 1] * direction[b + 1]
+                                        + direction[b + 2] * direction[b + 2]);
             if (!std::isfinite(len) || len < kVolumeDirectionRowMinLen
                 || std::fabs(len - 1.0f) > kVolumeDirectionRowUnitSlack) {
-                return false;
+                return invalid("direction row " + std::to_string(r) + " must have unit length");
             }
         }
         const auto dir = [this](int row, int col) { return direction[volumeDirectionIndex(row, col)]; };
@@ -237,7 +286,7 @@ struct VNEIO_API Volume {
                           - dir(0, 1) * (dir(1, 0) * dir(2, 2) - dir(1, 2) * dir(2, 0))
                           + dir(0, 2) * (dir(1, 0) * dir(2, 1) - dir(1, 1) * dir(2, 0));
         if (!std::isfinite(det) || std::fabs(det) < kVolumeDirectionMinDeterminant) {
-            return false;
+            return invalid("direction matrix is singular");
         }
         return true;
     }

@@ -5,6 +5,7 @@
 # Author:    Ajeet Singh Yadav
 # Created:   April 2026
 #
+# Autodoc:   yes
 #==============================================================================
 
 include_guard(GLOBAL)
@@ -18,7 +19,7 @@ endif()
 
 find_package(Git QUIET)
 if(NOT GIT_FOUND)
-    message(STATUS "GitSubmodule: Git not found — skipping submodule update")
+    message(STATUS "GitSubmodule: Git not found - skipping submodule update")
     return()
 endif()
 
@@ -31,7 +32,7 @@ else()
 endif()
 
 if(NOT EXISTS "${_VNEIO_ROOT_DIR}/.git")
-    message(STATUS "GitSubmodule: not a git checkout — skipping submodule update")
+    message(STATUS "GitSubmodule: not a git checkout - skipping submodule update")
     return()
 endif()
 
@@ -47,7 +48,7 @@ if(NOT _VNEIO_SUBMODULE_RESULT EQUAL "0")
         "Fix your clone, or pass -DVNEIO_GIT_SUBMODULE=OFF / -DVNEIO_UPDATE_SUBMODULES=OFF if dependencies are provided elsewhere (e.g. 3rd_party).")
 endif()
 
-# Registered in .gitmodules — expected after a successful update
+# Registered in .gitmodules - expected after a successful update
 set(_VNEIO_SUBMODULE_MARKERS
     "${_VNEIO_ROOT_DIR}/cmake/vnecmake/modules/ProjectWarnings.cmake"
     "${_VNEIO_ROOT_DIR}/deps/internal/vnecommon/CMakeLists.txt"
@@ -58,7 +59,7 @@ set(_VNEIO_SUBMODULE_MARKERS
 foreach(_VNEIO_SM ${_VNEIO_SUBMODULE_MARKERS})
     if(NOT EXISTS "${_VNEIO_SM}")
         message(FATAL_ERROR
-            "VneIo submodule tree incomplete — missing:\n  ${_VNEIO_SM}\n"
+            "VneIo submodule tree incomplete - missing:\n  ${_VNEIO_SM}\n"
             "Run from the repo root: git submodule update --init --recursive\n"
             "Or configure with -DVNEIO_GIT_SUBMODULE=OFF (or disable -DVNEIO_UPDATE_SUBMODULES) if you use 3rd_party/ or other layouts.")
     endif()

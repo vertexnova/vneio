@@ -1,14 +1,13 @@
 #pragma once
 /* ---------------------------------------------------------------------
  * Copyright (c) 2025 Ajeet Singh Yadav. All rights reserved.
- * Licensed under the Apache License, Version 2.0 (the "License").
+ * Licensed under the Apache License, Version 2.0 (the "License")
  *
  * Author:    Ajeet Singh Yadav
  * Created:   January 2026
  *
  * Autodoc:   yes
- * ----------------------------------------------------------------------
- */
+ * ---------------------------------------------------------------------- */
 
 #include "vertexnova/io/export.h"
 #include "vertexnova/io/dicom/dicom_loader.h"
@@ -37,6 +36,10 @@ namespace io {
  * @brief Unified asset io: register loaders and load by request.
  *
  * Decode on CPU only; upload to GPU lives in a separate module (e.g. engine).
+ *
+ * @warning Not thread-safe: register loaders during setup, before loading. Load calls reach the registered loader
+ *       instances, which are not thread-safe (see their documentation), so give each thread its own AssetIO or
+ *       serialise the calls.
  */
 class VNEIO_API AssetIO {
    public:

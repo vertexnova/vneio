@@ -1,14 +1,13 @@
 #pragma once
 /* ---------------------------------------------------------------------
  * Copyright (c) 2025 Ajeet Singh Yadav. All rights reserved.
- * Licensed under the Apache License, Version 2.0 (the "License").
+ * Licensed under the Apache License, Version 2.0 (the "License")
  *
  * Author:    Ajeet Singh Yadav
  * Created:   January 2026
  *
  * Autodoc:   yes
- * ----------------------------------------------------------------------
- */
+ * ---------------------------------------------------------------------- */
 
 #include "vertexnova/io/export.h"
 #include "vertexnova/io/asset_loader.h"
@@ -21,7 +20,8 @@ namespace vne::dicom {
 
 /**
  * @file dicom_loader.h
- * @brief DICOM loader interface; implementations (GDCM/DCMTK) selected at link time.
+ * @brief DICOM loader interface. VneIo ships no decoder: implement it yourself (for example on GDCM or DCMTK) and
+ * register it with AssetIO.
  */
 
 /**

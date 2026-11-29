@@ -7,8 +7,7 @@
  * Created:   June 2025
  *
  * Autodoc:   yes
- * ----------------------------------------------------------------------
- */
+ * ---------------------------------------------------------------------- */
 
 #include "vertexnova/io/export.h"
 
@@ -30,6 +29,10 @@ namespace image {
  *
  * Simple interface for 2D images; supports various formats through stb_image
  * across desktop and mobile platforms.
+ *
+ * @warning Not thread-safe for mutation: const members may be called concurrently; anything that changes the image
+ *       (loadFromFile, resize, flipVertically, clear) needs exclusive access. Loading from several
+ *       threads into separate Image objects is safe.
  */
 class VNEIO_API Image {
    public:
@@ -54,18 +57,27 @@ class VNEIO_API Image {
     Image(const uint8_t* data, int width, int height, int channels);
 
     /**
-     * @brief Destructor
-     */
-    ~Image();
-
-    /**
      * @brief Load an image from file
      * @param file_path Path to the image file
      * @param flip_vertically Whether to flip the image vertically after loading
      * (default = true)
+     * @param desired_channels 0 keeps the file's channel count; 1-4 converts while decoding
+     *        (for example 4 expands RGB to RGBA with opaque alpha)
      * @return True if loading succeeded, false otherwise
      */
-    [[nodiscard]] bool loadFromFile(const std::string& file_path, bool flip_vertically = true);
+    [[nodiscard]] bool loadFromFile(const std::string& file_path,
+                                    bool flip_vertically = true,
+                                    int desired_channels = 0);
+
+    /**
+     * @brief Converts the pixels to @p new_channels channels in place.
+     *
+     * 1 = gray, 2 = gray + alpha, 3 = RGB, 4 = RGBA. Adding alpha makes it opaque (255); adding colour channels
+     * to gray replicates it; removing colour channels uses Rec. 601 luma; removing alpha drops it.
+     * Converting to the current channel count is a no-op that succeeds.
+     * @return false (image unchanged) for an empty image or a count outside 1-4.
+     */
+    [[nodiscard]] bool convertChannels(int new_channels);
 
     /**
      * @brief Save the image to a file
@@ -79,25 +91,25 @@ class VNEIO_API Image {
      * @brief Get the raw pixel data
      * @return Pointer to the pixel data
      */
-    [[nodiscard]] const uint8_t* getData() const;
+    [[nodiscard]] const uint8_t* getData() const noexcept;
 
     /**
      * @brief Get the width of the image
      * @return Image width in pixels
      */
-    [[nodiscard]] int getWidth() const;
+    [[nodiscard]] int getWidth() const noexcept;
 
     /**
      * @brief Get the height of the image
      * @return Image height in pixels
      */
-    [[nodiscard]] int getHeight() const;
+    [[nodiscard]] int getHeight() const noexcept;
 
     /**
      * @brief Get the number of color channels
      * @return Number of channels (1=grayscale, 3=RGB, 4=RGBA)
      */
-    [[nodiscard]] int getChannels() const;
+    [[nodiscard]] int getChannels() const noexcept;
 
     /**
      * @brief Resize the image
@@ -116,7 +128,7 @@ class VNEIO_API Image {
      * @brief Check if the image is empty
      * @return True if the image has no data
      */
-    [[nodiscard]] bool isEmpty() const;
+    [[nodiscard]] bool isEmpty() const noexcept;
 
    private:
     /**
@@ -126,9 +138,9 @@ class VNEIO_API Image {
 
    private:
     std::vector<uint8_t> data_;  //!< Raw pixel data
-    int width_;                  //!< Image width in pixels
-    int height_;                 //!< Image height in pixels
-    int channels_;               //!< Image channels (1=grayscale, 3=RGB, 4=RGBA)
+    int width_ = 0;              //!< Image width in pixels
+    int height_ = 0;             //!< Image height in pixels
+    int channels_ = 0;           //!< Image channels (1=grayscale, 3=RGB, 4=RGBA)
 };
 
 /** @brief Canonical CPU image type alias (for AssetIO / upload documentation). */

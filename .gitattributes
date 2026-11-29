@@ -19,3 +19,18 @@ CMakeLists.txt text eol=lf
 # Dependencies: exclude from language stats (Linguist)
 deps/ linguist-vendored
 cmake/vnecmake linguist-vendored
+
+# Binary test data: never normalize line endings (a corrupted byte breaks the fixture)
+*.tar binary
+*.gz binary
+*.tgz binary
+*.bin-gz binary
+*.raw binary
+*.zraw binary
+*.nrrd binary
+*.mha binary
+*.png binary
+*.jpg binary
+*.ttf binary
+*.otf binary
+*.mp4 binary

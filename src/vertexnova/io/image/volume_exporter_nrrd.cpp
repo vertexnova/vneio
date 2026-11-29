@@ -1,9 +1,16 @@
 /* ---------------------------------------------------------------------
  * Copyright (c) 2025 Ajeet Singh Yadav. All rights reserved.
- * Licensed under the Apache License, Version 2.0 (the "License").
+ * Licensed under the Apache License, Version 2.0 (the "License")
  *
- * NRRD exporter (raw encoding only).
- * ----------------------------------------------------------------------
+ * Author:    Ajeet Singh Yadav
+ * Created:   January 2026
+ *
+ * Autodoc:   yes
+ * ---------------------------------------------------------------------- */
+
+/**
+ * @file volume_exporter_nrrd.cpp
+ * @brief NRRD exporter (raw encoding only).
  */
 
 #include "vertexnova/io/image/volume_exporter.h"
@@ -11,24 +18,19 @@
 #include "vertexnova/logging/logging.h"
 
 #include <fstream>
+#include <locale>
+#include <limits>
+#include <iomanip>
 #include <filesystem>
 
 namespace {
 
-CREATE_VNE_LOGGER_CATEGORY("vne.io.image.volume_export_nrrd");
+CREATE_VNE_LOGGER_CATEGORY("vne.io.image.volume_exporter_nrrd")
 
 constexpr int kSpatialDimension3 = 3;
 
-/** Row-major 3×3 direction matrix linear index (0-based row/col). */
-constexpr int directionMatrixIndex(int row, int col) noexcept {
-    return row * kSpatialDimension3 + col;
-}
-
-}  // namespace
-
-namespace vne::image {
-
-namespace {
+using vne::image::Volume;
+using vne::image::VolumePixelType;
 
 void setError(std::string* out_error, const std::string& msg) {
     if (out_error) {
@@ -67,30 +69,32 @@ std::string dirname(const std::string& p) {
 
 }  // namespace
 
+namespace vne::image {
+
 bool exportNrrd(const std::string& nrrd_or_nhdr_path,
                 const Volume& vol,
                 const NrrdExportOptions& opts,
                 std::string* out_error) {
     if (vol.isEmpty()) {
         setError(out_error, "exportNrrd: volume is empty");
-        VNE_LOG_ERROR << "exportNrrd: volume is empty (path=\"" << nrrd_or_nhdr_path << "\")";
+        VNE_LOG_DEBUG << "exportNrrd: volume is empty (path=\"" << nrrd_or_nhdr_path << "\")";
         return false;
     }
     if (vol.components != 1) {
         setError(out_error, "exportNrrd: only scalar volumes (components==1) are supported");
-        VNE_LOG_ERROR << "exportNrrd: components != 1 for \"" << nrrd_or_nhdr_path << "\"";
+        VNE_LOG_DEBUG << "exportNrrd: components != 1 for \"" << nrrd_or_nhdr_path << "\"";
         return false;
     }
     const std::string type = pixelTypeToNrrd(vol.pixel_type);
     if (type == "unknown") {
         setError(out_error, "exportNrrd: unsupported pixel type");
-        VNE_LOG_ERROR << "exportNrrd: unsupported pixel type for \"" << nrrd_or_nhdr_path << "\"";
+        VNE_LOG_DEBUG << "exportNrrd: unsupported pixel type for \"" << nrrd_or_nhdr_path << "\"";
         return false;
     }
 
-    const bool detached = opts.detached_data;
+    const bool is_detached = opts.detached_data;
     const std::string header_ext = std::filesystem::path(nrrd_or_nhdr_path).extension().string();
-    const bool writing_nhdr = (header_ext == ".nhdr" || header_ext == ".NHDR");
+    const bool is_writing_nhdr = (header_ext == ".nhdr" || header_ext == ".NHDR");
 
     // Determine raw payload path/name
     std::string raw_name = opts.detached_data_name;
@@ -104,51 +108,69 @@ bool exportNrrd(const std::string& nrrd_or_nhdr_path,
     std::ofstream h(nrrd_or_nhdr_path, std::ios::binary | std::ios::trunc);
     if (!h) {
         setError(out_error, "exportNrrd: cannot open header for writing");
-        VNE_LOG_ERROR << "exportNrrd: cannot open \"" << nrrd_or_nhdr_path << "\" for writing";
+        VNE_LOG_DEBUG << "exportNrrd: cannot open \"" << nrrd_or_nhdr_path << "\" for writing";
         return false;
     }
-    VNE_LOG_INFO << "exportNrrd: writing \"" << nrrd_or_nhdr_path << "\" dims=" << vol.dims[0] << "x" << vol.dims[1]
-                 << "x" << vol.dims[2];
+    h.imbue(std::locale::classic());  // "." decimal point whatever the global locale
+    h << std::setprecision(std::numeric_limits<float>::max_digits10);
+    VNE_LOG_DEBUG << "exportNrrd: writing \"" << nrrd_or_nhdr_path << "\" dims=" << vol.dims[0] << "x" << vol.dims[1]
+                  << "x" << vol.dims[2];
     h << "NRRD0005\n";
     h << "type: " << type << "\n";
     h << "dimension: " << kSpatialDimension3 << "\n";
     h << "sizes: " << vol.dims[0] << " " << vol.dims[1] << " " << vol.dims[2] << "\n";
     h << "encoding: raw\n";
     h << "endian: little\n";
-    h << "space dimension: " << kSpatialDimension3 << "\n";
+    switch (vol.space) {
+        case AnatomicalSpace::eRAS:
+            h << "space: right-anterior-superior\n";
+            break;
+        case AnatomicalSpace::eLAS:
+            h << "space: left-anterior-superior\n";
+            break;
+        case AnatomicalSpace::eLPS:
+            h << "space: left-posterior-superior\n";
+            break;
+        case AnatomicalSpace::eScannerXYZ:
+            h << "space: scanner-xyz\n";
+            break;
+        case AnatomicalSpace::eUnknown:
+            h << "space dimension: " << kSpatialDimension3 << "\n";  // spec: either `space` or `space dimension`
+            break;
+    }
     // Spacing is encoded in the magnitude of each space direction; Teem rejects spacings + space directions together.
     h << "space origin: (" << vol.origin[0] << "," << vol.origin[1] << "," << vol.origin[2] << ")\n";
     // direction cosines (optional)
-    h << "space directions: (" << vol.direction[directionMatrixIndex(0, 0)] * vol.spacing[0] << ","
-      << vol.direction[directionMatrixIndex(0, 1)] * vol.spacing[0] << ","
-      << vol.direction[directionMatrixIndex(0, 2)] * vol.spacing[0] << ") "
-      << "(" << vol.direction[directionMatrixIndex(1, 0)] * vol.spacing[1] << ","
-      << vol.direction[directionMatrixIndex(1, 1)] * vol.spacing[1] << ","
-      << vol.direction[directionMatrixIndex(1, 2)] * vol.spacing[1] << ") "
-      << "(" << vol.direction[directionMatrixIndex(2, 0)] * vol.spacing[2] << ","
-      << vol.direction[directionMatrixIndex(2, 1)] * vol.spacing[2] << ","
-      << vol.direction[directionMatrixIndex(2, 2)] * vol.spacing[2] << ")\n";
+    h << "space directions: (" << vol.direction[vne::image::volumeDirectionIndex(0, 0)] * vol.spacing[0] << ","
+      << vol.direction[vne::image::volumeDirectionIndex(0, 1)] * vol.spacing[0] << ","
+      << vol.direction[vne::image::volumeDirectionIndex(0, 2)] * vol.spacing[0] << ") "
+      << "(" << vol.direction[vne::image::volumeDirectionIndex(1, 0)] * vol.spacing[1] << ","
+      << vol.direction[vne::image::volumeDirectionIndex(1, 1)] * vol.spacing[1] << ","
+      << vol.direction[vne::image::volumeDirectionIndex(1, 2)] * vol.spacing[1] << ") "
+      << "(" << vol.direction[vne::image::volumeDirectionIndex(2, 0)] * vol.spacing[2] << ","
+      << vol.direction[vne::image::volumeDirectionIndex(2, 1)] * vol.spacing[2] << ","
+      << vol.direction[vne::image::volumeDirectionIndex(2, 2)] * vol.spacing[2] << ")\n";
 
-    if (detached || writing_nhdr) {
+    if (is_detached || is_writing_nhdr) {
         h << "data file: " << raw_name << "\n";
     }
 
     h << "\n";  // blank line terminator
     if (!h) {
         setError(out_error, "exportNrrd: failed while writing header");
-        VNE_LOG_ERROR << "exportNrrd: failed while writing header \"" << nrrd_or_nhdr_path << "\"";
+        VNE_LOG_DEBUG << "exportNrrd: failed while writing header \"" << nrrd_or_nhdr_path << "\"";
         return false;
     }
 
     const size_t bytes = vol.byteCount();
-    if (detached || writing_nhdr) {
+    if (is_detached || is_writing_nhdr) {
         auto st = vne::io::binaryio::writeFile(raw_path, vol.data.data(), bytes);
         if (!st) {
             setError(out_error, "exportNrrd: " + st.message);
-            VNE_LOG_ERROR << "exportNrrd: " << st.message;
+            VNE_LOG_DEBUG << "exportNrrd: " << st.message;
             return false;
         }
-        VNE_LOG_INFO << "exportNrrd: finished \"" << nrrd_or_nhdr_path << "\" (detached raw)";
+        VNE_LOG_DEBUG << "exportNrrd: finished \"" << nrrd_or_nhdr_path << "\" (detached raw)";
         return true;
     }
 
@@ -156,10 +178,10 @@ bool exportNrrd(const std::string& nrrd_or_nhdr_path,
     h.write(reinterpret_cast<const char*>(vol.data.data()), static_cast<std::streamsize>(bytes));
     if (!h) {
         setError(out_error, "exportNrrd: failed while writing payload");
-        VNE_LOG_ERROR << "exportNrrd: failed while writing payload \"" << nrrd_or_nhdr_path << "\"";
+        VNE_LOG_DEBUG << "exportNrrd: failed while writing payload \"" << nrrd_or_nhdr_path << "\"";
         return false;
     }
-    VNE_LOG_INFO << "exportNrrd: finished \"" << nrrd_or_nhdr_path << "\" (attached raw)";
+    VNE_LOG_DEBUG << "exportNrrd: finished \"" << nrrd_or_nhdr_path << "\" (attached raw)";
     return true;
 }
 

@@ -1,18 +1,28 @@
 /* ---------------------------------------------------------------------
  * Copyright (c) 2025 Ajeet Singh Yadav. All rights reserved.
- * Licensed under the Apache License, Version 2.0 (the "License").
+ * Licensed under the Apache License, Version 2.0 (the "License")
  *
- * OBJ exporter.
- * ----------------------------------------------------------------------
+ * Author:    Ajeet Singh Yadav
+ * Created:   January 2026
+ *
+ * Autodoc:   yes
+ * ---------------------------------------------------------------------- */
+
+/**
+ * @file mesh_exporter_obj.cpp
+ * @brief OBJ exporter.
  */
 
 #include "vertexnova/io/mesh/mesh_exporter.h"
 
+#include <cstdint>
+
 #include <fstream>
+#include <locale>
+#include <limits>
+#include <iomanip>
 #include <sstream>
 #include <filesystem>
-
-namespace vne::mesh {
 
 namespace {
 
@@ -34,10 +44,25 @@ void setError(std::string* out_error, const std::string& msg) {
 
 }  // namespace
 
+namespace vne::mesh {
+
 bool exportObj(const std::string& obj_path, const Mesh& mesh, const ObjExportOptions& opts, std::string* out_error) {
     if (mesh.vertices.empty() || mesh.indices.empty()) {
         setError(out_error, "ExportObj: mesh is empty");
         return false;
+    }
+    // Validate before opening the file, so a bad mesh never leaves a half-written OBJ behind.
+    for (const auto& part : mesh.parts) {
+        if (static_cast<std::uint64_t>(part.first_index) + part.index_count > mesh.indices.size()) {
+            setError(out_error, "ExportObj: submesh index range exceeds the index buffer");
+            return false;
+        }
+    }
+    for (const uint32_t index : mesh.indices) {
+        if (index >= mesh.vertices.size()) {
+            setError(out_error, "ExportObj: index refers past the vertex buffer");
+            return false;
+        }
     }
 
     std::ofstream f(obj_path, std::ios::out | std::ios::trunc);
@@ -45,6 +70,8 @@ bool exportObj(const std::string& obj_path, const Mesh& mesh, const ObjExportOpt
         setError(out_error, "ExportObj: cannot open output file");
         return false;
     }
+    f.imbue(std::locale::classic());  // "." decimal point whatever the global locale
+    f << std::setprecision(std::numeric_limits<float>::max_digits10);
 
     const std::string base = stem(obj_path);
     const std::string mtl_name = base + ".mtl";
@@ -60,8 +87,8 @@ bool exportObj(const std::string& obj_path, const Mesh& mesh, const ObjExportOpt
         f << "v " << v.position[0] << " " << v.position[1] << " " << v.position[2] << "\n";
     }
 
-    const bool write_vt = opts.write_texcoords && mesh.has_uv0;
-    if (write_vt) {
+    const bool should_write_texcoords = opts.write_texcoords && mesh.has_uv0;
+    if (should_write_texcoords) {
         for (const auto& v : mesh.vertices) {
             const float u = v.texcoord0[0];
             const float vv = opts.flip_v ? (1.0f - v.texcoord0[1]) : v.texcoord0[1];
@@ -69,8 +96,8 @@ bool exportObj(const std::string& obj_path, const Mesh& mesh, const ObjExportOpt
         }
     }
 
-    const bool write_vn = opts.write_normals && mesh.has_normals;
-    if (write_vn) {
+    const bool should_write_normals = opts.write_normals && mesh.has_normals;
+    if (should_write_normals) {
         for (const auto& v : mesh.vertices) {
             f << "vn " << v.normal[0] << " " << v.normal[1] << " " << v.normal[2] << "\n";
         }
@@ -82,12 +109,12 @@ bool exportObj(const std::string& obj_path, const Mesh& mesh, const ObjExportOpt
         const uint32_t b = i1 + 1;
         const uint32_t c = i2 + 1;
 
-        if (write_vt && write_vn) {
+        if (should_write_texcoords && should_write_normals) {
             f << "f " << a << "/" << a << "/" << a << " " << b << "/" << b << "/" << b << " " << c << "/" << c << "/"
               << c << "\n";
-        } else if (write_vt && !write_vn) {
+        } else if (should_write_texcoords && !should_write_normals) {
             f << "f " << a << "/" << a << " " << b << "/" << b << " " << c << "/" << c << "\n";
-        } else if (!write_vt && write_vn) {
+        } else if (!should_write_texcoords && should_write_normals) {
             f << "f " << a << "//" << a << " " << b << "//" << b << " " << c << "//" << c << "\n";
         } else {
             f << "f " << a << " " << b << " " << c << "\n";

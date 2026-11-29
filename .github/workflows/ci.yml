@@ -8,10 +8,10 @@
 # Autodoc:   yes
 # ----------------------------------------------------------------------
 
-# Stage 1 — Pre-checks: clang-format (gate). Commit-lint warnings only.
-# Stage 2+3 — Build+Test: Linux GCC/Clang/static, ASan, macOS, Windows.
-# Stage 4 — Analysis: clang-tidy (Clang build cache).
-# Stage 5 — CI Gate: single required status for branch protection.
+# Stage 1 - Pre-checks: clang-format (gate). Commit-lint warnings only.
+# Stage 2+3 - Build+Test: Linux GCC/Clang/static, ASan, macOS, Windows.
+# Stage 4 - Analysis: clang-tidy (Clang build cache).
+# Stage 5 - CI Gate: single required status for branch protection.
 
 name: CI
 
@@ -51,7 +51,7 @@ jobs:
           if [[ "$EVENT" == "pull_request" ]]; then
             if [[ "$HEAD_REF" == release-please--* ]]; then
               IS_RELEASE=true
-              echo "Release-please PR detected — skipping builds."
+              echo "Release-please PR detected - skipping builds."
             fi
           fi
           if [[ "$EVENT" == "push" ]]; then
@@ -70,7 +70,7 @@ jobs:
             NON_RELEASE=$(echo "$CHANGED" | grep -vE '^(CHANGELOG\.md|VERSION|\.release-please-manifest\.json|release-please-config\.json)$' || true)
             if [[ "$ACTOR_MATCH" == "true" && -z "$NON_RELEASE" && -n "$CHANGED" ]]; then
               IS_RELEASE=true
-              echo "Release-please merge detected — skipping builds."
+              echo "Release-please merge detected - skipping builds."
             fi
           fi
           echo "is_release=$IS_RELEASE" >> "$GITHUB_OUTPUT"
@@ -95,11 +95,17 @@ jobs:
         run: |
           DIRS=(src include)
           [[ -d tests ]] && DIRS+=(tests)
+          [[ -d examples ]] && DIRS+=(examples)
+          [[ -d ci ]] && DIRS+=(ci)
           find "${DIRS[@]}" \
             -type f \( -name '*.h' -o -name '*.hpp' -o -name '*.cpp' -o -name '*.c' \) \
             -print0 \
           | xargs -0 -r clang-format --dry-run --Werror \
               --style=file --fallback-style=Google
+
+      # No #if in sources (CMake picks files), standard file banners, plain ASCII text.
+      - name: Check sources
+        run: bash scripts/check_sources.sh
 
   commit-lint:
     name: "Pre-checks / commit messages"
@@ -253,6 +259,7 @@ jobs:
             -DVNEIO_LIB_TYPE=shared \
             -DVNEIO_BUILD_TESTS=OFF \
             -DVNEIO_BUILD_MESH=OFF \
+            -DVNEIO_BUILD_VIDEO=ON \
             -DENABLE_IPO=OFF
 
       - name: Build
@@ -366,6 +373,60 @@ jobs:
       - name: Build
         run: cmake --build build/shared/Release --parallel
 
+  build-linux-usd:
+    name: "Build+Test / Linux GCC (USD, vendored Assimp, static)"
+    needs: [detect-release, pre-checks-gate]
+    if: needs.pre-checks-gate.result == 'success' && needs.detect-release.outputs.is_release != 'true'
+    uses: ./.github/workflows/build-reusable.yml
+    with:
+      runner:             ubuntu-latest
+      c_compiler:         gcc
+      cpp_compiler:       g++
+      platform:           linux-usd
+      build_type:         Release
+      lib_type:           static
+      enable_coverage:    false
+      warnings_as_errors: true
+      vendored_assimp:    true
+      extra_cmake_flags:  "-DVNEIO_BUILD_USD=ON"
+    secrets: inherit
+
+  build-linux-video:
+    name: "Build+Test / Linux GCC (video via FFmpeg, shared)"
+    needs: [detect-release, pre-checks-gate]
+    if: needs.pre-checks-gate.result == 'success' && needs.detect-release.outputs.is_release != 'true'
+    uses: ./.github/workflows/build-reusable.yml
+    with:
+      runner:             ubuntu-latest
+      c_compiler:         gcc
+      cpp_compiler:       g++
+      platform:           linux-video
+      build_type:         Release
+      lib_type:           shared
+      enable_coverage:    false
+      warnings_as_errors: true
+      install_ffmpeg:     true
+      extra_cmake_flags:  "-DVNEIO_BUILD_VIDEO=ON -DVNEIO_VIDEO_BACKEND=ffmpeg"
+    secrets: inherit
+
+  build-linux-tsan:
+    name: "Build+Test / Linux ThreadSanitizer (video via FFmpeg)"
+    needs: [detect-release, pre-checks-gate]
+    if: needs.pre-checks-gate.result == 'success' && needs.detect-release.outputs.is_release != 'true'
+    uses: ./.github/workflows/build-reusable.yml
+    with:
+      runner:             ubuntu-latest
+      c_compiler:         clang
+      cpp_compiler:       clang++
+      platform:           linux-tsan
+      build_type:         Debug
+      lib_type:           static
+      enable_coverage:    false
+      warnings_as_errors: true
+      install_ffmpeg:     true
+      extra_cmake_flags:  "-DENABLE_TSAN=ON -DENABLE_IPO=OFF -DVNEIO_BUILD_VIDEO=ON -DVNEIO_VIDEO_BACKEND=ffmpeg"
+    secrets: inherit
+
   build-linux-asan:
     name: "Build+Test / Linux ASan+UBSan"
     needs: [detect-release, pre-checks-gate]
@@ -408,8 +469,11 @@ jobs:
             build-linux-clang-Release-
             build-linux-clang-
 
-      - name: Install clang, clang-tidy, Assimp
-        run: sudo apt-get update -qq && sudo apt-get install -y build-essential cmake clang clang-tidy libassimp-dev
+      - name: Install clang, clang-tidy, Assimp, FFmpeg
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y build-essential cmake clang clang-tidy libassimp-dev jq \
+            libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libavdevice-dev
 
       - name: Configure CMake (refresh compile_commands)
         run: |
@@ -420,22 +484,28 @@ jobs:
             -DCMAKE_CXX_COMPILER=clang++ \
             -DVNEIO_CI=ON \
             -DVNEIO_BUILD_TESTS=ON \
+            -DVNEIO_BUILD_VIDEO=ON \
+            -DVNEIO_VIDEO_BACKEND=ffmpeg \
             -DVNEIO_LIB_TYPE=shared \
             -DENABLE_IPO=OFF \
             -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
           cmake --build build/shared/Release --config Release --parallel
 
+      # Every translation unit of this build (the compile database) plus the headers under src/. Files for other
+      # platforms (Windows camera, Web, AVFoundation) or the no-zlib variant are not compiled here, and clang-tidy
+      # cannot parse them without their SDK headers.
       - name: Run clang-tidy
         run: |
-          find src -type f \( -name '*.cpp' -o -name '*.h' \) -print0 \
-            | xargs -0 -r clang-tidy -p build/shared/Release \
-                --warnings-as-errors='*'
+          { jq -r '.[].file' build/shared/Release/compile_commands.json | grep -F "$PWD/src/" || true
+            find "$PWD/src" -type f -name '*.h'; } \
+            | sort -u | tr '\n' '\0' \
+            | xargs -0 -r clang-tidy -p build/shared/Release --warnings-as-errors='*'
 
       - name: Write clang-tidy summary
         if: always()
         run: |
           echo "## clang-tidy" >> "$GITHUB_STEP_SUMMARY"
-          echo "Analyzed \`src/\` with \`build/shared/Release/compile_commands.json\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "Analyzed the \`src/\` files of \`build/shared/Release/compile_commands.json\` (FFmpeg video on) and the \`src/\` headers" >> "$GITHUB_STEP_SUMMARY"
 
   ci-gate:
     name: "CI Gate"
@@ -447,6 +517,9 @@ jobs:
       - build-linux-gcc
       - build-linux-clang
       - build-linux-clang-static
+      - build-linux-usd
+      - build-linux-video
+      - build-linux-tsan
       - build-linux-asan
       - build-macos
       - build-windows
@@ -464,6 +537,9 @@ jobs:
             "build-linux-gcc=${{ needs.build-linux-gcc.result }}"
             "build-linux-clang=${{ needs.build-linux-clang.result }}"
             "build-linux-clang-static=${{ needs.build-linux-clang-static.result }}"
+            "build-linux-usd=${{ needs.build-linux-usd.result }}"
+            "build-linux-video=${{ needs.build-linux-video.result }}"
+            "build-linux-tsan=${{ needs.build-linux-tsan.result }}"
             "build-linux-asan=${{ needs.build-linux-asan.result }}"
             "build-macos=${{ needs.build-macos.result }}"
             "build-windows=${{ needs.build-windows.result }}"
@@ -497,6 +573,9 @@ jobs:
           echo "| build-linux-gcc | ${{ needs.build-linux-gcc.result }} |" >> "$GITHUB_STEP_SUMMARY"
           echo "| build-linux-clang | ${{ needs.build-linux-clang.result }} |" >> "$GITHUB_STEP_SUMMARY"
           echo "| build-linux-clang-static | ${{ needs.build-linux-clang-static.result }} |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| build-linux-usd | ${{ needs.build-linux-usd.result }} |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| build-linux-video | ${{ needs.build-linux-video.result }} |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| build-linux-tsan | ${{ needs.build-linux-tsan.result }} |" >> "$GITHUB_STEP_SUMMARY"
           echo "| build-linux-asan | ${{ needs.build-linux-asan.result }} |" >> "$GITHUB_STEP_SUMMARY"
           echo "| build-macos | ${{ needs.build-macos.result }} |" >> "$GITHUB_STEP_SUMMARY"
           echo "| build-windows | ${{ needs.build-windows.result }} |" >> "$GITHUB_STEP_SUMMARY"
