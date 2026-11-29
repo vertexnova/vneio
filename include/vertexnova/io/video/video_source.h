@@ -11,16 +11,44 @@
 
 /**
  * @file video_source.h
- * @brief Interface of a video file or camera that produces RGBA frames.
+ * @brief Video files and cameras as RGBA frames: VideoFrame, IVideoSource and the factory for this build's backend.
+ *
+ * The backend is chosen by CMake (VNEIO_VIDEO_BACKEND): AVFoundation on Apple platforms, the HTML video element
+ * under Emscripten, FFmpeg elsewhere when it is found, otherwise a source that always fails to open.
  */
 
 #include "vertexnova/io/export.h"
-#include "vertexnova/io/video/video_frame.h"
 
+#include <cstdint>
+#include <memory>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace vne::io::video {
+
+/** Largest frame side accepted from any backend; larger frames are dropped. */
+inline constexpr std::uint32_t kMaxVideoFrameSide = 16384U;
+
+/** @brief A decoded frame: @c width x @c height pixels, 4 bytes each (R, G, B, A), top row first, no row padding. */
+struct VideoFrame {
+    std::uint32_t width = 0;
+    std::uint32_t height = 0;
+    std::vector<std::uint8_t> rgba;  //!< width * height * 4 bytes.
+    /**
+     * Presentation time in seconds: position in the file for file sources, or time since the camera started for
+     * live sources. 0 when the backend cannot say.
+     */
+    double timestamp_s = 0.0;
+
+    /** @brief True when the buffer holds exactly width * height RGBA pixels and the size is within limits. */
+    [[nodiscard]] bool isValid() const noexcept {
+        if (width == 0U || height == 0U || width > kMaxVideoFrameSide || height > kMaxVideoFrameSide) {
+            return false;
+        }
+        return rgba.size() == static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * 4U;
+    }
+};
 
 /**
  * @class IVideoSource
@@ -52,5 +80,14 @@ class VNEIO_API IVideoSource {
     [[nodiscard]] virtual bool isOpen() const noexcept = 0;
     [[nodiscard]] virtual bool isPlaying() const noexcept = 0;
 };
+
+/** @brief A new source using this build's backend. */
+[[nodiscard]] VNEIO_API std::unique_ptr<IVideoSource> createVideoSource();
+
+/** @brief A source that fails every open (for platforms or tests without a backend). */
+[[nodiscard]] VNEIO_API std::unique_ptr<IVideoSource> createNullVideoSource();
+
+/** @brief Name of the backend behind createVideoSource(): "ffmpeg", "avfoundation", "web" or "null". */
+[[nodiscard]] VNEIO_API const char* videoBackendName() noexcept;
 
 }  // namespace vne::io::video

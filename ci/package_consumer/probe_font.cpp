@@ -15,8 +15,7 @@
 
 #include "probes.h"
 
-#include "vertexnova/io/font/msdf_atlas_loader.h"
-#include "vertexnova/io/font/ttf_sdf_baker.h"
+#include "vertexnova/io/font/font_atlas.h"
 
 #include <string>
 

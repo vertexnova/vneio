@@ -18,7 +18,7 @@
 #include "vertexnova/io/image/mhd_loader.h"
 #include "vertexnova/io/image/stb_image_loader.h"
 #include "vertexnova/io/mesh/assimp_loader.h"
-#include "common/test_paths.h"
+#include "test_support.h"
 
 #include <filesystem>
 

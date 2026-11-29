@@ -14,6 +14,7 @@
  * @brief Gzip/zlib decompression API (implemented by compression_zlib.cpp or, without zlib, compression_none.cpp).
  */
 
+#include "vertexnova/io/common/binary_io.h"
 #include "vertexnova/io/export.h"
 #include "vertexnova/io/load_request.h"
 
@@ -41,8 +42,22 @@ inline constexpr std::uint64_t kDefaultMaxDecompressedBytes = 16ULL * 1024ULL * 
     std::span<const std::uint8_t> compressed, std::uint64_t max_output_bytes = kDefaultMaxDecompressedBytes);
 
 /** @brief Read a file and gzip-decompress its contents (see @ref decompressGzip for @p max_output_bytes). */
-[[nodiscard]] VNEIO_API LoadResult<std::vector<std::uint8_t>> decompressGzipFile(
-    const std::string& path, std::uint64_t max_output_bytes = kDefaultMaxDecompressedBytes);
+[[nodiscard]] inline LoadResult<std::vector<std::uint8_t>> decompressGzipFile(
+    const std::string& path, std::uint64_t max_output_bytes = kDefaultMaxDecompressedBytes) {
+    LoadResult<std::vector<std::uint8_t>> result;
+    std::vector<std::uint8_t> file_bytes;
+    const Status read_status = binaryio::readFile(path, file_bytes);
+    if (!read_status.ok()) {
+        result.status = read_status;
+        result.status.subsystem = "Compression";
+        return result;
+    }
+    result = decompressGzip(file_bytes, max_output_bytes);
+    if (!result.ok()) {
+        result.status.path = path;
+    }
+    return result;
+}
 
 /**
  * @brief Inflates a zlib or gzip stream into exactly @p expected_bytes bytes.

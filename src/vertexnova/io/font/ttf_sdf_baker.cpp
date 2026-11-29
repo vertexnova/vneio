@@ -16,7 +16,7 @@
  * clash with another copy of stb_truetype in the same program.
  */
 
-#include "vertexnova/io/font/ttf_sdf_baker.h"
+#include "vertexnova/io/font/font_atlas.h"
 
 #include "vertexnova/io/common/binary_io.h"
 #include "vertexnova/io/common/status.h"

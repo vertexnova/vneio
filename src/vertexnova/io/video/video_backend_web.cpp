@@ -9,12 +9,12 @@
  * ---------------------------------------------------------------------- */
 
 /**
- * @file web_video_source.cpp
- * @brief Browser video source: an HTMLVideoElement read back through an offscreen 2-D canvas.
+ * @file video_backend_web.cpp
+ * @brief Browser video backend, also defining createVideoSource() for VNEIO_VIDEO_BACKEND=web: an HTMLVideoElement read back through an offscreen 2-D canvas.
  *        Compiled only when targeting Emscripten (CMake selects this file).
  */
 
-#include "web_video_source.h"
+#include "vertexnova/io/video/video_source.h"
 
 #include "vertexnova/logging/logging.h"
 
@@ -25,7 +25,7 @@
 #include <vector>
 
 namespace {
-CREATE_VNE_LOGGER_CATEGORY("vne.io.video.web_video_source")
+CREATE_VNE_LOGGER_CATEGORY("vne.io.video.web")
 
 // ---------------------------------------------------------------------------
 // JS glue. All browser state lives on a single `globalThis.__vneVid` object:
@@ -201,6 +201,42 @@ EM_JS(int, vneWebVideoReadFrame, (std::uint8_t* dst, int capacity), {
 
 namespace vne::io::video {
 
+namespace {
+/** @brief HTMLVideoElement-backed source for the wasm target. */
+class WebVideoSource final : public IVideoSource {
+   public:
+    WebVideoSource() = default;
+    ~WebVideoSource() override;
+
+    WebVideoSource(const WebVideoSource&) = delete;
+    WebVideoSource& operator=(const WebVideoSource&) = delete;
+    WebVideoSource(WebVideoSource&&) noexcept = default;
+    WebVideoSource& operator=(WebVideoSource&&) noexcept = default;
+
+    [[nodiscard]] bool openFile(const std::string& path) override;
+    [[nodiscard]] bool openCamera() override;
+    void close() override;
+
+    void play() override;
+    void pause() override;
+
+    [[nodiscard]] std::optional<VideoFrame> pollFrame() override;
+
+    [[nodiscard]] bool isOpen() const noexcept override;
+    [[nodiscard]] bool isPlaying() const noexcept override;
+
+   private:
+    /** @return false if the JS camera request was denied (clears open_). */
+    [[nodiscard]] bool syncCameraState() const;
+
+    // Mutable: getUserMedia completes asynchronously and may update these from const queries.
+    mutable bool open_ = false;
+    mutable bool playing_ = false;
+    mutable bool camera_pending_ = false;
+    VideoFrame frame_;  //!< Reused destination buffer to avoid per-frame reallocation.
+};
+
+
 WebVideoSource::~WebVideoSource() {
     close();
 }
@@ -339,6 +375,16 @@ std::optional<VideoFrame> WebVideoSource::pollFrame() {
     frame_.height = static_cast<std::uint32_t>(h);
     frame_.timestamp_s = static_cast<double>(vneWebVideoTimeMs()) / 1000.0;
     return std::move(frame_);
+}
+
+}  // namespace
+
+std::unique_ptr<IVideoSource> createVideoSource() {
+    return std::make_unique<WebVideoSource>();
+}
+
+const char* videoBackendName() noexcept {
+    return "web";
 }
 
 }  // namespace vne::io::video

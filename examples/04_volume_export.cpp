@@ -10,7 +10,7 @@
 
 /**
  * @file 04_volume_export.cpp
- * @brief Example 04: Volume export round-trip — synthesise a volume and prove it survives all four export / reload
+ * @brief Example 04: Volume export round-trip - synthesise a volume and prove it survives all four export / reload
  * paths. Paths: .nrrd (attached); .nhdr + .raw (detached NRRD); .mhd + .raw; .mha (inline MHD).
  */
 
@@ -60,7 +60,7 @@ static bool verifyRoundTrip(const vne::image::Volume& src, const vne::image::Vol
 int runVolumeExportExample() {
     LoggingGuard logging_guard;
 
-    // ── Build reference volume ────────────────────────────────────────────────
+    // -- Build reference volume ------------------------------------------------
     printSection("Build synthetic 4x4x4 uint16 volume");
     vne::image::Volume src;
     src.dims[0] = src.dims[1] = src.dims[2] = 4;
@@ -92,7 +92,7 @@ int runVolumeExportExample() {
         return 1;
     }
 
-    // ── Variant 1: .nrrd attached ─────────────────────────────────────────────
+    // -- Variant 1: .nrrd attached ---------------------------------------------
     printSection("Variant 1: NRRD attached (.nrrd)");
     {
         const std::string path = tmpPath("vneio_ex04_v1.nrrd");
@@ -114,7 +114,7 @@ int runVolumeExportExample() {
         printVolumeInfo(loaded, "loaded (nrrd attached)");
     }
 
-    // ── Variant 2: .nhdr + .raw detached ──────────────────────────────────────
+    // -- Variant 2: .nhdr + .raw detached --------------------------------------
     printSection("Variant 2: NRRD detached (.nhdr + .raw)");
     {
         const std::string path = tmpPath("vneio_ex04_v2.nhdr");
@@ -137,7 +137,7 @@ int runVolumeExportExample() {
         printVolumeInfo(loaded, "loaded (nrrd detached)");
     }
 
-    // ── Variant 3: .mhd + .raw ────────────────────────────────────────────────
+    // -- Variant 3: .mhd + .raw ------------------------------------------------
     printSection("Variant 3: MHD + .raw");
     {
         const std::string path = tmpPath("vneio_ex04_v3.mhd");
@@ -159,7 +159,7 @@ int runVolumeExportExample() {
         printVolumeInfo(loaded, "loaded (mhd + raw)");
     }
 
-    // ── Variant 4: .mha inline ────────────────────────────────────────────────
+    // -- Variant 4: .mha inline ------------------------------------------------
     printSection("Variant 4: MHA inline (.mha)");
     {
         const std::string path = tmpPath("vneio_ex04_v4.mha");
@@ -182,7 +182,7 @@ int runVolumeExportExample() {
         printVolumeInfo(loaded, "loaded (mha inline)");
     }
 
-    VNE_LOG_INFO << "04_volume_export: done — all 4 round-trip variants passed.";
+    VNE_LOG_INFO << "04_volume_export: done - all 4 round-trip variants passed.";
     return 0;
 }
 

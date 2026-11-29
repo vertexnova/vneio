@@ -9,13 +9,11 @@
  * ---------------------------------------------------------------------- */
 
 /**
- * @file video_null_test.cpp
- * @brief Video API tests that need no media backend: VideoFrame validity, the null source and the factory.
+ * @file video_test.cpp
+ * @brief Video API that needs no media backend: VideoFrame validity, the null source and the factory.
  */
 
-#include "vertexnova/io/video/video_frame.h"
 #include "vertexnova/io/video/video_source.h"
-#include "vertexnova/io/video/video_source_factory.h"
 
 #include <cstdint>
 #include <string>
@@ -23,6 +21,7 @@
 #include <gtest/gtest.h>
 
 using namespace vne::io::video;
+using vne::io::test::TempDirTest;
 
 TEST(VideoFrameTest, ValidityRequiresExactSizeAndSaneDimensions) {
     VideoFrame f;

@@ -57,7 +57,7 @@ done < <(find include src tests examples ci \( -name '*.h' -o -name '*.cpp' -o -
 
 # 3. Plain ASCII ------------------------------------------------------------------------------------------
 # LC_ALL=C makes every byte above 127 a non-printable character for grep.
-ascii_hits="$(git ls-files include src tests examples ci scripts cmake/*.in cmake/*.cmake CMakeLists.txt README.md \
+ascii_hits="$(git ls-files -co --exclude-standard include src tests examples ci scripts cmake/*.in cmake/*.cmake CMakeLists.txt README.md \
     CONTRIBUTING.md CODING_GUIDELINES.md docs .github testdata/*/README.md deps/external/*/README.md 2>/dev/null \
     | grep -v -E '\.(png|ttf|mp4|nrrd|mhd|mha|raw|zraw|tar|gz|stl|ply|usd|json)$|\.bin-gz$' \
     | while IFS= read -r f; do

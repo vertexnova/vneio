@@ -10,7 +10,7 @@
 
 /**
  * @file 07_performance.cpp
- * @brief Example 07: Load-time performance benchmark — volume (NRRD + MHD), image (PNG), and mesh (OBJ) loaders
+ * @brief Example 07: Load-time performance benchmark - volume (NRRD + MHD), image (PNG), and mesh (OBJ) loaders
  * measured with synthetic data.
  */
 
@@ -38,20 +38,20 @@ namespace vne::io::examples {
 
 int runPerformanceExample();
 
-// ── Benchmark parameters ──────────────────────────────────────────────────────
+// -- Benchmark parameters ------------------------------------------------------
 
 static constexpr int kVolumeReps = 10;
 static constexpr int kImageReps = 10;
 static constexpr int kMeshReps = 5;
 
-// Volume: 64×64×64 uint16 — 512 KB
+// Volume: 64x64x64 uint16 - 512 KB
 static constexpr int kVolDim = 64;
 static constexpr int kImgWidth = 512;
 static constexpr int kImgHeight = 512;
 static constexpr int kImgChannels = 4;  // RGBA
-static constexpr int kMeshGrid = 100;   // 100×100 quads → ~10k verts, ~20k triangles
+static constexpr int kMeshGrid = 100;   // 100x100 quads -> ~10k verts, ~20k triangles
 
-// ── Synthetic data builders ───────────────────────────────────────────────────
+// -- Synthetic data builders ---------------------------------------------------
 
 static vne::image::Volume makeSyntheticVolume() {
     vne::image::Volume v;
@@ -69,7 +69,7 @@ static vne::image::Volume makeSyntheticVolume() {
     return v;
 }
 
-// Build a flat N×N quad grid exported to OBJ so Assimp can load it.
+// Build a flat NxN quad grid exported to OBJ so Assimp can load it.
 static vne::mesh::Mesh makeSyntheticMesh(int n = kMeshGrid) {
     vne::mesh::Mesh mesh;
     const int vcnt = (n + 1) * (n + 1);
@@ -119,7 +119,7 @@ static vne::mesh::Mesh makeSyntheticMesh(int n = kMeshGrid) {
     return mesh;
 }
 
-// ── Main entry point ──────────────────────────────────────────────────────────
+// -- Main entry point ----------------------------------------------------------
 
 int runPerformanceExample() {
     LoggingGuard logging_guard;
@@ -131,7 +131,7 @@ int runPerformanceExample() {
     VNE_LOG_INFO << "  mesh:   " << kMeshGrid << "x" << kMeshGrid << " grid = " << ((kMeshGrid + 1) * (kMeshGrid + 1))
                  << " verts  " << (kMeshGrid * kMeshGrid * 2) << " triangles";
 
-    // ── Prepare synthetic volume files ────────────────────────────────────────
+    // -- Prepare synthetic volume files ----------------------------------------
     const vne::image::Volume src_vol = makeSyntheticVolume();
     const std::string nrrd_path = tmpPath("vneio_bench_vol.nrrd");
     const std::string mha_path = tmpPath("vneio_bench_vol.mha");
@@ -151,7 +151,7 @@ int runPerformanceExample() {
     }
     const std::size_t vol_bytes = src_vol.byteCount();
 
-    // ── Prepare synthetic PNG ─────────────────────────────────────────────────
+    // -- Prepare synthetic PNG -------------------------------------------------
     const std::string png_path = tmpPath("vneio_bench_img.png");
     {
         // Build raw RGBA buffer: gradient pattern
@@ -169,11 +169,11 @@ int runPerformanceExample() {
         }
         vne::image::Image img(pixels.data(), kImgWidth, kImgHeight, kImgChannels);
         if (!check(img.saveToFile(png_path), ("save synthetic PNG: " + png_path).c_str())) {
-            VNE_LOG_WARN << "PNG save failed — skipping image benchmark (stb_image write may be unavailable)";
+            VNE_LOG_WARN << "PNG save failed - skipping image benchmark (stb_image write may be unavailable)";
         }
     }
 
-    // ── Prepare synthetic OBJ ─────────────────────────────────────────────────
+    // -- Prepare synthetic OBJ -------------------------------------------------
     const std::string obj_path = tmpPath("vneio_bench_mesh.obj");
     {
         const vne::mesh::Mesh src_mesh = makeSyntheticMesh();
@@ -190,7 +190,7 @@ int runPerformanceExample() {
                      << " triangles";
     }
 
-    // ── Section 1: Volume NRRD ────────────────────────────────────────────────
+    // -- Section 1: Volume NRRD ------------------------------------------------
     printSection("Benchmark 1: NrrdLoader (N=" + std::to_string(kVolumeReps) + ")");
     {
         vne::image::NrrdLoader loader;
@@ -201,7 +201,7 @@ int runPerformanceExample() {
         reportBench("NrrdLoader", times, vol_bytes);
     }
 
-    // ── Section 2: Volume MHD/MHA ─────────────────────────────────────────────
+    // -- Section 2: Volume MHD/MHA ---------------------------------------------
     printSection("Benchmark 2: MhdLoader inline .mha (N=" + std::to_string(kVolumeReps) + ")");
     {
         vne::image::MhdLoader loader;
@@ -212,7 +212,7 @@ int runPerformanceExample() {
         reportBench("MhdLoader (.mha)", times, vol_bytes);
     }
 
-    // ── Section 3: Image PNG ──────────────────────────────────────────────────
+    // -- Section 3: Image PNG --------------------------------------------------
     printSection("Benchmark 3: StbImageLoader PNG (N=" + std::to_string(kImageReps) + ")");
     {
         vne::image::StbImageLoader loader;
@@ -224,7 +224,7 @@ int runPerformanceExample() {
         req.uri = png_path;
         auto probe = loader.loadImage(req);
         if (!probe.ok()) {
-            VNE_LOG_WARN << "PNG not available (" << errorCodeName(probe.status.code) << ") — skipping image benchmark";
+            VNE_LOG_WARN << "PNG not available (" << errorCodeName(probe.status.code) << ") - skipping image benchmark";
         } else {
             auto times = timeN(kImageReps, [&] {
                 vne::image::Image img;
@@ -234,8 +234,8 @@ int runPerformanceExample() {
         }
     }
 
-    // ── Section 4: Mesh baseline ──────────────────────────────────────────────
-    printSection("Benchmark 4: AssimpLoader OBJ — default options (N=" + std::to_string(kMeshReps) + ")");
+    // -- Section 4: Mesh baseline ----------------------------------------------
+    printSection("Benchmark 4: AssimpLoader OBJ - default options (N=" + std::to_string(kMeshReps) + ")");
     std::size_t mesh_vertex_count = 0;
     std::size_t mesh_triangle_count = 0;
     {
@@ -256,8 +256,8 @@ int runPerformanceExample() {
         reportBench("AssimpLoader OBJ (default)", times);
     }
 
-    // ── Section 5: Mesh with expensive post-processing ────────────────────────
-    printSection("Benchmark 5: AssimpLoader OBJ — normalize + barycentrics (N=" + std::to_string(kMeshReps) + ")");
+    // -- Section 5: Mesh with expensive post-processing ------------------------
+    printSection("Benchmark 5: AssimpLoader OBJ - normalize + barycentrics (N=" + std::to_string(kMeshReps) + ")");
     {
         vne::mesh::AssimpLoader loader;
         vne::mesh::AssimpLoaderOptions opts;
@@ -275,7 +275,7 @@ int runPerformanceExample() {
         reportBench("AssimpLoader OBJ (normalize+barycentrics)", times);
     }
 
-    // ── Section 6: AssetIO registry dispatch overhead ─────────────────────────
+    // -- Section 6: AssetIO registry dispatch overhead -------------------------
     printSection("Benchmark 6: AssetIO registry dispatch vs direct load (N=" + std::to_string(kVolumeReps) + ")");
     {
         // Direct load
@@ -301,7 +301,7 @@ int runPerformanceExample() {
             std::accumulate(registry_times.begin(), registry_times.end(), 0.0) / registry_times.size();
         double overhead_pct = (registry_avg - direct_avg) / direct_avg * 100.0;
         VNE_LOG_INFO << "  registry dispatch overhead: " << std::fixed << std::setprecision(1) << overhead_pct << "%"
-                     << "  (expected ~0 — dominated by I/O)";
+                     << "  (expected ~0 - dominated by I/O)";
     }
 
     VNE_LOG_INFO << "07_performance: done.";

@@ -15,7 +15,7 @@
 
 #include "probes.h"
 
-#include "vertexnova/io/video/video_source_factory.h"
+#include "vertexnova/io/video/video_source.h"
 
 bool probeVideo(const std::string& testdata, std::string& report) {
     const auto source = vne::io::video::createVideoSource();

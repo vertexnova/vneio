@@ -10,7 +10,7 @@
 
 /**
  * @file 06_asset_registry.cpp
- * @brief Example 06: Unified AssetIO registry — register all loaders and load all three asset types through a single
+ * @brief Example 06: Unified AssetIO registry - register all loaders and load all three asset types through a single
  * interface. Demonstrates the LoadResult<T> pattern and error code handling.
  */
 
@@ -33,7 +33,7 @@ int runAssetRegistryExample();
 int runAssetRegistryExample() {
     LoggingGuard logging_guard;
 
-    // ── Build registry ────────────────────────────────────────────────────────
+    // -- Build registry --------------------------------------------------------
     printSection("Build AssetIO registry");
     vne::io::AssetIO registry;
     registry.registerImageLoader(std::make_unique<vne::image::StbImageLoader>());
@@ -41,7 +41,7 @@ int runAssetRegistryExample() {
     registry.registerVolumeLoader(std::make_unique<vne::image::MhdLoader>());
     registry.registerMeshLoader(std::make_unique<vne::mesh::AssimpLoader>());
 
-    // ── Load image ────────────────────────────────────────────────────────────
+    // -- Load image ------------------------------------------------------------
     printSection("Load image via registry");
     {
         vne::io::LoadRequest req;
@@ -57,14 +57,14 @@ int runAssetRegistryExample() {
             VNE_LOG_INFO << "  image: " << result.value.getWidth() << "x" << result.value.getHeight()
                          << " ch=" << result.value.getChannels();
         } else if (result.status.code == vne::io::ErrorCode::eFileNotFound) {
-            VNE_LOG_WARN << "testdata not found — continuing with remaining sections";
+            VNE_LOG_WARN << "testdata not found - continuing with remaining sections";
         } else {
             VNE_LOG_ERROR << "unexpected error loading image";
             return 1;
         }
     }
 
-    // ── Load volume ───────────────────────────────────────────────────────────
+    // -- Load volume -----------------------------------------------------------
     printSection("Load volume via registry");
     {
         vne::io::LoadRequest req;
@@ -82,14 +82,14 @@ int runAssetRegistryExample() {
             }
             printVolumeInfo(result.value);
         } else if (result.status.code == vne::io::ErrorCode::eFileNotFound) {
-            VNE_LOG_WARN << "testdata not found — continuing";
+            VNE_LOG_WARN << "testdata not found - continuing";
         } else {
             VNE_LOG_ERROR << "unexpected error loading volume";
             return 1;
         }
     }
 
-    // ── Load mesh ─────────────────────────────────────────────────────────────
+    // -- Load mesh -------------------------------------------------------------
     printSection("Load mesh via registry");
     {
         vne::io::LoadRequest req;
@@ -104,14 +104,14 @@ int runAssetRegistryExample() {
             }
             printMeshInfo(result.value);
         } else if (result.status.code == vne::io::ErrorCode::eFileNotFound) {
-            VNE_LOG_WARN << "testdata not found — continuing";
+            VNE_LOG_WARN << "testdata not found - continuing";
         } else {
             VNE_LOG_ERROR << "unexpected error loading mesh";
             return 1;
         }
     }
 
-    // ── LoadResult<T> pattern demo ────────────────────────────────────────────
+    // -- LoadResult<T> pattern demo --------------------------------------------
     printSection("LoadResult<T> pattern: ok() gate before value access");
     {
         vne::io::LoadRequest req;
@@ -121,7 +121,7 @@ int runAssetRegistryExample() {
         auto result = registry.loadVolume(req);
         // Always gate on ok() before accessing .value
         if (result.ok()) {
-            VNE_LOG_ERROR << "expected failure but got ok — something is wrong";
+            VNE_LOG_ERROR << "expected failure but got ok - something is wrong";
             return 1;
         }
         if (!check(!result.ok(), "result.ok()==false for missing file")) {
@@ -131,7 +131,7 @@ int runAssetRegistryExample() {
                      << "  msg=" << result.status.message;
     }
 
-    // ── Negative: file not found ──────────────────────────────────────────────
+    // -- Negative: file not found ----------------------------------------------
     printSection("Negative: eFileNotFound for missing image");
     {
         vne::io::LoadRequest req;
@@ -145,7 +145,7 @@ int runAssetRegistryExample() {
         VNE_LOG_INFO << "  code=" << errorCodeName(result.status.code);
     }
 
-    // ── Negative: unsupported format ──────────────────────────────────────────
+    // -- Negative: unsupported format ------------------------------------------
     printSection("Negative: eUnsupportedFormat when no loader matches");
     {
         // Build a registry with no loaders
@@ -165,7 +165,7 @@ int runAssetRegistryExample() {
         VNE_LOG_INFO << "  code=" << errorCodeName(result.status.code);
     }
 
-    // ── Negative: unsupported format for mesh ─────────────────────────────────
+    // -- Negative: unsupported format for mesh ---------------------------------
     printSection("Negative: eUnsupportedFormat for mesh in empty registry");
     {
         vne::io::AssetIO empty_registry;

@@ -9,12 +9,12 @@
  * ---------------------------------------------------------------------- */
 
 /**
- * @file avfoundation_video_source.mm
- * @brief AVFoundation video source: AVAssetReader for files (decoded on the polling thread) and
+ * @file video_backend_avfoundation.mm
+ * @brief AVFoundation video backend, also defining createVideoSource() for VNEIO_VIDEO_BACKEND=avfoundation: AVAssetReader for files (decoded on the polling thread) and
  *        AVCaptureSession for the camera (frames arrive on a capture queue).
  */
 
-#include "avfoundation_video_source.h"
+#include "vertexnova/io/video/video_source.h"
 
 #include "vertexnova/logging/logging.h"
 
@@ -37,7 +37,7 @@
 #import <CoreMedia/CoreMedia.h>
 #import <CoreVideo/CoreVideo.h>
 
-CREATE_VNE_LOGGER_CATEGORY("vne.io.video.avfoundation_video_source")
+CREATE_VNE_LOGGER_CATEGORY("vne.io.video.avfoundation")
 
 @interface VneVideoCaptureDelegate : NSObject <AVCaptureVideoDataOutputSampleBufferDelegate>
 @property(nonatomic, assign) void* owner;
@@ -110,7 +110,38 @@ namespace {
     return true;
 }
 
-}  // namespace
+/**
+ * @brief Decodes local video files and captures the default webcam via AVFoundation.
+ * @note Available on macOS / iOS builds only. The header stays ObjC-free.
+ */
+class AvFoundationVideoSource final : public IVideoSource {
+   public:
+    AvFoundationVideoSource();
+    ~AvFoundationVideoSource() override;
+
+    AvFoundationVideoSource(const AvFoundationVideoSource&) = delete;
+    AvFoundationVideoSource& operator=(const AvFoundationVideoSource&) = delete;
+    AvFoundationVideoSource(AvFoundationVideoSource&&) noexcept;
+    AvFoundationVideoSource& operator=(AvFoundationVideoSource&&) noexcept;
+
+    [[nodiscard]] bool openFile(const std::string& path) override;
+    [[nodiscard]] bool openCamera() override;
+    void close() override;
+
+    void play() override;
+    void pause() override;
+
+    [[nodiscard]] std::optional<VideoFrame> pollFrame() override;
+
+    [[nodiscard]] bool isOpen() const noexcept override;
+    [[nodiscard]] bool isPlaying() const noexcept override;
+
+   private:
+    struct Impl;
+    /** ObjC capture delegate bridge (defined in `.mm`). */
+    friend struct AvFoundationVideoCaptureBridge;
+    std::unique_ptr<Impl> impl_;
+};
 
 struct AvFoundationVideoSource::Impl {
     enum class Mode {
@@ -390,7 +421,7 @@ bool AvFoundationVideoSource::openCamera() {
 
         VneVideoCaptureDelegate* delegate = [[VneVideoCaptureDelegate alloc] init];
         delegate.owner = impl_.get();
-        dispatch_queue_t queue = dispatch_queue_create("vne.io.video.avfoundation_video_source.capture", DISPATCH_QUEUE_SERIAL);
+        dispatch_queue_t queue = dispatch_queue_create("vne.io.video.avfoundation.capture", DISPATCH_QUEUE_SERIAL);
         [output setSampleBufferDelegate:delegate queue:queue];
 
         impl_->session = session;
@@ -507,6 +538,16 @@ bool AvFoundationVideoSource::isOpen() const noexcept {
 
 bool AvFoundationVideoSource::isPlaying() const noexcept {
     return impl_ != nullptr && impl_->is_playing.load();
+}
+
+}  // namespace
+
+std::unique_ptr<IVideoSource> createVideoSource() {
+    return std::make_unique<AvFoundationVideoSource>();
+}
+
+const char* videoBackendName() noexcept {
+    return "avfoundation";
 }
 
 }  // namespace vne::io::video

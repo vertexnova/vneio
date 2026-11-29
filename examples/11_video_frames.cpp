@@ -16,7 +16,7 @@
 #include "example_utils.h"
 
 #include "vertexnova/io/image/image.h"
-#include "vertexnova/io/video/video_source_factory.h"
+#include "vertexnova/io/video/video_source.h"
 
 #include <chrono>
 #include <string>

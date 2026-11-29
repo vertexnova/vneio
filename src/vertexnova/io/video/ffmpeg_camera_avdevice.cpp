@@ -9,8 +9,11 @@
  * ---------------------------------------------------------------------- */
 
 /**
- * @file ffmpeg_camera_v4l2.cpp
- * @brief Linux camera through FFmpeg's v4l2 input.
+ * @file ffmpeg_camera_avdevice.cpp
+ * @brief Camera through a libavdevice input (v4l2 on Linux, avfoundation on macOS).
+ *
+ * CMake defines VNEIO_FFMPEG_CAMERA_FORMAT (the input name) and VNEIO_FFMPEG_CAMERA_URL (the default device)
+ * for this file, so one source serves every platform that only needs those two strings.
  */
 
 #include "ffmpeg_camera.h"
@@ -26,7 +29,7 @@ void registerCameraDevices() {
 }
 
 CameraSpec defaultCameraSpec() {
-    return {"v4l2", {"/dev/video0"}};
+    return {VNEIO_FFMPEG_CAMERA_FORMAT, {VNEIO_FFMPEG_CAMERA_URL}};
 }
 
 }  // namespace vne::io::video::detail

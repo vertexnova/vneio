@@ -17,10 +17,9 @@
  * in the direction of "too many frames".
  */
 
-#include "common/test_paths.h"
+#include "test_support.h"
 #include "vertexnova/io/image/image.h"
 #include "vertexnova/io/video/video_source.h"
-#include "vertexnova/io/video/video_source_factory.h"
 
 #include <algorithm>
 #include <chrono>

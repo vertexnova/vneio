@@ -50,10 +50,10 @@
                     <mxGeometry x="1120" y="65" width="160" height="60" as="geometry"/>
                 </mxCell>
 
-                        <mxCell id="font_pub" value="font/&#10;font_atlas.h, msdf_atlas_loader.h, ttf_sdf_baker.h" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#3A3A3C;strokeColor=#E8622A;fontColor=#E8E8E8;fontSize=11;" vertex="1" parent="bg_pub">
+                        <mxCell id="font_pub" value="font/&#10;font_atlas.h (model, msdf loader, baker)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#3A3A3C;strokeColor=#E8622A;fontColor=#E8E8E8;fontSize=11;" vertex="1" parent="bg_pub">
           <mxGeometry x="365" y="155" width="220" height="55" as="geometry"/>
         </mxCell>
-        <mxCell id="video_pub" value="video/ (opt-in)&#10;video_source.h, video_source_factory.h, video_frame.h" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#3A3A3C;strokeColor=#E8622A;fontColor=#E8E8E8;fontSize=11;" vertex="1" parent="bg_pub">
+        <mxCell id="video_pub" value="video/ (opt-in)&#10;video_source.h (frame, interface, factory)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#3A3A3C;strokeColor=#E8622A;fontColor=#E8E8E8;fontSize=11;" vertex="1" parent="bg_pub">
           <mxGeometry x="620" y="155" width="240" height="55" as="geometry"/>
         </mxCell>
         <mxCell id="font_cpp" value="font/ (atlas, msdf loader, ttf baker)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#3A3A3C;strokeColor=#E8622A;fontColor=#E8E8E8;fontSize=11;" vertex="1" parent="bg_impl">

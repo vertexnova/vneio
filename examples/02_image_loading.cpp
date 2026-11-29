@@ -29,13 +29,13 @@ int runImageLoadingExample() {
 
     const std::string tex_path = std::string(VNEIO_TESTDATA_DIR) + "/textures/sample.png";
 
-    // ── Load via Image class ──────────────────────────────────────────────────
+    // -- Load via Image class --------------------------------------------------
     printSection("Load image from file");
     {
         vne::image::Image img;
         bool ok = img.loadFromFile(tex_path);
         if (!check(ok, ("loadFromFile: " + tex_path).c_str())) {
-            VNE_LOG_WARN << "testdata not found — skipping further image tests";
+            VNE_LOG_WARN << "testdata not found - skipping further image tests";
             return 0;  // soft skip when testdata absent
         }
         if (!check(!img.isEmpty(), "image is not empty")) {
@@ -59,7 +59,7 @@ int runImageLoadingExample() {
                      << "  bytes=" << (img.getWidth() * img.getHeight() * img.getChannels());
     }
 
-    // ── Constructor from file path ────────────────────────────────────────────
+    // -- Constructor from file path --------------------------------------------
     printSection("Construct Image from file path");
     {
         vne::image::Image img(tex_path);
@@ -68,7 +68,7 @@ int runImageLoadingExample() {
         }
     }
 
-    // ── Resize + save + reload ────────────────────────────────────────────────
+    // -- Resize + save + reload ------------------------------------------------
     printSection("Resize to 128x128 and save");
     {
         vne::image::Image img;
@@ -104,7 +104,7 @@ int runImageLoadingExample() {
         VNE_LOG_INFO << "  reloaded channels=" << reloaded.getChannels();
     }
 
-    // ── Flip vertically ───────────────────────────────────────────────────────
+    // -- Flip vertically -------------------------------------------------------
     printSection("Flip vertically");
     {
         vne::image::Image img;
@@ -117,7 +117,7 @@ int runImageLoadingExample() {
         }
     }
 
-    // ── image_utils raw API ───────────────────────────────────────────────────
+    // -- image_utils raw API ---------------------------------------------------
     printSection("image_utils raw load / free");
     {
         int w = 0, h = 0, c = 0;
@@ -142,7 +142,7 @@ int runImageLoadingExample() {
         }
     }
 
-    // ── Construct from raw data ───────────────────────────────────────────────
+    // -- Construct from raw data -----------------------------------------------
     printSection("Construct Image from raw data buffer");
     {
         constexpr int kWidth = 4;
@@ -168,7 +168,7 @@ int runImageLoadingExample() {
         }
     }
 
-    // ── Error path: non-existent file ─────────────────────────────────────────
+    // -- Error path: non-existent file -----------------------------------------
     printSection("Error path: non-existent file");
     {
         vne::image::Image img;

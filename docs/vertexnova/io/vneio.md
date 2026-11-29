@@ -203,8 +203,8 @@ auto volume = io.loadVolume(LoadRequest{AssetType::eVolume, "ct.nrrd"});
 | `dicom/dicom_series.h` | `DicomSeries` struct. |
 | `image/volume_utils.h` | `computeValueRange`, `windowToUint8`, `resolveVolumeArchiveVariant`, `volume_presets` (Stanford CThead / MRbrain, BrainWeb). |
 | `mesh/mesh_utils.h` | `smoothNormals`, `filterByMaterial` / `extractMaterial` / `excludeMaterials`, `recomputeBounds`. |
-| `font/font_atlas.h`, `font/msdf_atlas_loader.h`, `font/ttf_sdf_baker.h` | Font atlas data model, msdf-atlas-gen loader, TTF SDF baker. |
-| `video/video_source.h`, `video/video_source_factory.h`, `video/video_frame.h` | Video file and camera source producing RGBA frames. |
+| `font/font_atlas.h` | Font atlas data model, msdf-atlas-gen loader, TTF SDF baker. |
+| `video/video_source.h` | Video file and camera source producing RGBA frames. |
 | `version.h` | Generated: `VNEIO_VERSION_STRING`, `kVersionMajor/Minor/Patch`. |
 
 ## Quick start
@@ -324,7 +324,7 @@ Third-party code and where it comes from:
 | FFmpeg (video, optional) | System install or `FFMPEG_ROOT`. LGPL (or GPL, depending on how it was built): link it dynamically. |
 | vnelogging, vnecommon | A parent's targets if present; else `deps/internal`. |
 
-**Backends are chosen by CMake, not by `#if`.** Optional behaviour is a different `.cpp` file, for example `compression_zlib.cpp` / `compression_none.cpp`, one `video_factory_<backend>.cpp`, and one `ffmpeg_camera_<platform>.cpp`. The only header with preprocessor conditionals is `export.h`; `scripts/check_sources.sh` enforces this (plus file banners and plain-ASCII text) in CI.
+**Backends are chosen by CMake, not by `#if`.** Optional behaviour is a different `.cpp` file, for example `compression_zlib.cpp` / `compression_none.cpp`, one `video_backend_<name>.cpp`, and one `ffmpeg_camera_<platform>.cpp`. The only header with preprocessor conditionals is `export.h`; `scripts/check_sources.sh` enforces this (plus file banners and plain-ASCII text) in CI.
 
 ## API documentation (Doxygen)
 

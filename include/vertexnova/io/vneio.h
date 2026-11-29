@@ -46,11 +46,7 @@
 #include "vertexnova/io/image/volume_exporter.h"
 #include "vertexnova/io/image/volume_utils.h"
 #include "vertexnova/io/font/font_atlas.h"
-#include "vertexnova/io/font/msdf_atlas_loader.h"
-#include "vertexnova/io/font/ttf_sdf_baker.h"
-#include "vertexnova/io/video/video_frame.h"
 #include "vertexnova/io/video/video_source.h"
-#include "vertexnova/io/video/video_source_factory.h"
 
 // DICOM (interface only; no decoder is built in, register your own IDicomLoader)
 #include "vertexnova/io/dicom/dicom_series.h"

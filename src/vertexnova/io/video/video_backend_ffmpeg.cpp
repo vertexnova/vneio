@@ -9,11 +9,12 @@
  * ---------------------------------------------------------------------- */
 
 /**
- * @file ffmpeg_video_source.cpp
- * @brief FFmpeg video source: a worker thread decodes, pollFrame() takes the newest due frame.
+ * @file video_backend_ffmpeg.cpp
+ * @brief FFmpeg video backend: a worker thread decodes, pollFrame() takes the newest due frame. Defines
+ *        createVideoSource() for builds configured with VNEIO_VIDEO_BACKEND=ffmpeg.
  */
 
-#include "ffmpeg_video_source.h"
+#include "vertexnova/io/video/video_source.h"
 
 #include "ffmpeg_camera.h"
 #include "vertexnova/logging/logging.h"
@@ -42,7 +43,7 @@ extern "C" {
 #include <libswscale/swscale.h>
 }
 
-CREATE_VNE_LOGGER_CATEGORY("vne.io.video.ffmpeg_video_source")
+CREATE_VNE_LOGGER_CATEGORY("vne.io.video.ffmpeg")
 
 namespace vne::io::video {
 
@@ -61,7 +62,32 @@ namespace {
            && static_cast<std::uint32_t>(height) <= kMaxVideoFrameSide;
 }
 
-}  // namespace
+/**
+ * @brief Decodes local video files and captures the default camera with FFmpeg.
+ * @note The camera needs libavdevice; without it openCamera() fails with a warning.
+ */
+class FfmpegVideoSource final : public IVideoSource {
+   public:
+    FfmpegVideoSource();
+    ~FfmpegVideoSource() override;
+    FfmpegVideoSource(const FfmpegVideoSource&) = delete;
+    FfmpegVideoSource& operator=(const FfmpegVideoSource&) = delete;
+    FfmpegVideoSource(FfmpegVideoSource&&) noexcept;
+    FfmpegVideoSource& operator=(FfmpegVideoSource&&) noexcept;
+
+    [[nodiscard]] bool openFile(const std::string& path) override;
+    [[nodiscard]] bool openCamera() override;
+    void close() override;
+    void play() override;
+    void pause() override;
+    [[nodiscard]] std::optional<VideoFrame> pollFrame() override;
+    [[nodiscard]] bool isOpen() const noexcept override;
+    [[nodiscard]] bool isPlaying() const noexcept override;
+
+   private:
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
+};
 
 struct FfmpegVideoSource::Impl {
     enum class Mode {
@@ -619,6 +645,16 @@ bool FfmpegVideoSource::isOpen() const noexcept {
 
 bool FfmpegVideoSource::isPlaying() const noexcept {
     return impl_ != nullptr && impl_->is_playing.load();
+}
+
+}  // namespace
+
+std::unique_ptr<IVideoSource> createVideoSource() {
+    return std::make_unique<FfmpegVideoSource>();
+}
+
+const char* videoBackendName() noexcept {
+    return "ffmpeg";
 }
 
 }  // namespace vne::io::video

@@ -10,7 +10,7 @@
 
 /**
  * @file 03_volume_loading.cpp
- * @brief Example 03: 3D volume load via NRRD and MHD loaders — metadata inspection, metadata validation, and voxel data
+ * @brief Example 03: 3D volume load via NRRD and MHD loaders - metadata inspection, metadata validation, and voxel data
  * access.
  */
 
@@ -64,7 +64,7 @@ static void voxelMinMaxU16(const vne::image::Volume& v, uint16_t& out_min, uint1
 int runVolumeLoadingExample() {
     LoggingGuard logging_guard;
 
-    // ── NRRD loader: small3d.nrrd ─────────────────────────────────────────────
+    // -- NRRD loader: small3d.nrrd ---------------------------------------------
     printSection("Load small3d.nrrd via NrrdLoader");
     {
         const std::string path = std::string(VNEIO_TESTDATA_DIR) + "/volumes/small3d.nrrd";
@@ -72,7 +72,7 @@ int runVolumeLoadingExample() {
         vne::image::Volume vol;
         bool ok = loader.load(path, vol);
         if (!ok) {
-            VNE_LOG_WARN << "small3d.nrrd not found: " << loader.getLastError() << " — skipping NRRD tests";
+            VNE_LOG_WARN << "small3d.nrrd not found: " << loader.getLastError() << " - skipping NRRD tests";
         } else {
             printVolumeInfo(vol, "small3d.nrrd");
             if (!check(!vol.isEmpty(), "volume is not empty")) {
@@ -103,13 +103,13 @@ int runVolumeLoadingExample() {
         }
     }
 
-    // ── NRRD loader: an-hist.nrrd (if present) ────────────────────────────────
+    // -- NRRD loader: an-hist.nrrd (if present) --------------------------------
     printSection("Load an-hist.nrrd via NrrdLoader (optional)");
     {
         const std::string path = std::string(VNEIO_TESTDATA_DIR) + "/volumes/an-hist.nrrd";
         std::ifstream probe(path);
         if (!probe.good()) {
-            VNE_LOG_INFO << "  an-hist.nrrd not present — skipping";
+            VNE_LOG_INFO << "  an-hist.nrrd not present - skipping";
         } else {
             probe.close();
             vne::image::NrrdLoader loader;
@@ -128,13 +128,13 @@ int runVolumeLoadingExample() {
         }
     }
 
-    // ── NRRD loader via LoadRequest (IVolumeLoader interface) ─────────────────
+    // -- NRRD loader via LoadRequest (IVolumeLoader interface) -----------------
     printSection("NrrdLoader via LoadRequest interface");
     {
         const std::string path = std::string(VNEIO_TESTDATA_DIR) + "/volumes/small3d.nrrd";
         std::ifstream probe(path);
         if (!probe.good()) {
-            VNE_LOG_INFO << "  small3d.nrrd not present — skipping LoadRequest test";
+            VNE_LOG_INFO << "  small3d.nrrd not present - skipping LoadRequest test";
         } else {
             probe.close();
             vne::image::NrrdLoader loader;
@@ -152,10 +152,10 @@ int runVolumeLoadingExample() {
         }
     }
 
-    // ── Synthetic MHD: write then load ────────────────────────────────────────
-    printSection("Synthetic MHD file — write then load via MhdLoader");
+    // -- Synthetic MHD: write then load ----------------------------------------
+    printSection("Synthetic MHD file - write then load via MhdLoader");
     {
-        // Build a minimal 3×3×3 uint8 volume
+        // Build a minimal 3x3x3 uint8 volume
         vne::image::Volume src;
         src.dims[0] = src.dims[1] = src.dims[2] = 3;
         src.spacing[0] = 0.5f;
@@ -200,13 +200,13 @@ int runVolumeLoadingExample() {
         }
     }
 
-    // ── MhdLoader via LoadRequest interface ───────────────────────────────────
+    // -- MhdLoader via LoadRequest interface -----------------------------------
     printSection("MhdLoader via LoadRequest interface");
     {
         const std::string mhd_path = tmpPath("vneio_ex03_synth.mhd");
         std::ifstream probe(mhd_path);
         if (!probe.good()) {
-            VNE_LOG_INFO << "  synthetic MHD not present — skipping LoadRequest test";
+            VNE_LOG_INFO << "  synthetic MHD not present - skipping LoadRequest test";
         } else {
             probe.close();
             vne::image::MhdLoader loader;
@@ -221,7 +221,7 @@ int runVolumeLoadingExample() {
         }
     }
 
-    // ── Error path: non-existent file ─────────────────────────────────────────
+    // -- Error path: non-existent file -----------------------------------------
     printSection("Error path: non-existent volume file");
     {
         vne::image::NrrdLoader loader;

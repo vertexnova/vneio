@@ -481,7 +481,6 @@ endif()
 # =============================================================================
 if(VNEIO_BUILD_IMAGE)
     set(_vneio_image_sources
-        src/vertexnova/io/common/compression_common.cpp
         src/vertexnova/io/image/image.cpp
         src/vertexnova/io/image/nrrd_loader.cpp
         src/vertexnova/io/image/mhd_loader.cpp
@@ -530,7 +529,6 @@ endif()
 if(VNEIO_BUILD_FONT AND TARGET vneio_image)
     add_library(vneio_font ${_VNEIO_LIB_KIND}
         src/vertexnova/io/font/font_atlas.cpp
-        src/vertexnova/io/font/msdf_atlas_loader.cpp
         src/vertexnova/io/font/ttf_sdf_baker.cpp
     )
     vneio_configure_component(vneio_font io::font)
@@ -584,31 +582,32 @@ if(VNEIO_BUILD_VIDEO)
     message(STATUS "VneIo video: backend ${_vneio_video_backend}")
     set(VNEIO_VIDEO_BACKEND_SELECTED "${_vneio_video_backend}" CACHE INTERNAL "Video backend compiled into vneio_video")
 
-    set(_vneio_video_sources
-        src/vertexnova/io/video/null_video_source.cpp
-        src/vertexnova/io/video/video_factory_${_vneio_video_backend}.cpp
-    )
-    if(_vneio_video_backend STREQUAL "ffmpeg")
-        # Camera support: the input device depends on the platform and needs libavdevice.
-        if(NOT VNEIO_FFMPEG_HAS_AVDEVICE)
-            set(_vneio_camera_file ffmpeg_camera_none.cpp)
-        elseif(WIN32)
-            set(_vneio_camera_file ffmpeg_camera_dshow.cpp)
-        elseif(_vneio_apple)
-            set(_vneio_camera_file ffmpeg_camera_avfoundation.cpp)
-        elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-            set(_vneio_camera_file ffmpeg_camera_v4l2.cpp)
-        else()
-            set(_vneio_camera_file ffmpeg_camera_none.cpp)
-        endif()
-        list(APPEND _vneio_video_sources
-            src/vertexnova/io/video/ffmpeg_video_source.cpp
-            src/vertexnova/io/video/${_vneio_camera_file})
-    elseif(_vneio_video_backend STREQUAL "avfoundation")
+    set(_vneio_video_sources src/vertexnova/io/video/video_source.cpp)
+    if(_vneio_video_backend STREQUAL "avfoundation")
         enable_language(OBJCXX)
-        list(APPEND _vneio_video_sources src/vertexnova/io/video/avfoundation_video_source.mm)
-    elseif(_vneio_video_backend STREQUAL "web")
-        list(APPEND _vneio_video_sources src/vertexnova/io/video/web_video_source.cpp)
+        list(APPEND _vneio_video_sources src/vertexnova/io/video/video_backend_avfoundation.mm)
+    else()
+        list(APPEND _vneio_video_sources src/vertexnova/io/video/video_backend_${_vneio_video_backend}.cpp)
+    endif()
+    if(_vneio_video_backend STREQUAL "ffmpeg")
+        # Camera support: the libavdevice input depends on the platform; without libavdevice there is none.
+        set(_vneio_camera_file ffmpeg_camera_none.cpp)
+        set(_vneio_camera_format "")
+        set(_vneio_camera_url "")
+        if(VNEIO_FFMPEG_HAS_AVDEVICE)
+            if(WIN32)
+                set(_vneio_camera_file ffmpeg_camera_dshow.cpp)
+            elseif(_vneio_apple)
+                set(_vneio_camera_file ffmpeg_camera_avdevice.cpp)
+                set(_vneio_camera_format "avfoundation")
+                set(_vneio_camera_url "0")
+            elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+                set(_vneio_camera_file ffmpeg_camera_avdevice.cpp)
+                set(_vneio_camera_format "v4l2")
+                set(_vneio_camera_url "/dev/video0")
+            endif()
+        endif()
+        list(APPEND _vneio_video_sources src/vertexnova/io/video/${_vneio_camera_file})
     endif()
 
     add_library(vneio_video ${_VNEIO_LIB_KIND} ${_vneio_video_sources})
@@ -616,6 +615,10 @@ if(VNEIO_BUILD_VIDEO)
     if(_vneio_video_backend STREQUAL "ffmpeg")
         target_include_directories(vneio_video SYSTEM PRIVATE "${VNEIO_FFMPEG_INCLUDE_DIR}")
         target_link_libraries(vneio_video PRIVATE ${VNEIO_FFMPEG_LIBRARIES})
+        if(_vneio_camera_file STREQUAL "ffmpeg_camera_avdevice.cpp")
+            set_source_files_properties(src/vertexnova/io/video/ffmpeg_camera_avdevice.cpp PROPERTIES
+                COMPILE_DEFINITIONS "VNEIO_FFMPEG_CAMERA_FORMAT=\"${_vneio_camera_format}\";VNEIO_FFMPEG_CAMERA_URL=\"${_vneio_camera_url}\"")
+        endif()
         if(WIN32)
             set_source_files_properties(src/vertexnova/io/video/ffmpeg_camera_dshow.cpp PROPERTIES
                 COMPILE_DEFINITIONS "WIN32_LEAN_AND_MEAN;NOMINMAX")
@@ -624,7 +627,7 @@ if(VNEIO_BUILD_VIDEO)
     elseif(_vneio_video_backend STREQUAL "avfoundation")
         target_link_libraries(vneio_video PRIVATE "-framework AVFoundation" "-framework CoreMedia"
                               "-framework CoreVideo" "-framework Foundation")
-        set_source_files_properties(src/vertexnova/io/video/avfoundation_video_source.mm PROPERTIES
+        set_source_files_properties(src/vertexnova/io/video/video_backend_avfoundation.mm PROPERTIES
             COMPILE_OPTIONS "-fobjc-arc")
     endif()
     add_library(vne::io::video ALIAS vneio_video)

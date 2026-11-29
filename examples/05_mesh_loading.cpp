@@ -10,7 +10,7 @@
 
 /**
  * @file 05_mesh_loading.cpp
- * @brief Example 05: Mesh load via AssimpLoader — geometry inspection, AABB, vertex attributes, OBJ export + reload
+ * @brief Example 05: Mesh load via AssimpLoader - geometry inspection, AABB, vertex attributes, OBJ export + reload
  * round-trip, error path.
  */
 
@@ -31,14 +31,14 @@ int runMeshLoadingExample() {
 
     const std::string stl_path = std::string(VNEIO_TESTDATA_DIR) + "/meshes/minimal.stl";
 
-    // ── Load via loadFile() ───────────────────────────────────────────────────
+    // -- Load via loadFile() ---------------------------------------------------
     printSection("Load minimal.stl via AssimpLoader::loadFile");
     {
         vne::mesh::AssimpLoader loader;
         vne::mesh::Mesh mesh;
         bool ok = loader.loadFile(stl_path, mesh);
         if (!ok) {
-            VNE_LOG_WARN << "minimal.stl not found: " << loader.getLastError() << " — skipping mesh tests";
+            VNE_LOG_WARN << "minimal.stl not found: " << loader.getLastError() << " - skipping mesh tests";
             return 0;  // soft skip when testdata absent
         }
         printMeshInfo(mesh, "minimal.stl");
@@ -56,7 +56,7 @@ int runMeshLoadingExample() {
         }
     }
 
-    // ── Load with explicit options ────────────────────────────────────────────
+    // -- Load with explicit options --------------------------------------------
     printSection("Load with AssimpLoaderOptions (normals on, no normalize)");
     {
         vne::mesh::AssimpLoader loader;
@@ -79,7 +79,7 @@ int runMeshLoadingExample() {
         }
     }
 
-    // ── Load via LoadRequest ──────────────────────────────────────────────────
+    // -- Load via LoadRequest --------------------------------------------------
     printSection("Load via IMeshLoader LoadRequest interface");
     {
         vne::mesh::AssimpLoader loader;
@@ -97,7 +97,7 @@ int runMeshLoadingExample() {
         VNE_LOG_INFO << "  vertices=" << result.value.getVertexCount();
     }
 
-    // ── AABB sanity check ─────────────────────────────────────────────────────
+    // -- AABB sanity check -----------------------------------------------------
     printSection("AABB sanity check");
     {
         vne::mesh::AssimpLoader loader;
@@ -117,7 +117,7 @@ int runMeshLoadingExample() {
         }
     }
 
-    // ── OBJ export + reload round-trip ────────────────────────────────────────
+    // -- OBJ export + reload round-trip ----------------------------------------
     printSection("OBJ export round-trip");
     {
         vne::mesh::AssimpLoader loader;
@@ -152,7 +152,7 @@ int runMeshLoadingExample() {
         }
     }
 
-    // ── Extension support ─────────────────────────────────────────────────────
+    // -- Extension support -----------------------------------------------------
     printSection("isExtensionSupported");
     {
         vne::mesh::AssimpLoader loader;
@@ -167,7 +167,7 @@ int runMeshLoadingExample() {
         }
     }
 
-    // ── Error path: non-existent file ─────────────────────────────────────────
+    // -- Error path: non-existent file -----------------------------------------
     printSection("Error path: non-existent file");
     {
         vne::mesh::AssimpLoader loader;

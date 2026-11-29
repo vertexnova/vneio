@@ -16,7 +16,7 @@
 
 #include "vertexnova/io/mesh/assimp_loader.h"
 #include "vertexnova/io/mesh/mesh.h"
-#include "common/test_paths.h"
+#include "test_support.h"
 
 #include <filesystem>
 #include <string>

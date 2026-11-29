@@ -10,7 +10,7 @@
 
 /**
  * @file 01_library_info.cpp
- * @brief Example 01: Library info — supported formats, pixel types, loader instantiation.
+ * @brief Example 01: Library info - supported formats, pixel types, loader instantiation.
  * Verifies linkage; no file I/O required.
  */
 
@@ -30,7 +30,7 @@ int runLibraryInfoExample();
 int runLibraryInfoExample() {
     LoggingGuard logging_guard;
 
-    // ── Image formats ─────────────────────────────────────────────────────────
+    // -- Image formats ---------------------------------------------------------
     printSection("Image Formats (StbImageLoader)");
     {
         vne::image::StbImageLoader loader;
@@ -42,7 +42,7 @@ int runLibraryInfoExample() {
         }
     }
 
-    // ── Volume formats ────────────────────────────────────────────────────────
+    // -- Volume formats --------------------------------------------------------
     printSection("Volume Formats");
     {
         vne::image::NrrdLoader nrrd;
@@ -63,7 +63,7 @@ int runLibraryInfoExample() {
         }
     }
 
-    // ── Mesh formats ──────────────────────────────────────────────────────────
+    // -- Mesh formats ----------------------------------------------------------
     printSection("Mesh Formats (AssimpLoader)");
     {
         vne::mesh::AssimpLoader loader;
@@ -75,8 +75,8 @@ int runLibraryInfoExample() {
         }
     }
 
-    // ── VolumePixelType table ─────────────────────────────────────────────────
-    printSection("VolumePixelType — bytes per voxel");
+    // -- VolumePixelType table -------------------------------------------------
+    printSection("VolumePixelType - bytes per voxel");
     {
         using T = vne::image::VolumePixelType;
         const T types[] =
@@ -86,7 +86,7 @@ int runLibraryInfoExample() {
         }
     }
 
-    // ── ErrorCode table ───────────────────────────────────────────────────────
+    // -- ErrorCode table -------------------------------------------------------
     printSection("ErrorCode values");
     {
         const ErrorCode codes[] = {ErrorCode::eOk,
@@ -112,7 +112,7 @@ int runLibraryInfoExample() {
         }
     }
 
-    // ── Default Volume geometry ───────────────────────────────────────────────
+    // -- Default Volume geometry -----------------------------------------------
     printSection("Default Volume (zero-constructed)");
     {
         vne::image::Volume v;
