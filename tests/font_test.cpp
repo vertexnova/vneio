@@ -501,8 +501,8 @@ TEST(TtfBaker, RejectsBadOptions) {
     EXPECT_EQ(code([](SdfBakeOptions& o) { o.ranges.clear(); }), ErrorCode::eInvalidArgument);
     EXPECT_EQ(code([](SdfBakeOptions& o) { o.ranges = {{10, 5}}; }), ErrorCode::eInvalidArgument);
     EXPECT_EQ(code([](SdfBakeOptions& o) { o.ranges = {{0, 0x110000}}; }), ErrorCode::eInvalidArgument);
-    EXPECT_EQ(code([](SdfBakeOptions& o) { o.ranges = {{0, 30000}}; }),
-              ErrorCode::eInvalidArgument);  // over 20000 codepoints
+    // More than 20000 codepoints.
+    EXPECT_EQ(code([](SdfBakeOptions& o) { o.ranges = {{0, 30000}}; }), ErrorCode::eInvalidArgument);
 }
 
 TEST(TtfBaker, AtlasTooSmallForTheGlyphsIsReported) {

@@ -209,9 +209,7 @@ TEST(VideoDecode, FailedOpenLeavesNothingOpen) {
     EXPECT_FALSE(source->isOpen());
 
     const fs::path junk = fs::temp_directory_path() / "vneio_not_a_video.mp4";
-    {
-        std::ofstream(junk, std::ios::binary) << "this is definitely not a video file, just text";
-    }
+    { std::ofstream(junk, std::ios::binary) << "this is definitely not a video file, just text"; }
     EXPECT_FALSE(source->openFile(junk.string()));
     EXPECT_FALSE(source->isOpen());
     EXPECT_FALSE(source->pollFrame().has_value());
