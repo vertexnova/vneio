@@ -7,6 +7,7 @@
 #include "vertexnova/io/export.h"
 #include "vertexnova/io/load_request.h"
 
+#include <cstddef>
 #include <cstdint>
 #include <span>
 #include <string>
@@ -16,14 +17,32 @@ namespace vne {
 namespace io {
 namespace compression {
 
+/** Default output cap for decompressGzip / decompressGzipFile when the caller does not know the size (16 GiB). */
+inline constexpr std::uint64_t kDefaultMaxDecompressedBytes = 16ULL * 1024ULL * 1024ULL * 1024ULL;
+
 /**
- * @brief Decompress a gzip stream (including .gz and .bin-gz payloads).
+ * @brief Decompress a gzip stream (including .gz and .bin-gz payloads) of unknown output size.
+ *
+ * Prefer @ref inflateExact when the output size is known. Output beyond @p max_output_bytes is refused with
+ * eDataCorrupt before it is stored, so a small "zip bomb" cannot make this allocate more than that.
  * @return Decompressed bytes or error status when ZLIB is unavailable or data is invalid.
  */
-[[nodiscard]] VNEIO_API LoadResult<std::vector<std::uint8_t>> decompressGzip(std::span<const std::uint8_t> compressed);
+[[nodiscard]] VNEIO_API LoadResult<std::vector<std::uint8_t>> decompressGzip(
+    std::span<const std::uint8_t> compressed, std::uint64_t max_output_bytes = kDefaultMaxDecompressedBytes);
 
-/** @brief Read a file and gzip-decompress its contents. */
-[[nodiscard]] VNEIO_API LoadResult<std::vector<std::uint8_t>> decompressGzipFile(const std::string& path);
+/** @brief Read a file and gzip-decompress its contents (see @ref decompressGzip for @p max_output_bytes). */
+[[nodiscard]] VNEIO_API LoadResult<std::vector<std::uint8_t>> decompressGzipFile(
+    const std::string& path, std::uint64_t max_output_bytes = kDefaultMaxDecompressedBytes);
+
+/**
+ * @brief Inflates a zlib or gzip stream into exactly @p expected_bytes bytes.
+ *
+ * The output buffer is sized from @p expected_bytes (which the caller has already checked), so a "zip bomb" cannot
+ * make this allocate or write more. The stream must end exactly there: fewer bytes give eDataTruncated, more give
+ * eDataCorrupt. Without zlib support this returns eNotImplemented.
+ */
+[[nodiscard]] VNEIO_API LoadResult<std::vector<std::uint8_t>> inflateExact(std::span<const std::uint8_t> compressed,
+                                                                           std::size_t expected_bytes);
 
 /** @brief True when vneio was built with ZLIB gzip support. */
 [[nodiscard]] VNEIO_API bool gzipSupported() noexcept;

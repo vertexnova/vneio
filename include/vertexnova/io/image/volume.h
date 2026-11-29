@@ -18,6 +18,7 @@
 #include <cstring>
 #include <span>
 #include <type_traits>
+#include <string>
 #include <vector>
 
 namespace vne {
@@ -27,6 +28,39 @@ namespace image {
  * @file volume.h
  * @brief 3D volume type for medical/imaging data (dimensions, spacing, origin, pixel type, buffer).
  */
+
+/**
+ * @enum AnatomicalSpace
+ * @brief Patient coordinate system in which a volume's origin and direction are expressed.
+ *
+ * The same scan has different coordinates in different systems: DICOM uses LPS (+x toward the patient's
+ * left, +y toward posterior, +z toward superior), NIfTI and 3D Slicer use RAS. A volume whose system is
+ * unknown cannot be placed correctly next to other data, so loaders record it whenever the file says.
+ * Values mirror the NRRD `space` field exactly; MetaImage only provides @ref Volume::anatomical_orientation.
+ */
+enum class AnatomicalSpace : uint8_t {
+    eUnknown = 0,     //!< The file does not say (or names a space not listed here).
+    eRAS = 1,         //!< Right-Anterior-Superior (NIfTI, 3D Slicer).
+    eLAS = 2,         //!< Left-Anterior-Superior (Analyze).
+    eLPS = 3,         //!< Left-Posterior-Superior (DICOM, ITK).
+    eScannerXYZ = 4,  //!< Scanner coordinates (ACR/NEMA 2.0).
+};
+
+[[nodiscard]] inline const char* anatomicalSpaceName(AnatomicalSpace s) {
+    switch (s) {
+        case AnatomicalSpace::eRAS:
+            return "RAS";
+        case AnatomicalSpace::eLAS:
+            return "LAS";
+        case AnatomicalSpace::eLPS:
+            return "LPS";
+        case AnatomicalSpace::eScannerXYZ:
+            return "ScannerXYZ";
+        case AnatomicalSpace::eUnknown:
+            break;
+    }
+    return "Unknown";
+}
 
 /**
  * @enum VolumePixelType
@@ -124,6 +158,9 @@ struct VNEIO_API Volume {
         0.0f,
         1.0f,
     };
+    AnatomicalSpace space = AnatomicalSpace::eUnknown;  //!< Coordinate system of origin/direction (NRRD `space`).
+    std::string anatomical_orientation;  //!< MetaImage AnatomicalOrientation code (e.g. "RAI"), as written in the file;
+                                         //!< empty if absent.
     VolumePixelType pixel_type = VolumePixelType::eUint8;  //!< Scalar type of voxels.
     int components = 1;                                    //!< Components per voxel (1 for scalar).
     std::vector<uint8_t> data;                             //!< Contiguous voxel data.

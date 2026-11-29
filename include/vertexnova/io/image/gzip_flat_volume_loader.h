@@ -42,13 +42,19 @@ class VNEIO_API GzipFlatVolumeLoader : public IVolumeLoader {
     /** @brief Infer @p out_layout from filename tokens and gzip uncompressed size. */
     [[nodiscard]] bool detectLayout(const std::string& path, FlatVolumeLayout& out_layout) const;
     [[nodiscard]] bool isExtensionSupported(const std::string& path) const;
-    [[nodiscard]] const std::string& getLastError() const { return last_error_; }
+    [[nodiscard]] const std::string& getLastError() const noexcept { return last_error_; }
+    /** @brief Error code of the last failed load (ErrorCode::eOk after a success). */
+    [[nodiscard]] vne::io::ErrorCode getLastErrorCode() const noexcept { return last_error_code_; }
 
     /** @brief Parses @c hint_format as @c "WxHxD" or @c "uint8:WxHxD" / @c "uint16:WxHxD". */
     [[nodiscard]] static bool parseLayoutHint(const std::string& hint_format, FlatVolumeLayout& out_layout);
 
    private:
+    [[nodiscard]] bool loadImpl(const std::string& path, const FlatVolumeLayout& layout, Volume& out_volume);
+    [[nodiscard]] bool fail(vne::io::ErrorCode code, std::string message);
+
     std::string last_error_;
+    vne::io::ErrorCode last_error_code_ = vne::io::ErrorCode::eOk;
 };
 
 }  // namespace image

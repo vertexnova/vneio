@@ -71,8 +71,13 @@ endif()
 set(TEST_SOURCES
     asset_io_test.cpp
     mesh/mesh_loader_test.cpp
+    mesh/mesh_safety_test.cpp
     image/image_test.cpp
     image/volume_test.cpp
+    image/volume_safety_test.cpp
+    image/volume_archive_test.cpp
+    common/safe_size_test.cpp
+    common/referenced_path_test.cpp
     main.cpp
 )
 # path_utils (needs vneio_config.h from build dir)

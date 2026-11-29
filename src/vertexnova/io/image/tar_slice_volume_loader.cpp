@@ -7,14 +7,21 @@
 
 #include "vertexnova/io/common/binary_io.h"
 #include "vertexnova/io/common/compression.h"
+#include "vertexnova/io/common/safe_size.h"
 #include "vertexnova/io/common/status.h"
 #include "vertexnova/logging/logging.h"
 
 #include <algorithm>
 #include <cctype>
+#include <charconv>
+#include <climits>
+#include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <exception>
+#include <new>
 #include <string>
+#include <system_error>
 #include <unordered_map>
 #include <vector>
 
@@ -24,6 +31,8 @@ CREATE_VNE_LOGGER_CATEGORY("vne.io.image.tar_slice_volume_loader")
 
 constexpr std::size_t kTarBlock = 512U;
 constexpr std::size_t kTarNameLen = 100U;
+// A tar of slices is the voxel data plus one 512-byte header and up to 511 bytes of padding per member.
+constexpr std::uint64_t kMaxTarOverheadBytes = 64ULL * 1024ULL * 1024ULL;
 
 [[nodiscard]] std::string lowerString(std::string s) {
     std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
@@ -70,6 +79,11 @@ struct TarEntry {
     std::uint64_t size = 0;
 };
 
+struct TarArchive {
+    std::vector<std::uint8_t> bytes;
+    std::unordered_map<std::string, TarEntry> index;
+};
+
 [[nodiscard]] bool buildTarIndex(const std::uint8_t* data,
                                  const std::size_t size,
                                  std::unordered_map<std::string, TarEntry>& out_index) {
@@ -97,46 +111,49 @@ struct TarEntry {
         const std::uint64_t file_size = parseOctalField(reinterpret_cast<const char*>(hdr + 124), 12);
         offset += kTarBlock;
 
-        if ((typeflag == '0' || typeflag == '\0') && file_size > 0) {
-            TarEntry entry;
-            entry.offset = offset;
-            entry.size = file_size;
-            out_index[entry_name] = entry;
-        }
-
         const std::size_t remaining = size - offset;
-        if (file_size > static_cast<std::uint64_t>(remaining)) {
+        const std::uint64_t data_blocks = (file_size + kTarBlock - 1U) / kTarBlock;
+        if (file_size > static_cast<std::uint64_t>(remaining) || data_blocks > remaining / kTarBlock + 1U) {
             return false;
         }
-        const std::uint64_t data_blocks = (file_size + kTarBlock - 1U) / kTarBlock;
-        const std::uint64_t data_bytes = data_blocks * kTarBlock;
-        if (data_bytes > static_cast<std::uint64_t>(remaining)) {
-            return false;
+        const std::uint64_t data_bytes = std::min<std::uint64_t>(data_blocks * kTarBlock, remaining);
+
+        if ((typeflag == '0' || typeflag == '\0') && file_size > 0) {
+            out_index[entry_name] = TarEntry{offset, file_size};
         }
         offset += static_cast<std::size_t>(data_bytes);
     }
     return true;
 }
 
-[[nodiscard]] bool loadTarBytes(const std::string& path, std::vector<std::uint8_t>& out_tar) {
+/** Reads (and for .tar.gz decompresses, once) the archive and indexes its members. */
+[[nodiscard]] vne::io::Status readTarArchive(const std::string& path, TarArchive& out) {
+    out = TarArchive{};
     if (isTarGzPath(path)) {
-        vne::io::LoadResult<std::vector<std::uint8_t>> gz = vne::io::compression::decompressGzipFile(path);
+        vne::io::LoadResult<std::vector<std::uint8_t>> gz =
+            vne::io::compression::decompressGzipFile(path, vne::io::kMaxVolumeBytes + kMaxTarOverheadBytes);
         if (!gz.ok()) {
-            VNE_LOG_ERROR << "TarSliceVolumeLoader: gzip read failed for '" << path << "': " << gz.status.message;
-            return false;
+            return gz.status;
         }
-        out_tar = std::move(gz.value);
-        return true;
-    }
-    if (isTarPath(path)) {
-        const vne::io::Status st = vne::io::binaryio::readFile(path, out_tar);
+        out.bytes = std::move(gz.value);
+    } else if (isTarPath(path)) {
+        const vne::io::Status st = vne::io::binaryio::readFile(path, out.bytes);
         if (!st.ok()) {
-            VNE_LOG_ERROR << "TarSliceVolumeLoader: tar read failed for '" << path << "': " << st.message;
-            return false;
+            return st;
         }
-        return true;
+    } else {
+        return vne::io::Status::make(vne::io::ErrorCode::eUnsupportedFormat,
+                                     "expected a .tar, .tar.gz or .tgz archive",
+                                     path,
+                                     "TarSliceVolumeLoader");
     }
-    return false;
+    if (!buildTarIndex(out.bytes.data(), out.bytes.size(), out.index)) {
+        return vne::io::Status::make(vne::io::ErrorCode::eDataCorrupt,
+                                     "tar member runs past the end of the archive",
+                                     path,
+                                     "TarSliceVolumeLoader");
+    }
+    return vne::io::Status::okStatus();
 }
 
 [[nodiscard]] std::string sliceMemberName(const vne::image::TarSliceVolumeLayout& layout, const int slice_index) {
@@ -149,8 +166,11 @@ struct SliceGroup {
     int first_index = 0;
     int last_index = 0;
     std::uint64_t slice_bytes = 0;
+    std::size_t member_count = 0;
+    bool uniform_size = true;
 };
 
+/** Splits "dir/prefix123" into subdir "dir/", prefix "prefix" and index 123 (digits must run to the end). */
 [[nodiscard]] bool parseSliceMember(const std::string& name,
                                     std::string& out_prefix,
                                     std::string& out_subdir,
@@ -159,25 +179,22 @@ struct SliceGroup {
         return false;
     }
     const std::size_t slash = name.find_last_of('/');
-    if (slash != std::string::npos) {
-        out_subdir = name.substr(0, slash + 1U);
-        const std::string tail = name.substr(slash + 1U);
-        const std::size_t digit_start = tail.find_first_of("0123456789");
-        if (digit_start == std::string::npos) {
-            return false;
-        }
-        out_prefix = tail.substr(0, digit_start);
-        out_index = std::atoi(tail.c_str() + digit_start);
-        return out_index > 0;
-    }
-    const std::size_t digit_start = name.find_first_of("0123456789");
-    if (digit_start == std::string::npos || digit_start == 0) {
+    const std::string tail = (slash == std::string::npos) ? name : name.substr(slash + 1U);
+    const std::size_t digit_start = tail.find_first_of("0123456789");
+    if (digit_start == std::string::npos || (slash == std::string::npos && digit_start == 0)) {
         return false;
     }
-    out_subdir.clear();
-    out_prefix = name.substr(0, digit_start);
-    out_index = std::atoi(name.c_str() + digit_start);
-    return out_index > 0;
+    int value = 0;
+    const char* first = tail.data() + digit_start;
+    const char* last = tail.data() + tail.size();
+    const auto [ptr, ec] = std::from_chars(first, last, value);
+    if (ec != std::errc{} || ptr != last || value < 0) {
+        return false;  // overflow, trailing characters, or not a number
+    }
+    out_subdir = (slash == std::string::npos) ? std::string() : name.substr(0, slash + 1U);
+    out_prefix = tail.substr(0, digit_start);
+    out_index = value;
+    return true;
 }
 
 [[nodiscard]] bool inferSquareDimensions(const std::uint64_t slice_bytes,
@@ -188,13 +205,82 @@ struct SliceGroup {
         return false;
     }
     const std::uint64_t voxel_count = slice_bytes / bytes_per_voxel;
-    const int side = static_cast<int>(std::sqrt(static_cast<double>(voxel_count)));
-    if (side <= 0 || static_cast<std::uint64_t>(side) * static_cast<std::uint64_t>(side) != voxel_count) {
+    const auto side = static_cast<std::uint64_t>(std::sqrt(static_cast<double>(voxel_count)));
+    if (side == 0U || side > static_cast<std::uint64_t>(INT_MAX) || side * side != voxel_count) {
         return false;
     }
-    out_width = side;
-    out_height = side;
+    out_width = static_cast<int>(side);
+    out_height = static_cast<int>(side);
     return true;
+}
+
+/** Fills unset fields of @p inout_layout from the largest complete, contiguous run of equally sized slices. */
+[[nodiscard]] bool detectFromIndex(const std::unordered_map<std::string, TarEntry>& index,
+                                   vne::image::TarSliceVolumeLayout& inout_layout) {
+    std::unordered_map<std::string, SliceGroup> groups;
+    for (const auto& [name, entry] : index) {
+        std::string prefix;
+        std::string subdir;
+        int index_num = 0;
+        if (!parseSliceMember(name, prefix, subdir, index_num)) {
+            continue;
+        }
+        SliceGroup& group = groups[subdir + "|" + prefix];
+        if (group.member_count == 0) {
+            group.prefix = prefix;
+            group.subdir = subdir;
+            group.first_index = index_num;
+            group.last_index = index_num;
+            group.slice_bytes = entry.size;
+        } else {
+            group.first_index = std::min(group.first_index, index_num);
+            group.last_index = std::max(group.last_index, index_num);
+            group.uniform_size = group.uniform_size && group.slice_bytes == entry.size;
+        }
+        ++group.member_count;
+    }
+
+    const SliceGroup* best = nullptr;
+    std::size_t best_depth = 0;
+    for (const auto& [_, group] : groups) {
+        const auto span =
+            static_cast<std::uint64_t>(group.last_index) - static_cast<std::uint64_t>(group.first_index) + 1U;
+        // A gap in the numbering (or a duplicate) means the run is not a complete volume.
+        if (!group.uniform_size || span != group.member_count) {
+            continue;
+        }
+        if (group.member_count > best_depth) {
+            best_depth = group.member_count;
+            best = &group;
+        }
+    }
+    if (best == nullptr || best_depth > static_cast<std::size_t>(INT_MAX)) {
+        return false;
+    }
+
+    if (inout_layout.member_prefix.empty()) {
+        inout_layout.member_prefix = best->prefix;
+    }
+    if (inout_layout.member_subdirectory.empty()) {
+        inout_layout.member_subdirectory = best->subdir;
+    }
+    if (inout_layout.first_slice_index < 0) {
+        inout_layout.first_slice_index = best->first_index;
+    }
+    if (inout_layout.depth <= 0) {
+        inout_layout.depth = static_cast<int>(best_depth);
+    }
+    const auto bpp = static_cast<std::size_t>(vne::image::bytesPerVoxel(inout_layout.pixel_type));
+    if (inout_layout.width <= 0 || inout_layout.height <= 0) {
+        if (!inferSquareDimensions(best->slice_bytes, bpp, inout_layout.width, inout_layout.height)) {
+            return false;
+        }
+    }
+    return inout_layout.width > 0 && inout_layout.height > 0 && inout_layout.depth > 0;
+}
+
+[[nodiscard]] bool layoutIsComplete(const vne::image::TarSliceVolumeLayout& layout) {
+    return layout.width > 0 && layout.height > 0 && layout.depth > 0 && layout.first_slice_index >= 0;
 }
 
 }  // namespace
@@ -218,171 +304,119 @@ bool TarSliceVolumeLoader::canLoad(const vne::io::LoadRequest& request) const {
 }
 
 bool TarSliceVolumeLoader::detectLayout(const std::string& path, TarSliceVolumeLayout& inout_layout) const {
-    std::vector<std::uint8_t> tar_bytes;
-    if (!loadTarBytes(path, tar_bytes)) {
-        return false;
-    }
-
-    std::unordered_map<std::string, TarEntry> index;
-    if (!buildTarIndex(tar_bytes.data(), tar_bytes.size(), index)) {
-        return false;
-    }
-
-    std::unordered_map<std::string, SliceGroup> groups;
-    for (const auto& [name, entry] : index) {
-        std::string prefix;
-        std::string subdir;
-        int index_num = 0;
-        if (!parseSliceMember(name, prefix, subdir, index_num)) {
-            continue;
-        }
-        const std::string key = subdir + "|" + prefix;
-        SliceGroup& group = groups[key];
-        if (group.slice_bytes == 0) {
-            group.prefix = prefix;
-            group.subdir = subdir;
-            group.first_index = index_num;
-            group.last_index = index_num;
-            group.slice_bytes = entry.size;
-        } else {
-            group.first_index = std::min(group.first_index, index_num);
-            group.last_index = std::max(group.last_index, index_num);
-            if (group.slice_bytes != entry.size) {
-                group.slice_bytes = 0;
-            }
-        }
-    }
-
-    const SliceGroup* best = nullptr;
-    int best_depth = 0;
-    for (const auto& [_, group] : groups) {
-        if (group.slice_bytes == 0) {
-            continue;
-        }
-        const int depth = group.last_index - group.first_index + 1;
-        if (depth > best_depth) {
-            best_depth = depth;
-            best = &group;
-        }
-    }
-    if (best == nullptr || best_depth <= 0) {
-        return false;
-    }
-
-    if (inout_layout.member_prefix.empty()) {
-        inout_layout.member_prefix = best->prefix;
-    }
-    if (inout_layout.member_subdirectory.empty()) {
-        inout_layout.member_subdirectory = best->subdir;
-    }
-    if (inout_layout.first_slice_index <= 0) {
-        inout_layout.first_slice_index = best->first_index;
-    }
-    if (inout_layout.depth <= 0) {
-        inout_layout.depth = best_depth;
-    }
-
-    const auto bpp = static_cast<std::size_t>(bytesPerVoxel(inout_layout.pixel_type));
-    if (inout_layout.width <= 0 || inout_layout.height <= 0) {
-        if (!inferSquareDimensions(best->slice_bytes, bpp, inout_layout.width, inout_layout.height)) {
+    try {
+        TarArchive archive;
+        if (!readTarArchive(path, archive).ok()) {
             return false;
         }
+        return detectFromIndex(archive.index, inout_layout);
+    } catch (const std::exception&) {
+        return false;
     }
-    return inout_layout.width > 0 && inout_layout.height > 0 && inout_layout.depth > 0;
 }
 
 vne::io::LoadResult<Volume> TarSliceVolumeLoader::loadVolume(const vne::io::LoadRequest& request) {
     vne::io::LoadResult<Volume> result;
-    if (!load(request.uri, result.value)) {
-        result.status =
-            vne::io::Status::make(vne::io::ErrorCode::eParseError, getLastError(), request.uri, "TarSliceVolumeLoader");
-        return result;
-    }
-    result.status = vne::io::Status::okStatus();
+    result.status = load(request.uri, result.value)
+                        ? vne::io::Status::okStatus()
+                        : vne::io::Status::make(last_error_code_, getLastError(), request.uri, "TarSliceVolumeLoader");
     return result;
 }
 
 bool TarSliceVolumeLoader::load(const std::string& path, Volume& out_volume) {
     TarSliceVolumeLayout layout;
-    if (!detectLayout(path, layout)) {
-        last_error_ = "TarSliceVolumeLoader: failed to infer slice layout";
-        return false;
-    }
+    layout.first_slice_index = -1;  // detect from the archive
     return load(path, layout, out_volume);
 }
 
-bool TarSliceVolumeLoader::load(const std::string& path, const TarSliceVolumeLayout& layout_in, Volume& out_volume) {
+bool TarSliceVolumeLoader::load(const std::string& path, const TarSliceVolumeLayout& layout, Volume& out_volume) {
     last_error_.clear();
+    last_error_code_ = vne::io::ErrorCode::eOk;
     out_volume = Volume{};
-
-    if (!isExtensionSupported(path)) {
-        last_error_ = "TarSliceVolumeLoader: expected tar-slice archive (.tar or .tar.gz/.tgz, not gzip-flat .bin-gz)";
+    try {
+        if (loadImpl(path, layout, out_volume)) {
+            return true;
+        }
+        out_volume = Volume{};
         return false;
+    } catch (const std::bad_alloc&) {
+        out_volume = Volume{};
+        return fail(vne::io::ErrorCode::eOutOfMemory, "TarSliceVolumeLoader: out of memory");
+    } catch (const std::exception& e) {
+        out_volume = Volume{};
+        return fail(vne::io::ErrorCode::eUnknown, std::string("TarSliceVolumeLoader: unexpected error: ") + e.what());
+    }
+}
+
+bool TarSliceVolumeLoader::loadImpl(const std::string& path,
+                                    const TarSliceVolumeLayout& layout_in,
+                                    Volume& out_volume) {
+    if (!isExtensionSupported(path)) {
+        return fail(vne::io::ErrorCode::eUnsupportedFormat,
+                    "TarSliceVolumeLoader: expected tar-slice archive (.tar or .tar.gz/.tgz, not gzip-flat .bin-gz)");
+    }
+
+    TarArchive archive;
+    if (const vne::io::Status st = readTarArchive(path, archive); !st.ok()) {
+        return fail(st.code, "TarSliceVolumeLoader: " + st.message);
     }
 
     TarSliceVolumeLayout layout = layout_in;
-    if (layout.width <= 0 || layout.height <= 0 || layout.depth <= 0) {
-        if (!detectLayout(path, layout)) {
-            last_error_ = "TarSliceVolumeLoader: incomplete layout and auto-detect failed";
-            return false;
-        }
+    if (!layoutIsComplete(layout) && !detectFromIndex(archive.index, layout)) {
+        return fail(vne::io::ErrorCode::eInvalidDimensions,
+                    "TarSliceVolumeLoader: incomplete layout and no complete run of equally sized slices found");
     }
 
-    std::vector<std::uint8_t> tar_bytes;
-    if (!loadTarBytes(path, tar_bytes)) {
-        last_error_ = "TarSliceVolumeLoader: failed to read archive";
-        VNE_LOG_ERROR << last_error_ << " ('" << path << "')";
-        return false;
+    const int bytes_per_voxel_i = bytesPerVoxel(layout.pixel_type);
+    if (bytes_per_voxel_i <= 0) {
+        return fail(vne::io::ErrorCode::eInvalidPixelType, "TarSliceVolumeLoader: unsupported pixel type");
     }
-
-    std::unordered_map<std::string, TarEntry> index;
-    if (!buildTarIndex(tar_bytes.data(), tar_bytes.size(), index)) {
-        last_error_ = "TarSliceVolumeLoader: tar index failed";
-        return false;
+    const auto bytes_per_voxel = static_cast<std::size_t>(bytes_per_voxel_i);
+    std::uint64_t total_bytes = 0;
+    if (!vne::io::volumeByteCount(layout.width, layout.height, layout.depth, bytes_per_voxel_i, total_bytes)
+        || layout.first_slice_index < 0 || layout.first_slice_index > INT_MAX - layout.depth) {
+        return fail(vne::io::ErrorCode::eInvalidDimensions, "TarSliceVolumeLoader: invalid or too large layout");
     }
-
-    const int width = layout.width;
-    const int height = layout.height;
-    const int depth = layout.depth;
-    const auto bytes_per_voxel = static_cast<std::size_t>(bytesPerVoxel(layout.pixel_type));
+    // Every slice is its own member, so a depth larger than the member count cannot be satisfied.
+    if (static_cast<std::size_t>(layout.depth) > archive.index.size()) {
+        return fail(vne::io::ErrorCode::eDataTruncated,
+                    "TarSliceVolumeLoader: layout needs " + std::to_string(layout.depth)
+                        + " slices but the archive has " + std::to_string(archive.index.size()) + " members");
+    }
     const std::size_t slice_bytes =
-        static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * bytes_per_voxel;
-    const std::size_t voxel_count =
-        static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * static_cast<std::size_t>(depth);
-    const std::size_t total_bytes = voxel_count * bytes_per_voxel;
+        static_cast<std::size_t>(layout.width) * static_cast<std::size_t>(layout.height) * bytes_per_voxel;
 
-    std::vector<std::uint8_t> volume_data(total_bytes, 0);
-
-    for (int z = 0; z < depth; ++z) {
-        const int slice_index = layout.first_slice_index + z;
-        const std::string member = sliceMemberName(layout, slice_index);
-        const auto it = index.find(member);
-        if (it == index.end()) {
-            last_error_ = "TarSliceVolumeLoader: missing slice '" + member + "'";
-            VNE_LOG_ERROR << last_error_;
-            return false;
+    // Check every slice before allocating the volume.
+    std::vector<std::uint64_t> slice_offsets(static_cast<std::size_t>(layout.depth));
+    for (int z = 0; z < layout.depth; ++z) {
+        const std::string member = sliceMemberName(layout, layout.first_slice_index + z);
+        const auto it = archive.index.find(member);
+        if (it == archive.index.end()) {
+            return fail(vne::io::ErrorCode::eDataTruncated, "TarSliceVolumeLoader: missing slice '" + member + "'");
         }
         if (it->second.size < slice_bytes) {
-            last_error_ = "TarSliceVolumeLoader: slice '" + member + "' too small";
-            return false;
+            return fail(vne::io::ErrorCode::eDataTruncated, "TarSliceVolumeLoader: slice '" + member + "' too small");
         }
-        if (it->second.offset + slice_bytes > tar_bytes.size()) {
-            last_error_ = "TarSliceVolumeLoader: slice '" + member + "' out of range";
-            return false;
+        if (it->second.offset + slice_bytes > archive.bytes.size()) {
+            return fail(vne::io::ErrorCode::eDataCorrupt, "TarSliceVolumeLoader: slice '" + member + "' out of range");
         }
+        slice_offsets[static_cast<std::size_t>(z)] = it->second.offset;
+    }
 
-        const std::size_t dst_slice_off = static_cast<std::size_t>(z) * slice_bytes;
-        std::memcpy(volume_data.data() + dst_slice_off, tar_bytes.data() + it->second.offset, slice_bytes);
-        if (layout.big_endian && bytes_per_voxel == 2U) {
-            for (std::size_t i = 0; i < slice_bytes; i += 2U) {
-                std::swap(volume_data[dst_slice_off + i], volume_data[dst_slice_off + i + 1U]);
+    std::vector<std::uint8_t> volume_data(static_cast<std::size_t>(total_bytes));
+    for (std::size_t z = 0; z < slice_offsets.size(); ++z) {
+        std::uint8_t* dst = volume_data.data() + z * slice_bytes;
+        std::memcpy(dst, archive.bytes.data() + slice_offsets[z], slice_bytes);
+        if (layout.big_endian && bytes_per_voxel > 1U) {
+            for (std::size_t i = 0; i < slice_bytes; i += bytes_per_voxel) {
+                vne::io::binaryio::byteSwapInPlace(dst + i, bytes_per_voxel_i);
             }
         }
     }
 
-    out_volume.dims[0] = width;
-    out_volume.dims[1] = height;
-    out_volume.dims[2] = depth;
+    out_volume.dims[0] = layout.width;
+    out_volume.dims[1] = layout.height;
+    out_volume.dims[2] = layout.depth;
     out_volume.spacing[0] = layout.spacing[0];
     out_volume.spacing[1] = layout.spacing[1];
     out_volume.spacing[2] = layout.spacing[2];
@@ -390,9 +424,16 @@ bool TarSliceVolumeLoader::load(const std::string& path, const TarSliceVolumeLay
     out_volume.components = 1;
     out_volume.data = std::move(volume_data);
 
-    VNE_LOG_INFO << "TarSliceVolumeLoader: loaded " << width << "x" << height << "x" << depth << " from '" << path
-                 << "'";
+    VNE_LOG_DEBUG << "TarSliceVolumeLoader: loaded " << layout.width << "x" << layout.height << "x" << layout.depth
+                  << " from '" << path << "'";
     return true;
+}
+
+bool TarSliceVolumeLoader::fail(vne::io::ErrorCode code, std::string message) {
+    last_error_ = std::move(message);
+    last_error_code_ = code;
+    VNE_LOG_DEBUG << last_error_;
+    return false;
 }
 
 }  // namespace image

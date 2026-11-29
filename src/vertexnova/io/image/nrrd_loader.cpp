@@ -8,11 +8,15 @@
  */
 
 #include "vertexnova/io/image/nrrd_loader.h"
+#include "vertexnova/io/common/referenced_path.h"
+#include "vertexnova/io/common/safe_size.h"
 #include "vertexnova/io/common/status.h"
 #include "vertexnova/io/load_request.h"
 #include "vertexnova/logging/logging.h"
 
 #include <algorithm>
+#include <exception>
+#include <new>
 #include <cmath>
 #include <cstddef>
 #include <cstring>
@@ -56,8 +60,7 @@ bool NrrdLoader::canLoad(const vne::io::LoadRequest& request) const {
 vne::io::LoadResult<vne::image::Volume> NrrdLoader::loadVolume(const vne::io::LoadRequest& request) {
     vne::io::LoadResult<vne::image::Volume> result;
     if (!load(request.uri, result.value)) {
-        result.status =
-            vne::io::Status::make(vne::io::ErrorCode::eParseError, getLastError(), request.uri, "NrrdLoader");
+        result.status = vne::io::Status::make(last_error_code_, getLastError(), request.uri, "NrrdLoader");
         return result;
     }
     result.status = vne::io::Status::okStatus();
@@ -76,10 +79,106 @@ bool NrrdLoader::isExtensionSupported(const std::string& path) const {
     return ext == ".nrrd" || ext == ".nhdr";
 }
 
+bool NrrdLoader::precheck(const std::string& path) {
+    using vne::io::ErrorCode;
+    auto fail = [this](ErrorCode code, std::string message) {
+        last_error_ = std::move(message);
+        last_error_code_ = code;
+        VNE_LOG_ERROR << last_error_;
+        return false;
+    };
+
+    // Read only the header (data skipped): sizes and detached data file names, nothing allocated for voxels.
+    Nrrd* header = nrrdNew();
+    NrrdIoState* nio = nrrdIoStateNew();
+    if (header == nullptr || nio == nullptr) {
+        if (nio != nullptr) {
+            nrrdIoStateNix(nio);
+        }
+        if (header != nullptr) {
+            nrrdNuke(header);
+        }
+        return fail(ErrorCode::eOutOfMemory, "NrrdLoader: failed to create Nrrd header state");
+    }
+    nrrdIoStateSet(nio, nrrdIoStateSkipData, 1);
+    if (nrrdLoad(header, const_cast<char*>(path.c_str()), nio)) {
+        char* err = biffGetDone(NRRD);
+        std::string message = std::string("NrrdLoader: ") + (err ? err : "unknown error");
+        if (err) {
+            free(err);
+        }
+        nrrdIoStateNix(nio);
+        nrrdNuke(header);
+        return fail(ErrorCode::eParseError, std::move(message));
+    }
+
+    // Declared size of the voxels: checked against the same cap as every other loader, before NrrdIO allocates them.
+    const std::uint64_t elements = static_cast<std::uint64_t>(nrrdElementNumber(header));
+    const std::uint64_t element_size = static_cast<std::uint64_t>(nrrdElementSize(header));
+    std::uint64_t bytes = 0;
+    const bool size_ok = elements > 0U && element_size > 0U && elements <= vne::io::kMaxVolumeBytes / element_size
+                         && (bytes = elements * element_size) <= vne::io::kMaxVolumeBytes;
+
+    std::string detached_error;
+    if (size_ok && nio->dataFNArr != nullptr) {
+        for (unsigned int i = 0; i < nio->dataFNArr->len && detached_error.empty(); ++i) {
+            if (nio->dataFN != nullptr && nio->dataFN[i] != nullptr) {
+                auto resolved = vne::io::resolveReferencedPath(path, nio->dataFN[i]);
+                if (!resolved.ok()) {
+                    detached_error = std::string("data file \"") + nio->dataFN[i] + "\": " + resolved.status.message;
+                }
+            }
+        }
+    }
+    if (size_ok && detached_error.empty() && nio->dataFNFormat != nullptr) {
+        auto resolved = vne::io::resolveReferencedPath(path, nio->dataFNFormat);
+        if (!resolved.ok()) {
+            detached_error = std::string("data file pattern \"") + nio->dataFNFormat + "\": " + resolved.status.message;
+        }
+    }
+    nrrdIoStateNix(nio);
+    nrrdNuke(header);
+
+    if (!size_ok) {
+        return fail(ErrorCode::eInvalidDimensions, "NrrdLoader: data size is invalid, overflows, or exceeds 4 GiB");
+    }
+    if (!detached_error.empty()) {
+        return fail(ErrorCode::ePathInvalid, "NrrdLoader: " + detached_error);
+    }
+    return true;
+}
+
 bool NrrdLoader::load(const std::string& path, Volume& out_volume) {
     last_error_.clear();
+    last_error_code_ = vne::io::ErrorCode::eOk;
     out_volume = Volume{};
+    if (!precheck(path)) {
+        return false;
+    }
+    // The public contract is "no exceptions": allocation failures become errors.
+    last_error_code_ = vne::io::ErrorCode::eParseError;  // default code for failures reported by loadImpl()
+    try {
+        const bool ok = loadImpl(path, out_volume);
+        if (ok) {
+            last_error_code_ = vne::io::ErrorCode::eOk;
+        }
+        return ok;
+    } catch (const std::bad_alloc&) {
+        out_volume = Volume{};
+        last_error_ = "NrrdLoader: out of memory loading \"" + path + "\"";
+        last_error_code_ = vne::io::ErrorCode::eOutOfMemory;
+        VNE_LOG_ERROR << last_error_;
+        return false;
+    } catch (const std::exception& e) {
+        out_volume = Volume{};
+        last_error_ = std::string("NrrdLoader: unexpected error: ") + e.what();
+        last_error_code_ = vne::io::ErrorCode::eUnknown;
+        VNE_LOG_ERROR << last_error_;
+        return false;
+    }
+}
 
+bool NrrdLoader::loadImpl(const std::string& path, Volume& out_volume) {
     Nrrd* nin = nrrdNew();
     if (!nin) {
         last_error_ = "NrrdLoader: failed to create Nrrd struct";
@@ -254,6 +353,27 @@ bool NrrdLoader::load(const std::string& path, Volume& out_volume) {
 
     out_volume.data.resize(vol_bytes);
     std::memcpy(out_volume.data.data(), nin->data, vol_bytes);
+
+    switch (nin->space) {
+        case nrrdSpaceRightAnteriorSuperior:
+            out_volume.space = AnatomicalSpace::eRAS;
+            break;
+        case nrrdSpaceLeftAnteriorSuperior:
+            out_volume.space = AnatomicalSpace::eLAS;
+            break;
+        case nrrdSpaceLeftPosteriorSuperior:
+            out_volume.space = AnatomicalSpace::eLPS;
+            break;
+        case nrrdSpaceScannerXYZ:
+            out_volume.space = AnatomicalSpace::eScannerXYZ;
+            break;
+        default:
+            out_volume.space = AnatomicalSpace::eUnknown;
+            break;
+    }
+    if (out_volume.space == AnatomicalSpace::eUnknown) {
+        VNE_LOG_WARN << "NrrdLoader: no recognised `space` in header; anatomical coordinate system is unknown";
+    }
 
     if (!out_volume.hasExactBufferSize()) {
         last_error_ = "NrrdLoader: internal buffer size error";

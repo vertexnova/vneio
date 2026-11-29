@@ -12,6 +12,7 @@
 #include "vertexnova/io/image/image.h"
 
 #include <algorithm>
+#include <climits>
 #include <cstring>
 #include <mutex>
 
@@ -54,14 +55,18 @@ Image::Image(const std::string& file_path)
 }
 
 Image::Image(const uint8_t* data, int width, int height, int channels)
-    : width_(width)
-    , height_(height)
-    , channels_(channels) {
-    if (width > 0 && height > 0 && channels > 0 && data) {
-        const auto data_size = static_cast<size_t>(width * height * channels);
-        data_.resize(data_size);
-        std::memcpy(data_.data(), data, data_size);
+    : width_(0)
+    , height_(0)
+    , channels_(0) {
+    // Leave the image empty unless the description is usable, so getWidth() never disagrees with getData().
+    if (data == nullptr || width <= 0 || height <= 0 || channels <= 0 || channels > 4) {
+        return;
     }
+    const size_t data_size = static_cast<size_t>(width) * static_cast<size_t>(height) * static_cast<size_t>(channels);
+    data_.assign(data, data + data_size);
+    width_ = width;
+    height_ = height;
+    channels_ = channels;
 }
 
 Image::~Image() {
@@ -84,9 +89,9 @@ bool Image::loadFromFile(const std::string& file_path, bool flip_vertically) {
     height_ = height;
     channels_ = channels;
 
-    const auto data_size = static_cast<size_t>(width_ * height_ * channels_);
-    data_.resize(data_size);
-    std::memcpy(data_.data(), data, data_size);
+    const size_t data_size =
+        static_cast<size_t>(width_) * static_cast<size_t>(height_) * static_cast<size_t>(channels_);
+    data_.assign(data, data + data_size);
 
     image_utils::freeImage(data);
     return true;
@@ -241,12 +246,12 @@ void freeImage(uint8_t* data) {
 
 bool saveImage(
     const std::string& file_path, const uint8_t* data, int width, int height, int channels, const std::string& format) {
-    if (!data || width <= 0 || height <= 0 || (channels != 1 && channels != 3 && channels != 4)) {
+    if (!data || width <= 0 || height <= 0 || channels < 1 || channels > 4 || width > INT_MAX / channels) {
         return false;
     }
 
     int result = 0;
-    const int stride = width * channels;
+    const int stride = width * channels;  // cannot overflow: checked above
 
     if (format == "png") {
         result = stbi_write_png(file_path.c_str(), width, height, channels, data, stride);
@@ -257,7 +262,7 @@ bool saveImage(
     } else if (format == "tga") {
         result = stbi_write_tga(file_path.c_str(), width, height, channels, data);
     } else {
-        result = stbi_write_png(file_path.c_str(), width, height, channels, data, stride);
+        return false;  // unknown format: do not silently write something else
     }
 
     return result != 0;

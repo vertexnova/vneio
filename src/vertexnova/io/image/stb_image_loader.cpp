@@ -9,7 +9,11 @@
 #include "vertexnova/io/load_request.h"
 #include <algorithm>
 #include <cctype>
+#include <filesystem>
+#include <new>
 #include <string>
+#include <system_error>
+#include <utility>
 
 namespace vne {
 namespace image {
@@ -46,11 +50,22 @@ bool StbImageLoader::canLoad(const vne::io::LoadRequest& request) const {
 vne::io::LoadResult<Image> StbImageLoader::loadImage(const vne::io::LoadRequest& request) {
     vne::io::LoadResult<Image> result;
     last_error_.clear();
-    if (!result.value.loadFromFile(request.uri)) {
-        last_error_ = "StbImageLoader: failed to load image: " + request.uri;
-        result.status =
-            vne::io::Status::make(vne::io::ErrorCode::eFileReadFailed, last_error_, request.uri, "StbImageLoader");
+    auto fail = [&](vne::io::ErrorCode code, std::string message) {
+        last_error_ = std::move(message);
+        result.value = Image{};
+        result.status = vne::io::Status::make(code, last_error_, request.uri, "StbImageLoader");
         return result;
+    };
+    try {
+        std::error_code ec;
+        if (!std::filesystem::exists(request.uri, ec)) {
+            return fail(vne::io::ErrorCode::eFileNotFound, "StbImageLoader: file not found: " + request.uri);
+        }
+        if (!result.value.loadFromFile(request.uri)) {
+            return fail(vne::io::ErrorCode::eParseError, "StbImageLoader: failed to decode image: " + request.uri);
+        }
+    } catch (const std::bad_alloc&) {
+        return fail(vne::io::ErrorCode::eOutOfMemory, "StbImageLoader: out of memory: " + request.uri);
     }
     result.status = vne::io::Status::okStatus();
     return result;

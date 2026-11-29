@@ -115,7 +115,23 @@ bool exportNrrd(const std::string& nrrd_or_nhdr_path,
     h << "sizes: " << vol.dims[0] << " " << vol.dims[1] << " " << vol.dims[2] << "\n";
     h << "encoding: raw\n";
     h << "endian: little\n";
-    h << "space dimension: " << kSpatialDimension3 << "\n";
+    switch (vol.space) {
+        case AnatomicalSpace::eRAS:
+            h << "space: right-anterior-superior\n";
+            break;
+        case AnatomicalSpace::eLAS:
+            h << "space: left-anterior-superior\n";
+            break;
+        case AnatomicalSpace::eLPS:
+            h << "space: left-posterior-superior\n";
+            break;
+        case AnatomicalSpace::eScannerXYZ:
+            h << "space: scanner-xyz\n";
+            break;
+        case AnatomicalSpace::eUnknown:
+            h << "space dimension: " << kSpatialDimension3 << "\n";  // spec: either `space` or `space dimension`
+            break;
+    }
     // Spacing is encoded in the magnitude of each space direction; Teem rejects spacings + space directions together.
     h << "space origin: (" << vol.origin[0] << "," << vol.origin[1] << "," << vol.origin[2] << ")\n";
     // direction cosines (optional)

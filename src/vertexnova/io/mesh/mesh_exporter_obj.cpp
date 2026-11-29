@@ -8,6 +8,8 @@
 
 #include "vertexnova/io/mesh/mesh_exporter.h"
 
+#include <cstdint>
+
 #include <fstream>
 #include <sstream>
 #include <filesystem>
@@ -38,6 +40,19 @@ bool exportObj(const std::string& obj_path, const Mesh& mesh, const ObjExportOpt
     if (mesh.vertices.empty() || mesh.indices.empty()) {
         setError(out_error, "ExportObj: mesh is empty");
         return false;
+    }
+    // Validate before opening the file, so a bad mesh never leaves a half-written OBJ behind.
+    for (const auto& part : mesh.parts) {
+        if (static_cast<std::uint64_t>(part.first_index) + part.index_count > mesh.indices.size()) {
+            setError(out_error, "ExportObj: submesh index range exceeds the index buffer");
+            return false;
+        }
+    }
+    for (const uint32_t index : mesh.indices) {
+        if (index >= mesh.vertices.size()) {
+            setError(out_error, "ExportObj: index refers past the vertex buffer");
+            return false;
+        }
     }
 
     std::ofstream f(obj_path, std::ios::out | std::ios::trunc);

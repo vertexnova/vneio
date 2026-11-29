@@ -115,9 +115,12 @@ bool exportMhd(const std::string& mhd_or_mha_path,
       << vol.direction[volumeDirectionIndex(1, 2)] << " " << vol.direction[volumeDirectionIndex(2, 0)] << " "
       << vol.direction[volumeDirectionIndex(2, 1)] << " " << vol.direction[volumeDirectionIndex(2, 2)] << "\n";
     h << "ElementByteOrderMSB = False\n";
+    if (!vol.anatomical_orientation.empty()) {
+        h << "AnatomicalOrientation = " << vol.anatomical_orientation << "\n";
+    }
 
     if (writing_mha) {
-        h << "ElementDataFile = LOCAL\n\n";
+        h << "ElementDataFile = LOCAL\n";
         const size_t bytes = vol.byteCount();
         h.write(reinterpret_cast<const char*>(vol.data.data()), static_cast<std::streamsize>(bytes));
         if (!h) {
@@ -129,7 +132,7 @@ bool exportMhd(const std::string& mhd_or_mha_path,
         return true;
     }
 
-    h << "ElementDataFile = " << raw_name << "\n\n";
+    h << "ElementDataFile = " << raw_name << "\n";
     if (!h) {
         setError(out_error, "exportMhd: failed while writing header");
         VNE_LOG_ERROR << "exportMhd: failed while writing header \"" << mhd_or_mha_path << "\"";

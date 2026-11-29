@@ -22,7 +22,10 @@
 
 #include <algorithm>
 #include <cmath>
+#include <exception>
 #include <limits>
+#include <new>
+#include <string>
 
 namespace {
 
@@ -61,6 +64,7 @@ uint32_t buildAssimpFlags(const vne::mesh::AssimpLoaderOptions& opts) {
     }
 
     // Additional optimization flags
+    flags |= aiProcess_ValidateDataStructure;  // reject structurally invalid scenes (bad indices, ...)
     flags |= aiProcess_JoinIdenticalVertices;
     flags |= aiProcess_ImproveCacheLocality;
     flags |= aiProcess_SortByPType;
@@ -81,8 +85,7 @@ namespace mesh {
 vne::io::LoadResult<Mesh> AssimpLoader::loadMesh(const vne::io::LoadRequest& request) {
     vne::io::LoadResult<Mesh> result;
     if (!loadFile(request.uri, result.value, options_)) {
-        result.status =
-            vne::io::Status::make(vne::io::ErrorCode::eParseError, getLastError(), request.uri, "AssimpLoader");
+        result.status = vne::io::Status::make(last_error_code_, getLastError(), request.uri, "AssimpLoader");
         return result;
     }
     result.status = vne::io::Status::okStatus();
@@ -95,7 +98,25 @@ bool AssimpLoader::loadFile(const std::string& path, Mesh& out_mesh) {
 
 bool AssimpLoader::loadFile(const std::string& path, Mesh& out_mesh, const AssimpLoaderOptions& opts) {
     last_error_.clear();
+    last_error_code_ = vne::io::ErrorCode::eOk;
+    try {
+        if (loadFileImpl(path, out_mesh, opts)) {
+            return true;
+        }
+    } catch (const std::bad_alloc&) {
+        last_error_ = "AssimpLoader: out of memory loading \"" + path + "\"";
+        last_error_code_ = vne::io::ErrorCode::eOutOfMemory;
+        VNE_LOG_ERROR << last_error_;
+    } catch (const std::exception& e) {
+        last_error_ = std::string("AssimpLoader: unexpected error: ") + e.what();
+        last_error_code_ = vne::io::ErrorCode::eUnknown;
+        VNE_LOG_ERROR << last_error_;
+    }
+    out_mesh = Mesh{};
+    return false;
+}
 
+bool AssimpLoader::loadFileImpl(const std::string& path, Mesh& out_mesh, const AssimpLoaderOptions& opts) {
     Assimp::Importer importer;
     const unsigned int flags = buildAssimpFlags(opts);
 
@@ -107,12 +128,22 @@ bool AssimpLoader::loadFile(const std::string& path, Mesh& out_mesh, const Assim
     const aiScene* scene = importer.ReadFile(path, flags);
     if (!scene || !scene->mRootNode) {
         last_error_ = "Assimp failed to load file: " + std::string(importer.GetErrorString());
+        last_error_code_ = vne::io::ErrorCode::eParseError;
         VNE_LOG_ERROR << last_error_;
         return false;
     }
 
     VNE_LOG_INFO << "Successfully loaded scene with " << scene->mNumMeshes << " meshes and " << scene->mNumMaterials
                  << " materials";
+
+    // Corrupt data: leave no half-filled mesh behind and report a precise code.
+    auto failCorrupt = [this, &out_mesh](const std::string& why) {
+        out_mesh = Mesh{};
+        last_error_ = "AssimpLoader: corrupt mesh data: " + why;
+        last_error_code_ = vne::io::ErrorCode::eDataCorrupt;
+        VNE_LOG_ERROR << last_error_;
+        return false;
+    };
 
     // Clear output mesh
     out_mesh.vertices.clear();
@@ -176,6 +207,12 @@ bool AssimpLoader::loadFile(const std::string& path, Mesh& out_mesh, const Assim
 
         VNE_LOG_DEBUG << "Processing mesh " << m << " with " << am->mNumVertices << " vertices and " << am->mNumFaces
                       << " faces";
+
+        if (scene->mNumMaterials > 0 && am->mMaterialIndex >= scene->mNumMaterials) {
+            return failCorrupt("mesh " + std::to_string(m) + " references material "
+                               + std::to_string(am->mMaterialIndex) + " but the scene has "
+                               + std::to_string(scene->mNumMaterials));
+        }
 
         // Check vertex attributes
         const bool has_uv0 = am->HasTextureCoords(0);
@@ -268,6 +305,10 @@ bool AssimpLoader::loadFile(const std::string& path, Mesh& out_mesh, const Assim
                 continue;
             }
 
+            if (face.mIndices[0] >= vcount || face.mIndices[1] >= vcount || face.mIndices[2] >= vcount) {
+                return failCorrupt("mesh " + std::to_string(m) + " face " + std::to_string(f)
+                                   + " has a vertex index outside 0.." + std::to_string(vcount));
+            }
             const uint32_t i0 = base_vertex + face.mIndices[0];
             const uint32_t i1 = base_vertex + face.mIndices[1];
             const uint32_t i2 = base_vertex + face.mIndices[2];
@@ -297,6 +338,7 @@ bool AssimpLoader::loadFile(const std::string& path, Mesh& out_mesh, const Assim
                      << ", " << out_mesh.aabb_max[2] << "]";
     } else {
         last_error_ = "Failed to load any valid mesh data";
+        last_error_code_ = vne::io::ErrorCode::eDataCorrupt;
         VNE_LOG_ERROR << last_error_;
         return false;
     }

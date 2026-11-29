@@ -1,0 +1,14 @@
+ObjectType = Image
+NDims = 3
+BinaryData = True
+BinaryDataByteOrderMSB = False
+CompressedData = True
+CompressedDataSize = 860
+TransformMatrix = 1 0 0 0 1 0 0 0 1
+Offset = -0.5 -0.5 -0.5
+CenterOfRotation = 0 0 0
+ElementSpacing = 0.03125 0.03125 0.03125
+DimSize = 32 32 32
+AnatomicalOrientation = ???
+ElementType = MET_SHORT
+ElementDataFile = checkerboard.zraw

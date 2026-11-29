@@ -27,7 +27,7 @@ struct TarSliceVolumeLayout {
     int depth = 0;
     std::string member_prefix;
     std::string member_subdirectory;
-    int first_slice_index = 1;
+    int first_slice_index = 1;  //!< Number of the first slice member; negative = detect from the archive.
     VolumePixelType pixel_type = VolumePixelType::eUint16;
     bool big_endian = true;
     float spacing[3] = {1.0f, 1.0f, 1.0f};
@@ -50,10 +50,16 @@ class VNEIO_API TarSliceVolumeLoader : public IVolumeLoader {
     [[nodiscard]] bool load(const std::string& path, const TarSliceVolumeLayout& layout, Volume& out_volume);
     [[nodiscard]] bool detectLayout(const std::string& path, TarSliceVolumeLayout& inout_layout) const;
     [[nodiscard]] bool isExtensionSupported(const std::string& path) const;
-    [[nodiscard]] const std::string& getLastError() const { return last_error_; }
+    [[nodiscard]] const std::string& getLastError() const noexcept { return last_error_; }
+    /** @brief Error code of the last failed load (ErrorCode::eOk after a success). */
+    [[nodiscard]] vne::io::ErrorCode getLastErrorCode() const noexcept { return last_error_code_; }
 
    private:
+    [[nodiscard]] bool loadImpl(const std::string& path, const TarSliceVolumeLayout& layout, Volume& out_volume);
+    [[nodiscard]] bool fail(vne::io::ErrorCode code, std::string message);
+
     std::string last_error_;
+    vne::io::ErrorCode last_error_code_ = vne::io::ErrorCode::eOk;
 };
 
 }  // namespace image

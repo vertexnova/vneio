@@ -14,8 +14,10 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <fstream>
 #include <string>
+#include <system_error>
 #include <vector>
 
 namespace vne {
@@ -37,6 +39,10 @@ namespace binaryio {
     out.clear();
     std::ifstream f(path, std::ios::binary);
     if (!f) {
+        std::error_code ec;
+        if (!std::filesystem::exists(path, ec)) {
+            return Status::make(ErrorCode::eFileNotFound, "File not found", path, "BinaryIO");
+        }
         return Status::make(ErrorCode::eFileOpenFailed, "Cannot open file", path, "BinaryIO");
     }
     f.seekg(0, std::ios::end);
@@ -122,6 +128,85 @@ namespace binaryio {
         }
     }
     return Status::make(ErrorCode::eDataTruncated, "Header not terminated with blank line", {}, "BinaryIO");
+}
+
+/**
+ * @brief Reads a text header line by line, stopping right after the line whose key equals @p stop_key
+ *        (case-insensitive, key = text before '='), or after a blank line, whichever comes first.
+ *
+ * MetaImage headers end with the `ElementDataFile` line: for an inline `.mha` the binary payload starts
+ * on the very next byte, with no blank separator line. The header is read byte by byte with a hard
+ * limit, so a binary file with no newlines cannot be pulled into memory as one huge "line".
+ *
+ * @param f Open binary stream positioned at the start of the file.
+ * @param header_text Receives the header lines (CR removed, each ending in '\n').
+ * @param data_offset Receives the byte offset of the first byte after the terminating line.
+ * @param stop_key Key that ends the header (for example "ElementDataFile").
+ * @param max_header_bytes Maximum header size; eDataCorrupt if exceeded.
+ * @return Status::ok on success; eDataTruncated if neither the key nor a blank line was found.
+ */
+[[nodiscard]] inline Status readHeaderThroughKey(std::ifstream& f,
+                                                 std::string& header_text,
+                                                 std::streamoff& data_offset,
+                                                 const std::string& stop_key,
+                                                 std::size_t max_header_bytes = 1U << 20U) {
+    header_text.clear();
+    data_offset = 0;
+    if (!f) {
+        return Status::make(ErrorCode::eFileReadFailed, "readHeaderThroughKey: invalid stream", {}, "BinaryIO");
+    }
+    auto lower = [](std::string v) {
+        for (char& c : v) {
+            c = static_cast<char>((c >= 'A' && c <= 'Z') ? (c - 'A' + 'a') : c);
+        }
+        return v;
+    };
+    auto trimmed = [](const std::string& v) {
+        const auto b = v.find_first_not_of(" \t");
+        if (b == std::string::npos) {
+            return std::string();
+        }
+        return v.substr(b, v.find_last_not_of(" \t") - b + 1);
+    };
+    const std::string wanted = lower(stop_key);
+
+    std::string line;
+    std::streamoff consumed = 0;
+    char c = 0;
+    bool eof = false;
+    while (!eof) {
+        line.clear();
+        bool got_newline = false;
+        while (f.get(c)) {
+            ++consumed;
+            if (c == '\n') {
+                got_newline = true;
+                break;
+            }
+            line.push_back(c);
+            if (static_cast<std::size_t>(consumed) > max_header_bytes) {
+                return Status::make(ErrorCode::eDataCorrupt, "Header exceeds size limit", {}, "BinaryIO");
+            }
+        }
+        if (!got_newline) {
+            eof = true;
+        }
+        while (!line.empty() && line.back() == '\r') {
+            line.pop_back();
+        }
+        if (line.empty() && !got_newline) {
+            break;  // end of file, nothing pending
+        }
+        header_text += line;
+        header_text += "\n";
+        const std::size_t eq = line.find('=');
+        const bool is_stop_line = eq != std::string::npos && lower(trimmed(line.substr(0, eq))) == wanted;
+        if (is_stop_line || line.empty()) {
+            data_offset = consumed;
+            return Status::okStatus();
+        }
+    }
+    return Status::make(ErrorCode::eDataTruncated, "Header not terminated (no " + stop_key + " line)", {}, "BinaryIO");
 }
 
 /**

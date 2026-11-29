@@ -54,8 +54,15 @@ class VNEIO_API NrrdLoader : public IVolumeLoader {
     [[nodiscard]] bool isExtensionSupported(const std::string& path) const;
     [[nodiscard]] const std::string& getLastError() const { return last_error_; }
 
+    /** @brief Error code of the last failed load (ErrorCode::eOk after a success). */
+    [[nodiscard]] vne::io::ErrorCode getLastErrorCode() const { return last_error_code_; }
+
    private:
+    [[nodiscard]] bool loadImpl(const std::string& path, Volume& out_volume);
+    [[nodiscard]] bool precheck(const std::string& path);
+
     std::string last_error_;
+    vne::io::ErrorCode last_error_code_ = vne::io::ErrorCode::eOk;
 };
 
 }  // namespace image

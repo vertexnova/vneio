@@ -9,6 +9,9 @@
 
 #include "vertexnova/io/image/mhd_loader.h"
 #include "vertexnova/io/common/binary_io.h"
+#include "vertexnova/io/common/compression.h"
+#include "vertexnova/io/common/referenced_path.h"
+#include "vertexnova/io/common/safe_size.h"
 #include "vertexnova/io/common/status.h"
 #include "vertexnova/io/load_request.h"
 #include "vertexnova/logging/logging.h"
@@ -18,7 +21,9 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <exception>
 #include <filesystem>
+#include <new>
 #include <fstream>
 #include <limits>
 #include <sstream>
@@ -89,12 +94,19 @@ bool parseDimSize(const std::string& value, int dims[3], int ndims) {
 
 bool parseElementSpacing(const std::string& value, float spacing[3], int ndims) {
     std::istringstream iss(value);
-    for (int i = 0; i < ndims && iss; ++i) {
-        if (!(iss >> spacing[i])) {
+    for (int i = 0; i < ndims && i < 3; ++i) {
+        if (!(iss >> spacing[i]) || !std::isfinite(spacing[i]) || spacing[i] <= 0.0f) {
             return false;
         }
     }
     return true;
+}
+
+/** MetaImage booleans: "True"/"False", any case; "1"/"0". */
+bool parseBoolField(const std::string& value) {
+    std::string v = value;
+    std::transform(v.begin(), v.end(), v.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return v == "true" || v == "1" || v == "yes";
 }
 
 bool parseThreeFloats(const std::string& value, float out[3]) {
@@ -189,11 +201,6 @@ vne::image::VolumePixelType parseElementType(const std::string& t) {
     return VolumePixelType::eUnknown;
 }
 
-std::string dirname(const std::string& path) {
-    std::filesystem::path p(path);
-    return p.parent_path().string();
-}
-
 }  // namespace
 
 namespace vne {
@@ -209,8 +216,7 @@ bool MhdLoader::canLoad(const vne::io::LoadRequest& request) const {
 vne::io::LoadResult<vne::image::Volume> MhdLoader::loadVolume(const vne::io::LoadRequest& request) {
     vne::io::LoadResult<vne::image::Volume> result;
     if (!load(request.uri, result.value)) {
-        result.status =
-            vne::io::Status::make(vne::io::ErrorCode::eParseError, getLastError(), request.uri, "MhdLoader");
+        result.status = vne::io::Status::make(last_error_code_, getLastError(), request.uri, "MhdLoader");
         return result;
     }
     result.status = vne::io::Status::okStatus();
@@ -229,15 +235,35 @@ bool MhdLoader::isExtensionSupported(const std::string& path) const {
     return ext == ".mhd" || ext == ".mha";
 }
 
+bool MhdLoader::fail(vne::io::ErrorCode code, std::string message) {
+    last_error_ = std::move(message);
+    last_error_code_ = code;
+    VNE_LOG_ERROR << last_error_;
+    return false;
+}
+
 bool MhdLoader::load(const std::string& path, Volume& out_volume) {
     last_error_.clear();
+    last_error_code_ = vne::io::ErrorCode::eOk;
     out_volume = Volume{};
+    // The public contract is "no exceptions": allocation failures and anything unexpected become errors.
+    try {
+        return loadImpl(path, out_volume);
+    } catch (const std::bad_alloc&) {
+        out_volume = Volume{};
+        return fail(vne::io::ErrorCode::eOutOfMemory, "MhdLoader: out of memory loading \"" + path + "\"");
+    } catch (const std::exception& e) {
+        out_volume = Volume{};
+        return fail(vne::io::ErrorCode::eUnknown, std::string("MhdLoader: unexpected error: ") + e.what());
+    }
+}
+
+bool MhdLoader::loadImpl(const std::string& path, Volume& out_volume) {
+    using vne::io::ErrorCode;
 
     std::ifstream f(path, std::ios::binary);
     if (!f) {
-        last_error_ = "MhdLoader: cannot open file: " + path;
-        VNE_LOG_ERROR << last_error_;
-        return false;
+        return fail(ErrorCode::eFileOpenFailed, "MhdLoader: cannot open file: " + path);
     }
 
     int ndims = 0;
@@ -246,6 +272,8 @@ bool MhdLoader::load(const std::string& path, Volume& out_volume) {
     float spacing[kVolumeSpatialDim] = {1.0f, 1.0f, 1.0f};
     std::string element_data_file;
     bool msb = false;
+    bool compressed = false;
+    std::string anatomical_orientation;
     std::string line;
 
     float origin_from_position[kVolumeSpatialDim] = {0, 0, 0};
@@ -262,11 +290,12 @@ bool MhdLoader::load(const std::string& path, Volume& out_volume) {
     std::string header;
     {
         std::streamoff off = 0;
-        auto st = vne::io::binaryio::readHeaderUntilBlankLine(f, header, off);
+        // Standard MetaImage ends the header with the ElementDataFile line: inline data (MHA) starts on the
+        // next byte, there is no blank separator. A blank line also ends the header (older vneio output).
+        auto st = vne::io::binaryio::readHeaderThroughKey(f, header, off, "ElementDataFile");
         if (!st) {
-            last_error_ = "MhdLoader: " + st.message;
-            VNE_LOG_ERROR << last_error_;
-            return false;
+            return fail(st.code == ErrorCode::eDataCorrupt ? ErrorCode::eDataCorrupt : ErrorCode::eParseError,
+                        "MhdLoader: " + st.message);
         }
         data_start_offset = off;
     }
@@ -291,35 +320,39 @@ bool MhdLoader::load(const std::string& path, Volume& out_volume) {
 
         if (key == "NDIMS") {
             if (!parseIntField(val, ndims)) {
-                last_error_ = "MhdLoader: invalid NDims: " + val;
-                VNE_LOG_ERROR << last_error_;
-                return false;
+                return fail(ErrorCode::eParseError, "MhdLoader: invalid NDims: " + val);
             }
             if (ndims != 3) {
-                last_error_ = "MhdLoader: only NDims 3 is supported, got " + std::to_string(ndims);
-                VNE_LOG_ERROR << last_error_;
-                return false;
+                return fail(ErrorCode::eUnsupportedFeature,
+                            "MhdLoader: only NDims 3 is supported, got " + std::to_string(ndims));
             }
         } else if (key == "DIMSIZE") {
             if (!parseDimSize(val, dims, kVolumeSpatialDim)) {
-                last_error_ = "MhdLoader: invalid DimSize";
-                VNE_LOG_ERROR << last_error_;
-                return false;
+                return fail(ErrorCode::eInvalidDimensions, "MhdLoader: invalid DimSize");
             }
         } else if (key == "ELEMENTTYPE") {
             pixel_type = parseElementType(val);
             if (pixel_type == VolumePixelType::eUnknown) {
-                last_error_ = "MhdLoader: unsupported ElementType: " + val;
-                VNE_LOG_ERROR << last_error_;
-                return false;
+                return fail(ErrorCode::eInvalidPixelType, "MhdLoader: unsupported ElementType: " + val);
             }
         } else if (key == "ELEMENTSPACING") {
-            parseElementSpacing(val, spacing, (ndims > 0) ? ndims : kVolumeSpatialDim);
+            if (!parseElementSpacing(val, spacing, (ndims > 0) ? ndims : kVolumeSpatialDim)) {
+                return fail(ErrorCode::eParseError,
+                            "MhdLoader: invalid ElementSpacing (need finite values > 0): " + val);
+            }
         } else if (key == "ELEMENTDATAFILE") {
             element_data_file = trim(val);
-        } else if (key == "ELEMENTBYTEORDERMSB") {
-            msb = (val.find("TRUE") != std::string::npos || val.find("True") != std::string::npos || val == "1");
-            VNE_LOG_DEBUG << "MhdLoader: ElementByteOrderMSB=" << (msb ? "true" : "false");
+        } else if (key == "ELEMENTBYTEORDERMSB" || key == "BINARYDATABYTEORDERMSB") {
+            msb = parseBoolField(val);
+            VNE_LOG_DEBUG << "MhdLoader: byte order MSB=" << (msb ? "true" : "false");
+        } else if (key == "ANATOMICALORIENTATION") {
+            anatomical_orientation = val;
+            std::transform(anatomical_orientation.begin(),
+                           anatomical_orientation.end(),
+                           anatomical_orientation.begin(),
+                           [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+        } else if (key == "COMPRESSEDDATA") {
+            compressed = parseBoolField(val);
         } else if (key == "POSITION") {
             if (parseThreeFloats(val, origin_from_position)) {
                 have_position = true;
@@ -334,37 +367,46 @@ bool MhdLoader::load(const std::string& path, Volume& out_volume) {
             }
         } else if (key == "ELEMENTNUMBEROFCHANNELS") {
             if (!parseIntField(val, element_channels)) {
-                last_error_ = "MhdLoader: invalid ElementNumberOfChannels: " + val;
-                VNE_LOG_ERROR << last_error_;
-                return false;
+                return fail(ErrorCode::eParseError, "MhdLoader: invalid ElementNumberOfChannels: " + val);
             }
             have_element_channels = true;
         }
     }
 
     if (ndims != 3 || dims[0] <= 0 || dims[1] <= 0 || dims[2] <= 0) {
-        last_error_ = "MhdLoader: invalid NDims or DimSize";
-        VNE_LOG_ERROR << last_error_;
-        return false;
+        return fail(ErrorCode::eInvalidDimensions, "MhdLoader: invalid NDims or DimSize");
     }
     if (pixel_type == VolumePixelType::eUnknown) {
-        last_error_ = "MhdLoader: ElementType not set";
-        VNE_LOG_ERROR << last_error_;
-        return false;
+        return fail(ErrorCode::eInvalidPixelType, "MhdLoader: ElementType not set");
+    }
+    if (have_element_channels && element_channels != 1) {
+        return fail(ErrorCode::eUnsupportedFeature,
+                    "MhdLoader: only scalar volumes supported (ElementNumberOfChannels="
+                        + std::to_string(element_channels) + ")");
     }
 
-    if (have_element_channels && element_channels != 1) {
-        last_error_ = "MhdLoader: only scalar volumes supported (ElementNumberOfChannels="
-                      + std::to_string(element_channels) + ")";
-        VNE_LOG_ERROR << last_error_;
-        return false;
+    // How many bytes the voxels need, from the (untrusted) header. Checked once, before anything is allocated.
+    std::uint64_t payload_bytes = 0;
+    if (!vne::io::volumeByteCount(dims[0], dims[1], dims[2], bytesPerVoxel(pixel_type), payload_bytes)) {
+        return fail(ErrorCode::eInvalidDimensions,
+                    "MhdLoader: DimSize " + std::to_string(dims[0]) + "x" + std::to_string(dims[1]) + "x"
+                        + std::to_string(dims[2]) + " is too large or overflows");
     }
+    const auto num_bytes = static_cast<size_t>(payload_bytes);
 
     out_volume.dims[0] = dims[0];
     out_volume.dims[1] = dims[1];
     out_volume.dims[2] = dims[2];
     out_volume.pixel_type = pixel_type;
     out_volume.components = 1;
+    // MetaImage names the orientation with three letters (R/L, A/P, S/I per axis). Keep it as written: how it
+    // relates to the coordinates in the header depends on the writer, so vneio does not guess a conversion.
+    if (anatomical_orientation.size() == 3
+        && anatomical_orientation.find_first_not_of("RLAPSI?") == std::string::npos) {
+        out_volume.anatomical_orientation = anatomical_orientation;
+    } else if (!anatomical_orientation.empty()) {
+        VNE_LOG_WARN << "MhdLoader: ignoring unrecognised AnatomicalOrientation \"" << anatomical_orientation << "\"";
+    }
     out_volume.spacing[0] = spacing[0];
     out_volume.spacing[1] = spacing[1];
     out_volume.spacing[2] = spacing[2];
@@ -406,105 +448,92 @@ bool MhdLoader::load(const std::string& path, Volume& out_volume) {
         VNE_LOG_INFO << "MhdLoader: no TransformMatrix; direction identity";
     }
 
-    size_t num_bytes = out_volume.byteCount();
-
     std::string element_data_file_upper = element_data_file;
     std::transform(element_data_file_upper.begin(),
                    element_data_file_upper.end(),
                    element_data_file_upper.begin(),
                    [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
-    if (element_data_file_upper == "LOCAL" || element_data_file.empty()) {
-        if (data_start_offset < 0) {
-            last_error_ = "MhdLoader: ElementDataFile LOCAL but could not determine data start";
-            VNE_LOG_ERROR << last_error_;
-            return false;
-        }
-        f.clear();
-        f.seekg(data_start_offset, std::ios::beg);
-        out_volume.data.resize(num_bytes);
-        f.read(reinterpret_cast<char*>(out_volume.data.data()), static_cast<std::streamsize>(num_bytes));
-        const auto bytes_read = f.gcount();
-        if (bytes_read != static_cast<std::streamsize>(num_bytes)) {
-            if (f.bad()) {
-                last_error_ = "MhdLoader: failed to read inline data (ElementDataFile = LOCAL) from \"" + path + "\"";
-            } else {
-                last_error_ = "MhdLoader: short read inline data in \"" + path + "\" (got "
-                              + std::to_string(static_cast<unsigned long long>(bytes_read)) + " of "
-                              + std::to_string(num_bytes) + " bytes)";
-            }
-            VNE_LOG_ERROR << last_error_;
-            return false;
-        }
-        byteSwapVolumeData(out_volume, pixel_type, msb);
-        f.clear();
-        f.seekg(0, std::ios::end);
-        const auto fend = f.tellg();
-        if (fend != static_cast<std::streamoff>(-1) && data_start_offset >= 0) {
-            const auto expected_end =
-                static_cast<std::streamoff>(data_start_offset) + static_cast<std::streamoff>(num_bytes);
-            if (fend > expected_end) {
-                VNE_LOG_WARN << "MhdLoader: " << (fend - expected_end) << " trailing byte(s) after inline payload in \""
-                             << path << "\"";
-            }
-        }
-        if (!out_volume.hasExactBufferSize()) {
-            last_error_ = "MhdLoader: internal buffer size error";
-            VNE_LOG_ERROR << last_error_;
-            return false;
-        }
-        VNE_LOG_INFO << "MhdLoader: loaded \"" << path << "\" (inline) dims=" << out_volume.dims[0] << "x"
-                     << out_volume.dims[1] << "x" << out_volume.dims[2];
-        return true;
-    }
+    const bool inline_data = element_data_file_upper == "LOCAL" || element_data_file.empty();
 
+    // Where the payload lives: this file (after the header) for .mha, or a file beside it for .mhd.
+    std::string data_path = path;
+    std::uint64_t data_offset = static_cast<std::uint64_t>(data_start_offset);
+    if (!inline_data) {
+        if (element_data_file_upper == "LIST" || element_data_file.find('%') != std::string::npos) {
+            return fail(ErrorCode::eUnsupportedFeature,
+                        "MhdLoader: multi-file ElementDataFile (LIST or printf pattern) is not supported");
+        }
+        auto resolved = vne::io::resolveReferencedPath(path, element_data_file);
+        if (!resolved.ok()) {
+            return fail(resolved.status.code,
+                        "MhdLoader: ElementDataFile \"" + element_data_file + "\": " + resolved.status.message);
+        }
+        data_path = resolved.value;
+        data_offset = 0;
+    }
     f.close();
 
-    std::string data_path = element_data_file;
-    std::string base_dir = dirname(path);
-    if (!base_dir.empty() && !element_data_file.empty()) {
-        data_path = base_dir + "/" + element_data_file;
+    std::error_code data_ec;
+    const std::uint64_t data_file_size = std::filesystem::file_size(data_path, data_ec);
+    if (data_ec) {
+        return fail(ErrorCode::eFileOpenFailed, "MhdLoader: cannot open data file: " + data_path);
     }
-
     std::ifstream df(data_path, std::ios::binary);
     if (!df) {
-        last_error_ = "MhdLoader: cannot open data file: " + data_path;
-        VNE_LOG_ERROR << last_error_;
-        return false;
+        return fail(ErrorCode::eFileOpenFailed, "MhdLoader: cannot open data file: " + data_path);
     }
-    out_volume.data.resize(num_bytes);
-    df.read(reinterpret_cast<char*>(out_volume.data.data()), static_cast<std::streamsize>(num_bytes));
-    const auto bytes_read = df.gcount();
-    if (bytes_read != static_cast<std::streamsize>(num_bytes)) {
-        if (df.bad()) {
-            last_error_ = "MhdLoader: failed to read data file \"" + data_path + "\"";
-        } else {
-            last_error_ = "MhdLoader: short read data file \"" + data_path + "\" (got "
-                          + std::to_string(static_cast<unsigned long long>(bytes_read)) + " of "
-                          + std::to_string(num_bytes) + " bytes)";
+    auto avail = [&]() { return data_file_size > data_offset ? data_file_size - data_offset : 0U; };
+
+    // Files written by older vneio put a blank line after "ElementDataFile = LOCAL". Standard files do not.
+    // The two layouts differ in size by exactly one byte, so the file size says which one this is.
+    if (inline_data && !compressed && avail() == payload_bytes + 1U) {
+        df.seekg(static_cast<std::streamoff>(data_offset), std::ios::beg);
+        char first = 0;
+        if (df.get(first) && first == '\n') {
+            data_offset += 1;
+            VNE_LOG_WARN << "MhdLoader: \"" << path << "\" has a blank line after ElementDataFile (non-standard)";
         }
-        VNE_LOG_ERROR << last_error_;
-        return false;
+    }
+
+    df.clear();
+    df.seekg(static_cast<std::streamoff>(data_offset), std::ios::beg);
+    if (compressed) {
+        // The compressed stream is at most as large as the file; the unpacked size is the declared one (already
+        // checked).
+        std::vector<std::uint8_t> packed(static_cast<size_t>(avail()));
+        df.read(reinterpret_cast<char*>(packed.data()), static_cast<std::streamsize>(packed.size()));
+        if (static_cast<std::uint64_t>(df.gcount()) != packed.size()) {
+            return fail(ErrorCode::eFileReadFailed, "MhdLoader: failed to read data file \"" + data_path + "\"");
+        }
+        auto unpacked = vne::io::compression::inflateExact(packed, num_bytes);
+        if (!unpacked.ok()) {
+            return fail(unpacked.status.code, "MhdLoader: \"" + data_path + "\": " + unpacked.status.message);
+        }
+        out_volume.data = std::move(unpacked.value);
+    } else {
+        if (avail() < payload_bytes) {
+            return fail(ErrorCode::eDataTruncated,
+                        "MhdLoader: short read in \"" + data_path + "\" (file holds " + std::to_string(avail()) + " of "
+                            + std::to_string(payload_bytes) + " bytes)");
+        }
+        out_volume.data.resize(num_bytes);
+        df.read(reinterpret_cast<char*>(out_volume.data.data()), static_cast<std::streamsize>(num_bytes));
+        if (static_cast<std::uint64_t>(df.gcount()) != payload_bytes) {
+            out_volume.data.clear();
+            return fail(ErrorCode::eFileReadFailed, "MhdLoader: failed to read data file \"" + data_path + "\"");
+        }
+        if (avail() > payload_bytes) {
+            VNE_LOG_WARN << "MhdLoader: " << (avail() - payload_bytes) << " extra byte(s) after payload in \""
+                         << data_path << "\"";
+        }
     }
     byteSwapVolumeData(out_volume, pixel_type, msb);
 
-    df.clear();
-    df.seekg(0, std::ios::end);
-    const auto dend = df.tellg();
-    const auto expected_sz = static_cast<std::streamoff>(num_bytes);
-    if (dend != static_cast<std::streamoff>(-1) && dend > expected_sz) {
-        VNE_LOG_WARN << "MhdLoader: data file \"" << data_path << "\" has " << (dend - expected_sz)
-                     << " extra byte(s) after payload";
-    }
-
     if (!out_volume.hasExactBufferSize()) {
-        last_error_ = "MhdLoader: internal buffer size error";
-        VNE_LOG_ERROR << last_error_;
-        return false;
+        return fail(ErrorCode::eUnknown, "MhdLoader: internal buffer size error");
     }
-
     VNE_LOG_INFO << "MhdLoader: loaded \"" << path << "\" dims=" << out_volume.dims[0] << "x" << out_volume.dims[1]
-                 << "x" << out_volume.dims[2] << " data=\"" << data_path << "\"";
-
+                 << "x" << out_volume.dims[2] << " data=\"" << data_path << "\"" << (compressed ? " (compressed)" : "");
     return true;
 }
 

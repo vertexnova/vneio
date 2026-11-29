@@ -89,10 +89,15 @@ class VNEIO_API AssimpLoader : public IMeshLoader {
 
     [[nodiscard]] bool isExtensionSupported(const std::string& path) const override;
     [[nodiscard]] const std::string& getLastError() const override { return last_error_; }
+    /** @brief Error code of the last failed load (ErrorCode::eOk after a success). */
+    [[nodiscard]] vne::io::ErrorCode getLastErrorCode() const { return last_error_code_; }
 
    private:
+    [[nodiscard]] bool loadFileImpl(const std::string& path, Mesh& out_mesh, const AssimpLoaderOptions& opts);
+
     AssimpLoaderOptions options_{};
     std::string last_error_;
+    vne::io::ErrorCode last_error_code_ = vne::io::ErrorCode::eOk;
 };
 
 }  // namespace mesh
