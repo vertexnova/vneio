@@ -9,22 +9,11 @@
  * ---------------------------------------------------------------------- */
 
 /**
- * @file 07_example.cpp
- * @brief Example 07: Load-time performance benchmark.
- *
- * All assets are generated synthetically and written under VNEIO_TEST_OUTPUT_DIR (CMAKE_BINARY_DIR/test_output)
- * via tmpPath() in example_utils.h so the benchmark is fully self-contained (no testdata directory required).
- *
- * Sections:
- * - Volume NRRD load throughput (64³ uint16, N=10)
- * - Volume MHD/MHA load throughput (64³ uint16, N=10)
- * - Image PNG load throughput (512×512 RGBA, N=10)
- * - Mesh OBJ load — baseline (100×100 grid, N=5)
- * - Mesh OBJ load — post-process (same grid + normalize + barycentrics)
- * - AssetIO registry dispatch overhead (volume, N=10)
+ * @file 07_performance.cpp
+ * @brief Example 07: Load-time performance benchmark — volume (NRRD + MHD), image (PNG), and mesh (OBJ) loaders
+ * measured with synthetic data.
  */
 
-#include "07_example.h"
 #include "example_utils.h"
 
 #include "vertexnova/io/asset_io.h"
@@ -46,6 +35,8 @@
 #include <vector>
 
 namespace vne::io::examples {
+
+int runPerformanceExample();
 
 // ── Benchmark parameters ──────────────────────────────────────────────────────
 
@@ -318,3 +309,7 @@ int runPerformanceExample() {
 }
 
 }  // namespace vne::io::examples
+
+int main() {
+    return vne::io::examples::runPerformanceExample();
+}

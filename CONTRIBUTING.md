@@ -9,7 +9,7 @@ Thank you for your interest in contributing. This document explains how to build
   ```bash
   git submodule update --init --recursive
   ```
-- **Configure and build** (typical layout — adjust `shared`/`static` and `Release`/`Debug` as needed):
+- **Configure and build** (typical layout - adjust `shared`/`static` and `Release`/`Debug` as needed):
   ```bash
   cmake -B build/shared/Release -S . -DCMAKE_BUILD_TYPE=Release -DVNEIO_CI=ON -DVNEIO_BUILD_TESTS=ON -DVNEIO_LIB_TYPE=shared
   cmake --build build/shared/Release --parallel
@@ -37,7 +37,7 @@ Thank you for your interest in contributing. This document explains how to build
 ## Pull requests
 
 - Ensure the project builds and tests pass (locally or via CI).
-- Keep changes focused. [CHANGELOG.md](CHANGELOG.md) is updated by [release-please](https://github.com/googleapis/release-please) from [Conventional Commits](https://www.conventionalcommits.org/)–style PR titles when releases are cut.
+- Keep changes focused. [CHANGELOG.md](CHANGELOG.md) is updated by [release-please](https://github.com/googleapis/release-please) from [Conventional Commits](https://www.conventionalcommits.org/)-style PR titles when releases are cut.
 - If you add or change behavior, add or update tests as appropriate.
 
 ## Code review

@@ -9,14 +9,11 @@
  * ---------------------------------------------------------------------- */
 
 /**
- * @file 02_example.cpp
+ * @file 02_image_loading.cpp
  * @brief Example 02: 2D image load / inspect / resize / save pipeline.
- *
- * Exercises Image class and image_utils; verifies GPU-upload readiness
- * (non-empty, correct dims, channel count) without a renderer.
+ * Uses testdata/textures/sample.png; also exercises image_utils.
  */
 
-#include "02_example.h"
 #include "example_utils.h"
 
 #include "vertexnova/io/image/image.h"
@@ -24,6 +21,8 @@
 #include <string>
 
 namespace vne::io::examples {
+
+int runImageLoadingExample();
 
 int runImageLoadingExample() {
     LoggingGuard logging_guard;
@@ -187,3 +186,7 @@ int runImageLoadingExample() {
 }
 
 }  // namespace vne::io::examples
+
+int main() {
+    return vne::io::examples::runImageLoadingExample();
+}

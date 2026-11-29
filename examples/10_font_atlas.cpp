@@ -9,7 +9,7 @@
  * ---------------------------------------------------------------------- */
 
 /**
- * @file 10_example.cpp
+ * @file 10_font_atlas.cpp
  * @brief Example 10: bake an SDF atlas from a TTF and load an msdf-atlas-gen atlas.
  */
 
@@ -22,6 +22,8 @@
 #include <string>
 
 namespace vne::io::examples {
+
+int runFontAtlasExample();
 
 int runFontAtlasExample() {
     LoggingGuard logging_guard;
@@ -76,3 +78,7 @@ int runFontAtlasExample() {
 }
 
 }  // namespace vne::io::examples
+
+int main() {
+    return vne::io::examples::runFontAtlasExample();
+}

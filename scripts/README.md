@@ -4,11 +4,11 @@ Helper scripts for building, formatting, and documentation. Run from the **repos
 
 ## Build layout
 
-Platform scripts use CMake binary directories under **`build/<lib_type>/<build_type>/…`** (default `lib_type` is **shared**), matching CI. Example:
+Platform scripts use CMake binary directories under **`build/<lib_type>/<build_type>/...`** (default `lib_type` is **shared**), matching CI. Example:
 
 `build/shared/Release/build-linux-gcc-14.2.0/`
 
-**Windows paths:** CI and **`build_windows.sh`** / **`build_windows.py`** use the same pattern: **`build/<lib_type>/<build_type>/…`** (for example `build/shared/Release/build-windows-cl-…`). **`build_windows.ps1`** also uses **`build\<lib_type>\<BuildType>\build-windows-msvc`**; with a Visual Studio generator, CMake still places per-configuration outputs under the usual **`Release`/`Debug`** subfolders inside that binary directory. Prefer separate **`build_type`** directories for cache and artifact isolation.
+**Windows paths:** CI and **`build_windows.sh`** / **`build_windows.py`** use the same pattern: **`build/<lib_type>/<build_type>/...`** (for example `build/shared/Release/build-windows-cl-...`). **`build_windows.ps1`** also uses **`build\<lib_type>\<BuildType>\build-windows-msvc`**; with a Visual Studio generator, CMake still places per-configuration outputs under the usual **`Release`/`Debug`** subfolders inside that binary directory. Prefer separate **`build_type`** directories for cache and artifact isolation.
 
 ### Linux (`build_linux.sh`)
 
@@ -39,7 +39,7 @@ Xcode project name: **`vneio.xcodeproj`**.
 
 ### Windows
 
-**Bash** (Git Bash): `build_windows.sh` — `cl` and `cmake` on `PATH`.
+**Bash** (Git Bash): `build_windows.sh` - `cl` and `cmake` on `PATH`.
 
 ```bash
 ./scripts/build_windows.sh -t Debug -a configure_and_build
@@ -60,14 +60,14 @@ python scripts/build_windows.py --interactive
 .\scripts\build_windows.ps1 -BuildType Release -LibType shared -Action test
 ```
 
-### Web — Emscripten (`build_web.sh`)
+### Web - Emscripten (`build_web.sh`)
 
 ```bash
 ./scripts/build_web.sh Release
 ./scripts/build_web.sh -c -j 8 Debug
 ```
 
-Defaults: **`build/shared/<type>/…`**, **`VNEIO_BUILD_MESH=OFF`** (CI-style), **`VNEIO_BUILD_TESTS=OFF`**. Override lib type: `-l static`.
+Defaults: **`build/shared/<type>/...`**, **`VNEIO_BUILD_MESH=OFF`** (CI-style), **`VNEIO_BUILD_TESTS=OFF`**. Override lib type: `-l static`.
 
 ### iOS (`build_ios.sh`)
 
@@ -76,13 +76,13 @@ Defaults: **`build/shared/<type>/…`**, **`VNEIO_BUILD_MESH=OFF`** (CI-style), 
 ./scripts/build_ios.sh -l shared -device -deployment-target 16.0
 ```
 
-Defaults: **`lib_type=static`**, **`build/static/<type>/…`**, **`VNEIO_BUILD_TESTS=OFF`**.
+Defaults: **`lib_type=static`**, **`build/static/<type>/...`**, **`VNEIO_BUILD_TESTS=OFF`**.
 
 ## Formatting (`clang_formatter.py`)
 
 Uses **`clang-format-17`** when available (same as CI), else `clang-format`. **`--dry-run`** exits non-zero if anything would change.
 
-Run from the **repository root**. Use **`python3 …`** (recommended): the kernel resolves `python3` from your shell `PATH`. **`./scripts/clang_formatter.py`** relies on the shebang `#!/usr/bin/env python3`; if zsh reports **no such file or directory**, the exec environment could not find `python3`—invoking via **`python3`** avoids that.
+Run from the **repository root**. Use **`python3 ...`** (recommended): the kernel resolves `python3` from your shell `PATH`. **`./scripts/clang_formatter.py`** relies on the shebang `#!/usr/bin/env python3`; if zsh reports **no such file or directory**, the exec environment could not find `python3` - invoking via **`python3`** avoids that.
 
 ```bash
 python3 scripts/clang_formatter.py all --dry-run

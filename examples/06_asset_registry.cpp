@@ -9,15 +9,11 @@
  * ---------------------------------------------------------------------- */
 
 /**
- * @file 06_example.cpp
- * @brief Example 06: Unified AssetIO registry — register all loaders, load image / volume / mesh through a single
- * interface.
- *
- * Demonstrates the LoadResult<T> pattern and verifies error codes on negative paths.
- * Pattern a multibackend renderer host would use to load all scene assets before uploading to GPU.
+ * @file 06_asset_registry.cpp
+ * @brief Example 06: Unified AssetIO registry — register all loaders and load all three asset types through a single
+ * interface. Demonstrates the LoadResult<T> pattern and error code handling.
  */
 
-#include "06_example.h"
 #include "example_utils.h"
 
 #include "vertexnova/io/asset_io.h"
@@ -31,6 +27,8 @@
 #include <string>
 
 namespace vne::io::examples {
+
+int runAssetRegistryExample();
 
 int runAssetRegistryExample() {
     LoggingGuard logging_guard;
@@ -189,3 +187,7 @@ int runAssetRegistryExample() {
 }
 
 }  // namespace vne::io::examples
+
+int main() {
+    return vne::io::examples::runAssetRegistryExample();
+}

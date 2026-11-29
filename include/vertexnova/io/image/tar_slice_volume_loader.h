@@ -46,7 +46,7 @@ struct TarSliceVolumeLayout {
 /**
  * @brief Loads slice-stack volumes from USTAR tar archives (optionally gzip-wrapped).
  *
- * Tar/gzip are transport wrappers — not semantic volume formats. Voxel layout is a numbered
+ * Tar/gzip are transport wrappers - not semantic volume formats. Voxel layout is a numbered
  * 2D slice stack inside the archive (`.tar`, `.tar.gz`, `.tgz`).
  *
  * @note Thread safety: a loader instance keeps its last error, so one instance must not be used from two threads

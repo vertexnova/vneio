@@ -9,7 +9,7 @@
 # ----------------------------------------------------------------------
 
 # ----------------------------------------------------------------------
-# Description: Reusable workflow for VneIo — configure, build, test, optional coverage.
+# Description: Reusable workflow for VneIo - configure, build, test, optional coverage.
 # Called only by ci.yml.
 # ----------------------------------------------------------------------
 name: "Build and Test (Reusable)"
@@ -246,7 +246,7 @@ jobs:
           GCNO_COUNT=$(find "$BUILD_DIR" -name "*.gcno" | wc -l)
           echo "Total .gcno files: $GCNO_COUNT"
           if [[ "$GCNO_COUNT" -eq 0 ]]; then
-              echo "::error::No .gcno files found — check ENABLE_COVERAGE."
+              echo "::error::No .gcno files found - check ENABLE_COVERAGE."
               exit 1
           fi
 

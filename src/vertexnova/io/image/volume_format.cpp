@@ -86,7 +86,7 @@ VolumePathDescriptor parseVolumePath(const std::string& path) {
         return desc;
     }
 
-    // Bare `.gz` is ambiguous (gzip(tar) vs gzip(flat)) — do not auto-route.
+    // Bare `.gz` is ambiguous (gzip(tar) vs gzip(flat)) - do not auto-route.
     return desc;
 }
 

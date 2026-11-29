@@ -9,13 +9,11 @@
  * ---------------------------------------------------------------------- */
 
 /**
- * @file 01_example.cpp
- * @brief Example 01: Library info — enumerate supported formats, pixel types, loader capabilities, and error codes.
- *
- * No file I/O.
+ * @file 01_library_info.cpp
+ * @brief Example 01: Library info — supported formats, pixel types, loader instantiation.
+ * Verifies linkage; no file I/O required.
  */
 
-#include "01_example.h"
 #include "example_utils.h"
 
 #include "vertexnova/io/image/nrrd_loader.h"
@@ -26,6 +24,8 @@
 #include "vertexnova/io/common/status.h"
 
 namespace vne::io::examples {
+
+int runLibraryInfoExample();
 
 int runLibraryInfoExample() {
     LoggingGuard logging_guard;
@@ -133,3 +133,7 @@ int runLibraryInfoExample() {
 }
 
 }  // namespace vne::io::examples
+
+int main() {
+    return vne::io::examples::runLibraryInfoExample();
+}

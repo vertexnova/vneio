@@ -9,15 +9,11 @@
  * ---------------------------------------------------------------------- */
 
 /**
- * @file 05_example.cpp
+ * @file 05_mesh_loading.cpp
  * @brief Example 05: Mesh load via AssimpLoader — geometry inspection, AABB, vertex attributes, OBJ export + reload
  * round-trip, error path.
- *
- * Verifies vertex buffer layout readiness for VBO upload across rendering backends without
- * requiring a window or GPU context.
  */
 
-#include "05_example.h"
 #include "example_utils.h"
 
 #include "vertexnova/io/mesh/assimp_loader.h"
@@ -27,6 +23,8 @@
 #include <string>
 
 namespace vne::io::examples {
+
+int runMeshLoadingExample();
 
 int runMeshLoadingExample() {
     LoggingGuard logging_guard;
@@ -189,3 +187,7 @@ int runMeshLoadingExample() {
 }
 
 }  // namespace vne::io::examples
+
+int main() {
+    return vne::io::examples::runMeshLoadingExample();
+}

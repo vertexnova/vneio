@@ -8,7 +8,7 @@
 # Autodoc:   yes
 #==============================================================================
 
-# VneIo examples — headless asset I/O demos (no window, no renderer).
+# VneIo examples - headless asset I/O demos (no window, no renderer).
 # Default: OFF. Local dev: -DVNEIO_DEV=ON turns examples ON. CI/coverage: OFF.
 
 cmake_minimum_required(VERSION 3.16)
@@ -26,7 +26,7 @@ endif()
 set(VNEIO_EXAMPLES_COMMON_DIR ${CMAKE_CURRENT_SOURCE_DIR}/common)
 
 # -----------------------------------------------------------------------------
-# Helper — one line per example in subdirectory CMakeLists files.
+# Helper - one line per example in subdirectory CMakeLists files.
 # Usage: vne_add_example(<TargetName> main.cpp XX_example.cpp)
 # -----------------------------------------------------------------------------
 function(vne_add_example target_name)
@@ -41,18 +41,18 @@ function(vne_add_example target_name)
     set_target_properties(${target_name} PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin/examples")
 endfunction()
 
-add_subdirectory(01_library_info)
-add_subdirectory(02_image_loading)
-add_subdirectory(03_volume_loading)
-add_subdirectory(04_volume_export)
-add_subdirectory(05_mesh_loading)
-add_subdirectory(06_asset_registry)
-add_subdirectory(07_performance)
-add_subdirectory(08_volume_preview)
-add_subdirectory(09_mesh_processing)
+vne_add_example(01_LibraryInfo 01_library_info.cpp)
+vne_add_example(02_ImageLoading 02_image_loading.cpp)
+vne_add_example(03_VolumeLoading 03_volume_loading.cpp)
+vne_add_example(04_VolumeExport 04_volume_export.cpp)
+vne_add_example(05_MeshLoading 05_mesh_loading.cpp)
+vne_add_example(06_AssetRegistry 06_asset_registry.cpp)
+vne_add_example(07_Performance 07_performance.cpp)
+vne_add_example(08_VolumePreview 08_volume_preview.cpp)
+vne_add_example(09_MeshProcessing 09_mesh_processing.cpp)
 if(TARGET vneio_font)
-    add_subdirectory(10_font_atlas)
+    vne_add_example(10_FontAtlas 10_font_atlas.cpp)
 endif()
 if(TARGET vneio_video)
-    add_subdirectory(11_video_frames)
+    vne_add_example(11_VideoFrames 11_video_frames.cpp)
 endif()

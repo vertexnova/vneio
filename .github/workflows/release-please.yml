@@ -10,11 +10,11 @@
 
 # ----------------------------------------------------------------------
 # Description: Release Please + publish prebuilt install trees per platform.
-# Stage 1 — release-please opens/updates the Release PR; auto-merge when CI allows.
-# Stage 2 — on tag/release, publish platform tarballs (see docs below).
+# Stage 1 - release-please opens/updates the Release PR; auto-merge when CI allows.
+# Stage 2 - on tag/release, publish platform tarballs (see docs below).
 #
 # Repo settings (one-time):
-#   Settings -> General -> Pull Requests -> "Allow auto-merge" — ON
+#   Settings -> General -> Pull Requests -> "Allow auto-merge" - ON
 #   REPO_ACCESS_TOKEN (optional): PAT for higher API limits; else github.token.
 #
 # Artifact naming, install layout, troubleshooting:
@@ -160,7 +160,7 @@ jobs:
         shell: bash
         run: rm -rf deps/external/assimp
 
-      - name: Install Assimp (macOS — desktop + iOS jobs)
+      - name: Install Assimp (macOS - desktop + iOS jobs)
         if: matrix.platform == 'macos' || matrix.platform == 'ios-static'
         run: brew install assimp
 
@@ -297,10 +297,10 @@ jobs:
           fi
           INSTALL="$WS/install"
           if [[ "${{ matrix.platform }}" == "ios-static" ]]; then
-            echo "::group::iOS build tree — static libraries (.a)"
+            echo "::group::iOS build tree - static libraries (.a)"
             find "$WS/$BDIR" -type f -name "*.a" 2>/dev/null | sort | head -80 || true
             echo "::endgroup::"
-            echo "::group::iOS install prefix — static libraries (.a)"
+            echo "::group::iOS install prefix - static libraries (.a)"
             find "$INSTALL" -type f -name "*.a" 2>/dev/null | sort || true
             echo "::endgroup::"
           fi

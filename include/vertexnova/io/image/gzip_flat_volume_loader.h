@@ -36,7 +36,7 @@ struct FlatVolumeLayout {
 /**
  * @brief Loads a dense voxel grid from a gzip-wrapped binary blob (`.bin-gz` convention).
  *
- * Gzip is a compression wrapper only — not a semantic volume format. Layout (WxHxD, pixel type)
+ * Gzip is a compression wrapper only - not a semantic volume format. Layout (WxHxD, pixel type)
  * comes from @ref FlatVolumeLayout and/or filename heuristics.
  *
  * @note Thread safety: a loader instance keeps its last error, so one instance must not be used from two threads

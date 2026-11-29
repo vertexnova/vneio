@@ -8,10 +8,10 @@
 # Autodoc:   yes
 # ----------------------------------------------------------------------
 
-# Stage 1 — Pre-checks: clang-format (gate). Commit-lint warnings only.
-# Stage 2+3 — Build+Test: Linux GCC/Clang/static, ASan, macOS, Windows.
-# Stage 4 — Analysis: clang-tidy (Clang build cache).
-# Stage 5 — CI Gate: single required status for branch protection.
+# Stage 1 - Pre-checks: clang-format (gate). Commit-lint warnings only.
+# Stage 2+3 - Build+Test: Linux GCC/Clang/static, ASan, macOS, Windows.
+# Stage 4 - Analysis: clang-tidy (Clang build cache).
+# Stage 5 - CI Gate: single required status for branch protection.
 
 name: CI
 
@@ -51,7 +51,7 @@ jobs:
           if [[ "$EVENT" == "pull_request" ]]; then
             if [[ "$HEAD_REF" == release-please--* ]]; then
               IS_RELEASE=true
-              echo "Release-please PR detected — skipping builds."
+              echo "Release-please PR detected - skipping builds."
             fi
           fi
           if [[ "$EVENT" == "push" ]]; then
@@ -70,7 +70,7 @@ jobs:
             NON_RELEASE=$(echo "$CHANGED" | grep -vE '^(CHANGELOG\.md|VERSION|\.release-please-manifest\.json|release-please-config\.json)$' || true)
             if [[ "$ACTOR_MATCH" == "true" && -z "$NON_RELEASE" && -n "$CHANGED" ]]; then
               IS_RELEASE=true
-              echo "Release-please merge detected — skipping builds."
+              echo "Release-please merge detected - skipping builds."
             fi
           fi
           echo "is_release=$IS_RELEASE" >> "$GITHUB_OUTPUT"
@@ -103,12 +103,9 @@ jobs:
           | xargs -0 -r clang-format --dry-run --Werror \
               --style=file --fallback-style=Google
 
-      # Build options and platforms are chosen by CMake compiling different files, never by #if in sources.
-      - name: Check for preprocessor conditionals
-        run: bash scripts/check_no_ifdef.sh
-
-      - name: Check file banners
-        run: bash scripts/check_file_banners.sh
+      # No #if in sources (CMake picks files), standard file banners, plain ASCII text.
+      - name: Check sources
+        run: bash scripts/check_sources.sh
 
   commit-lint:
     name: "Pre-checks / commit messages"

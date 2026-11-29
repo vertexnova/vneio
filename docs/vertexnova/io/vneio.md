@@ -2,19 +2,19 @@
 
 ## Overview
 
-The **VertexNova I/O** library (`vneio`) provides modular, production-ready asset loading and exporting for 3D meshes, 2D images, 3D medical volumes, and DICOM series. It is structured like other VertexNova libraries (**vneevents**, **vnelogging**, **vnemath**) and makes no assumptions about windowing, rendering, or GPU state — all operations are CPU-side and headless.
+The **VertexNova I/O** library (`vneio`) provides modular, production-ready asset loading and exporting for 3D meshes, 2D images, 3D medical volumes, and DICOM series. It is structured like other VertexNova libraries (**vneevents**, **vnelogging**, **vnemath**) and makes no assumptions about windowing, rendering, or GPU state - all operations are CPU-side and headless.
 
 **Characteristics:**
 
-- **Component-modular** — Mesh, Image, Volume, and DICOM subsystems are independently buildable (`VNEIO_BUILD_MESH`, `VNEIO_BUILD_IMAGE`). Link only what you need via `vne::io::mesh`, `vne::io::image`, or the aggregate `vne::io`.
-- **Stable error model** — Every load returns a `LoadResult<T>` carrying a `Status` with a stable `ErrorCode` enum, message, file path, and subsystem string. No exceptions required.
-- **Single entry point** — `AssetIO` is the canonical API. Register loaders once, then call `loadMesh` / `loadImage` / `loadVolume` / `loadDicomSeries`. The registry routes each `LoadRequest` to the first registered loader that claims support for the extension.
-- **Options at construction** — Loader-specific options (e.g. `AssimpLoaderOptions`) are baked into the loader at construction, keeping `LoadRequest` format-agnostic.
-- **Pluggable backends** — DICOM decoding is not built in-tree; only `IDicomLoader` / `DicomSeries` headers ship. Register your own loader with `AssetIO::registerDicomLoader()`.
+- **Component-modular** - Mesh, Image, Volume, and DICOM subsystems are independently buildable (`VNEIO_BUILD_MESH`, `VNEIO_BUILD_IMAGE`). Link only what you need via `vne::io::mesh`, `vne::io::image`, or the aggregate `vne::io`.
+- **Stable error model** - Every load returns a `LoadResult<T>` carrying a `Status` with a stable `ErrorCode` enum, message, file path, and subsystem string. No exceptions required.
+- **Single entry point** - `AssetIO` is the canonical API. Register loaders once, then call `loadMesh` / `loadImage` / `loadVolume` / `loadDicomSeries`. The registry routes each `LoadRequest` to the first registered loader that claims support for the extension.
+- **Options at construction** - Loader-specific options (e.g. `AssimpLoaderOptions`) are baked into the loader at construction, keeping `LoadRequest` format-agnostic.
+- **Pluggable backends** - DICOM decoding is not built in-tree; only `IDicomLoader` / `DicomSeries` headers ship. Register your own loader with `AssetIO::registerDicomLoader()`.
 
 ![System context](diagrams/context.png)
 
-**Figure 1 — System context**
+**Figure 1 - System context**
 
 | Element | Description |
 |---------|-------------|
@@ -27,27 +27,27 @@ The **VertexNova I/O** library (`vneio`) provides modular, production-ready asse
 | vne::logging | Optional diagnostic logging; the library uses categorized log macros internally. |
 | vne::common | Shared VertexNova utilities. |
 
-**Diagram colors** — Draw.io sources in `diagrams/` use the [VertexNova visual style](https://learnvertexnova.com/docs/docs/misc/visual-style/) **primary palette** (canvas `#1C1C1E`, panels `#2C2C2E` / `#3A3A3C`, borders `#48484A`, accent orange `#E8622A` on tint `#2E1A07`, secondary stroke `#F28C5E`, text `#EBEBF0` / muted `#AEAEB2`).
+**Diagram colors** - Draw.io sources in `diagrams/` use the [VertexNova visual style](https://learnvertexnova.com/docs/docs/misc/visual-style/) **primary palette** (canvas `#1C1C1E`, panels `#2C2C2E` / `#3A3A3C`, borders `#48484A`, accent orange `#E8622A` on tint `#2E1A07`, secondary stroke `#F28C5E`, text `#EBEBF0` / muted `#AEAEB2`).
 
 If a PNG does not load, export the matching `.drawio` from [diagrams.net](https://app.diagrams.net).
 
 ![UML class relationships](diagrams/class.png)
 
-**Figure 2 — Class diagram (major types and relationships)**
+**Figure 2 - Class diagram (major types and relationships)**
 
 | Group | Types |
 |-------|-------|
 | Interfaces | `IAssetLoader` (base), `IMeshLoader`, `IImageLoader`, `IVolumeLoader`, `IDicomLoader`. |
 | Concrete loaders | `AssimpLoader`, `StbImageLoader`, `NrrdLoader`, `MhdLoader`. |
-| Registry | `AssetIO` — registers and dispatches all loader types. |
+| Registry | `AssetIO` - registers and dispatches all loader types. |
 | Data structures | `Mesh`, `Image`, `Volume`, `DicomSeries`. |
 | Error types | `Status`, `LoadResult<T>`, `ErrorCode`. |
 
-Export `diagrams/class.drawio` → `diagrams/class.png`.
+Export `diagrams/class.drawio` -> `diagrams/class.png`.
 
 ![Runtime pipeline](diagrams/runtime.png)
 
-**Figure 3 — Runtime pipeline (single asset load call)**
+**Figure 3 - Runtime pipeline (single asset load call)**
 
 | Stage | Role |
 |-------|------|
@@ -67,15 +67,15 @@ The design is **layered**: the application constructs a `LoadRequest` and calls 
 | Layer | Responsibility |
 |-------|----------------|
 | **Application** | Asset pipeline, renderer, or tool; constructs `LoadRequest`, inspects `LoadResult<T>`. |
-| **AssetIO (registry)** | Routes requests to the registered loader by `AssetType` and file extension. Optional — direct loader use is equally valid. |
-| **Loader interface** | `IMeshLoader`, `IImageLoader`, `IVolumeLoader`, `IDicomLoader` — stable contracts for loader registration and dispatch. |
-| **Concrete loader** | `AssimpLoader`, `StbImageLoader`, `NrrdLoader`, `MhdLoader` — each wraps an external library and translates its data model into a VertexNova struct. |
-| **External library** | Assimp, stb_image, NrrdIO, or GDCM/DCMTK — the actual file-format decoders. |
-| **Data struct** | `Mesh`, `Image`, `Volume`, `DicomSeries` — plain C++ structs; no virtual methods, safe to copy or move. |
+| **AssetIO (registry)** | Routes requests to the registered loader by `AssetType` and file extension. Optional - direct loader use is equally valid. |
+| **Loader interface** | `IMeshLoader`, `IImageLoader`, `IVolumeLoader`, `IDicomLoader` - stable contracts for loader registration and dispatch. |
+| **Concrete loader** | `AssimpLoader`, `StbImageLoader`, `NrrdLoader`, `MhdLoader` - each wraps an external library and translates its data model into a VertexNova struct. |
+| **External library** | Assimp, stb_image, NrrdIO, or GDCM/DCMTK - the actual file-format decoders. |
+| **Data struct** | `Mesh`, `Image`, `Volume`, `DicomSeries` - plain C++ structs; no virtual methods, safe to copy or move. |
 
 ![Component diagram](diagrams/component.png)
 
-**Figure 4 — Public API vs implementation (layer view)**
+**Figure 4 - Public API vs implementation (layer view)**
 
 | Swimlane | Contents |
 |----------|----------|
@@ -83,13 +83,13 @@ The design is **layered**: the application constructs a `LoadRequest` and calls 
 | Implementation | Per-component `.cpp` files: `assimp_loader.cpp`, `stb_image_loader.cpp`, `nrrd_loader.cpp`, `mhd_loader.cpp`, exporters, `tar_slice_volume_loader.cpp`, `gzip_flat_volume_loader.cpp`, `asset_io.cpp`. |
 | External | Assimp, stb_image, NrrdIO (DICOM decode is external to this repo). |
 
-Export `diagrams/component.drawio` → `diagrams/component.png`.
+Export `diagrams/component.drawio` -> `diagrams/component.png`.
 
 ## Error model
 
-- **`ErrorCode`** — Stable enum values: `eOk`, `eFileNotFound`, `eUnsupportedFormat`, `eReadError`, `eInvalidData`, `eOutOfMemory`, and more. Use codes in switch statements; do not match on message strings.
-- **`Status`** — Bundles `code`, `message`, `path`, `subsystem`. Returned from every loader call via `LoadResult<T>`.
-- **`LoadResult<T>`** — Template wrapper: holds a `T value` and a `Status`. Call `.ok()` to check success; access `.value` and `.status` directly.
+- **`ErrorCode`** - Stable enum values: `eOk`, `eFileNotFound`, `eUnsupportedFormat`, `eReadError`, `eInvalidData`, `eOutOfMemory`, and more. Use codes in switch statements; do not match on message strings.
+- **`Status`** - Bundles `code`, `message`, `path`, `subsystem`. Returned from every loader call via `LoadResult<T>`.
+- **`LoadResult<T>`** - Template wrapper: holds a `T value` and a `Status`. Call `.ok()` to check success; access `.value` and `.status` directly.
 
 ```cpp
 auto result = assetIO.loadMesh(LoadRequest{AssetType::eMesh, "model.glb"});
@@ -105,7 +105,7 @@ const vne::mesh::Mesh& mesh = result.value;
 
 #### `AssimpLoader`
 
-Wraps the Assimp 3D import library. Register with `AssetIO` using `loadMesh(LoadRequest)` → `LoadResult<Mesh>`. Pass loader options at construction so `AssetIO` callers stay format-agnostic:
+Wraps the Assimp 3D import library. Register with `AssetIO` using `loadMesh(LoadRequest)` -> `LoadResult<Mesh>`. Pass loader options at construction so `AssetIO` callers stay format-agnostic:
 
 ```cpp
 AssimpLoaderOptions opts;
@@ -128,11 +128,11 @@ For direct use without `AssetIO`, `loadFile(path, Mesh&)` and `loadFile(path, Me
 | `normalize_to_unit_sphere` | false | Rescale and center geometry. |
 | `generate_barycentrics` | false | Compute barycentric coordinates per vertex (see `VertexAttributes::barycentric`). |
 
-**Supported formats** — The **default vendored Assimp** build in vneio sets `ASSIMP_BUILD_ALL_IMPORTERS_BY_DEFAULT=OFF` and enables **OBJ, STL, and PLY** only. FBX, glTF 2.0, Collada, and other Assimp importers are available from upstream but require changing Assimp CMake flags or using a different Assimp build; see `AssimpLoader` / `AssimpLoaderOptions` in `assimp_loader.h`.
+**Supported formats** - The **default vendored Assimp** build in vneio sets `ASSIMP_BUILD_ALL_IMPORTERS_BY_DEFAULT=OFF` and enables **OBJ, STL, and PLY** only. FBX, glTF 2.0, Collada, and other Assimp importers are available from upstream but require changing Assimp CMake flags or using a different Assimp build; see `AssimpLoader` / `AssimpLoaderOptions` in `assimp_loader.h`.
 
 #### `MeshExporter`
 
-OBJ export is included. Call `exportMesh(Mesh, path)` → `Status`.
+OBJ export is included. Call `exportMesh(Mesh, path)` -> `Status`.
 
 ### Image component (`vne::image` / `vne::Image`)
 
@@ -153,8 +153,8 @@ Implements `IImageLoader` using stb_image. Returns `LoadResult<Image>`. Supporte
 | `dims[3]` | Voxel dimensions (x, y, z). |
 | `spacing[3]` | Physical size per voxel (e.g. mm). |
 | `origin[3]` | World-space origin. |
-| `direction[9]` | Row-major 3×3 direction cosines matrix. |
-| `pixel_type` | `VolumePixelType` enum (uint8, int16, float32, …). |
+| `direction[9]` | Row-major 3x3 direction cosines matrix. |
+| `pixel_type` | `VolumePixelType` enum (uint8, int16, float32, ...). |
 | `components` | Channels per voxel (1 = scalar, 3 = RGB). |
 | `data` | Raw byte buffer. |
 
@@ -166,7 +166,7 @@ Both implement `IVolumeLoader`. `NrrdLoader` uses the Teem NrrdIO library and su
 
 #### `VolumeExporter`
 
-Exporters for NRRD (`VolumeExporterNrrd`) and MHD (`VolumeExporterMhd`) are included. Call `exportVolume(Volume, path)` → `Status`.
+Exporters for NRRD (`VolumeExporterNrrd`) and MHD (`VolumeExporterMhd`) are included. Call `exportVolume(Volume, path)` -> `Status`.
 
 ### DICOM component (`vne::dicom`)
 
@@ -267,7 +267,7 @@ if (result.ok()) {
 | **vne::common** | Shared utilities and base types (via `deps/internal/vnecommon`). |
 | **vne::logging** | Internal diagnostics via `VNE_LOG_*` macros; configure logging in the host app for sink output (mirrors [vnelogging](https://github.com/vertexnova/vnelogging)). |
 
-vneio is intentionally **independent of vnescene, vnemath, and vneevents** — it has no camera, math, or input dependencies. Loaded data (e.g. `Mesh`, `Volume`) is consumed directly by the application or a scene layer above.
+vneio is intentionally **independent of vnescene, vnemath, and vneevents** - it has no camera, math, or input dependencies. Loaded data (e.g. `Mesh`, `Volume`) is consumed directly by the application or a scene layer above.
 
 ## Build configuration (CMake)
 
@@ -289,13 +289,13 @@ vneio is intentionally **independent of vnescene, vnemath, and vneevents** — i
 | `ENABLE_COVERAGE` | OFF | Enable code coverage reporting. |
 | `ENABLE_ASAN` | OFF | AddressSanitizer + UBSan (GCC/Clang, Linux/macOS; top-level only). |
 | `ENABLE_TSAN` | OFF | ThreadSanitizer (GCC/Clang, Linux/macOS; top-level only; not with ASan). |
-| `VNEIO_UPDATE_SUBMODULES` | OFF | **Top-level VneIo only** (`PROJECT_IS_TOP_LEVEL` / CMake ≥ 3.21, else source-dir heuristic): if ON, configure runs `git submodule update` and submodule path checks via `cmake/GitSubmodule.cmake`. Leave OFF when vneio is used via `add_subdirectory` / FetchContent, or use `git clone --recursive` / CI checkout instead. |
+| `VNEIO_UPDATE_SUBMODULES` | OFF | **Top-level VneIo only** (`PROJECT_IS_TOP_LEVEL` / CMake >= 3.21, else source-dir heuristic): if ON, configure runs `git submodule update` and submodule path checks via `cmake/GitSubmodule.cmake`. Leave OFF when vneio is used via `add_subdirectory` / FetchContent, or use `git clone --recursive` / CI checkout instead. |
 | `VNEIO_GIT_SUBMODULE` | ON | Only when `GitSubmodule.cmake` is included: perform update and marker verification (set OFF to skip while keeping `VNEIO_UPDATE_SUBMODULES=ON`). |
 
 ### Static vs shared
 
-- **`static`** (default) — Component archives; consumers also link `vne::logging`, Assimp (installed with a static vneio) and, for video, the platform backend (AVFoundation frameworks or FFmpeg).
-- **`shared`** — Suitable for plugins or multiple executables; on Windows uses `VNEIO_API` for correct export/import decoration (one `VNEIO_BUILDING_DLL` per component, so a class is exported only by the DLL that defines it). `VNE_LOGGING_LIB_TYPE` follows `VNEIO_LIB_TYPE`, so there is one shared logger. Assimp, NrrdIO, stb and FFmpeg stay private to their component.
+- **`static`** (default) - Component archives; consumers also link `vne::logging`, Assimp (installed with a static vneio) and, for video, the platform backend (AVFoundation frameworks or FFmpeg).
+- **`shared`** - Suitable for plugins or multiple executables; on Windows uses `VNEIO_API` for correct export/import decoration (one `VNEIO_BUILDING_DLL` per component, so a class is exported only by the DLL that defines it). `VNE_LOGGING_LIB_TYPE` follows `VNEIO_LIB_TYPE`, so there is one shared logger. Assimp, NrrdIO, stb and FFmpeg stay private to their component.
 
 ### CMake targets
 
@@ -324,7 +324,7 @@ Third-party code and where it comes from:
 | FFmpeg (video, optional) | System install or `FFMPEG_ROOT`. LGPL (or GPL, depending on how it was built): link it dynamically. |
 | vnelogging, vnecommon | A parent's targets if present; else `deps/internal`. |
 
-**Backends are chosen by CMake, not by `#if`.** Optional behaviour is a different `.cpp` file, for example `compression_zlib.cpp` / `compression_none.cpp`, one `video_factory_<backend>.cpp`, and one `ffmpeg_camera_<platform>.cpp`. The only header with preprocessor conditionals is `export.h`; `scripts/check_no_ifdef.sh` enforces this in CI.
+**Backends are chosen by CMake, not by `#if`.** Optional behaviour is a different `.cpp` file, for example `compression_zlib.cpp` / `compression_none.cpp`, one `video_factory_<backend>.cpp`, and one `ffmpeg_camera_<platform>.cpp`. The only header with preprocessor conditionals is `export.h`; `scripts/check_sources.sh` enforces this (plus file banners and plain-ASCII text) in CI.
 
 ## API documentation (Doxygen)
 

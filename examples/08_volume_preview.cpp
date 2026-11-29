@@ -9,7 +9,7 @@
  * ---------------------------------------------------------------------- */
 
 /**
- * @file 08_example.cpp
+ * @file 08_volume_preview.cpp
  * @brief Example 08: load a volume, window it to 8 bits and write slice and projection previews as PNG.
  */
 
@@ -26,6 +26,8 @@
 #include <vector>
 
 namespace vne::io::examples {
+
+int runVolumePreviewExample();
 
 namespace {
 
@@ -127,3 +129,7 @@ int runVolumePreviewExample() {
 }
 
 }  // namespace vne::io::examples
+
+int main() {
+    return vne::io::examples::runVolumePreviewExample();
+}

@@ -9,7 +9,7 @@
  * ---------------------------------------------------------------------- */
 
 /**
- * @file 09_example.cpp
+ * @file 09_mesh_processing.cpp
  * @brief Example 09: smooth normals, split a mesh by material and export OBJ.
  */
 
@@ -24,6 +24,8 @@
 #include <string>
 
 namespace vne::io::examples {
+
+int runMeshProcessingExample();
 
 namespace {
 
@@ -130,3 +132,7 @@ int runMeshProcessingExample() {
 }
 
 }  // namespace vne::io::examples
+
+int main() {
+    return vne::io::examples::runMeshProcessingExample();
+}

@@ -9,12 +9,11 @@
  * ---------------------------------------------------------------------- */
 
 /**
- * @file 03_example.cpp
- * @brief Example 03: 3D volume load — NRRD loader, MHD loader, metadata validation, voxel min/max, GPU-upload readiness
- * checks.
+ * @file 03_volume_loading.cpp
+ * @brief Example 03: 3D volume load via NRRD and MHD loaders — metadata inspection, metadata validation, and voxel data
+ * access.
  */
 
-#include "03_example.h"
 #include "example_utils.h"
 
 #include "vertexnova/io/image/nrrd_loader.h"
@@ -28,6 +27,8 @@
 #include <string>
 
 namespace vne::io::examples {
+
+int runVolumeLoadingExample();
 
 // Helper: compute min/max over a uint8 volume buffer
 static void voxelMinMax(const vne::image::Volume& v, uint8_t& out_min, uint8_t& out_max) {
@@ -240,3 +241,7 @@ int runVolumeLoadingExample() {
 }
 
 }  // namespace vne::io::examples
+
+int main() {
+    return vne::io::examples::runVolumeLoadingExample();
+}

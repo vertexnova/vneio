@@ -1,7 +1,7 @@
-# vneio — Production readiness plan
+# vneio - Production readiness plan
 
 Status: audit of `vneio` 1.7.0, November 2026. **P0 is implemented** (all loaders, including tar-slice and
-gzip-flat); P1 onward is tracked below. Test suite: 53 → 123 tests, all passing on macOS (Debug).
+gzip-flat); P1 onward is tracked below. Test suite: 53 -> 123 tests, all passing on macOS (Debug).
 
 **Goal:** vneio becomes the single, safe place where every VertexNova library and sample reads
 and writes files. Today it is solid for well-formed inputs but has confirmed failures on real-world
@@ -24,20 +24,20 @@ Each was reproduced with a small program linked against the Debug build.
 
 | ID | Defect | Repro | Impact |
 |---|---|---|---|
-| **D1** ✅ | MetaImage header parsing expects a blank line after `ElementDataFile`. Standard MetaImage (ITK, SimpleITK, 3D Slicer) has none: the data starts right after the `ElementDataFile` line. | Standard `.mhd` + `.raw` → `Header not terminated with blank line`. Standard `.mha` → wrong data offset, `short read`. | Real CT files in `.mhd`/`.mha` do not load. All fixtures in `testdata/` and `tests/image/volume_test.cpp` add the non-standard blank line, which hid this. |
-| **D2** ✅ | `DimSize` product overflows / is unbounded; `std::vector::resize` throws `std::length_error`, which escapes the loader. | 100-byte `.mha` declaring `2000000000³` doubles → process terminates with uncaught exception. | Any caller crashes on a malicious or corrupt file. Breaks the "no exceptions, `LoadResult`" contract. |
-| **D3** ✅ | The voxel buffer is allocated before checking that the file holds that many bytes. | 100-byte `.mha` declaring `1024×1024×512` uchar → 512 MB resident before failing. | Memory exhaustion from tiny files. |
-| **D4** ✅ | `ElementDataFile` is joined to the header's folder without validation; `..` segments and absolute paths are followed. | `ElementDataFile = ../../../../etc/hosts` → loads `/etc/hosts` as voxel data. | Reads arbitrary files the process can access. Matters for any service or tool that opens user-supplied files. |
+| **D1** (done) | MetaImage header parsing expects a blank line after `ElementDataFile`. Standard MetaImage (ITK, SimpleITK, 3D Slicer) has none: the data starts right after the `ElementDataFile` line. | Standard `.mhd` + `.raw` -> `Header not terminated with blank line`. Standard `.mha` -> wrong data offset, `short read`. | Real CT files in `.mhd`/`.mha` do not load. All fixtures in `testdata/` and `tests/image/volume_test.cpp` add the non-standard blank line, which hid this. |
+| **D2** (done) | `DimSize` product overflows / is unbounded; `std::vector::resize` throws `std::length_error`, which escapes the loader. | 100-byte `.mha` declaring `2000000000^3` doubles -> process terminates with uncaught exception. | Any caller crashes on a malicious or corrupt file. Breaks the "no exceptions, `LoadResult`" contract. |
+| **D3** (done) | The voxel buffer is allocated before checking that the file holds that many bytes. | 100-byte `.mha` declaring `1024x1024x512` uchar -> 512 MB resident before failing. | Memory exhaustion from tiny files. |
+| **D4** (done) | `ElementDataFile` is joined to the header's folder without validation; `..` segments and absolute paths are followed. | `ElementDataFile = ../../../../etc/hosts` -> loads `/etc/hosts` as voxel data. | Reads arbitrary files the process can access. Matters for any service or tool that opens user-supplied files. |
 
 ## 3. Review findings (not yet reproduced)
 
 | ID | Finding | Priority |
 |---|---|---|
 | R1 (partly done) | **Not reproducible with OBJ**: Assimp's own OBJ importer already rejects an out-of-range face index, so the tests pass without vneio's check too. Added anyway as defense in depth (`aiProcess_ValidateDataStructure`, per-index and material-index checks). Unverified for PLY/STL/glTF. Original finding: `AssimpLoader` copies face indices without checking `index < mNumVertices`, and does not use `aiProcess_ValidateDataStructure`. A malformed mesh can produce out-of-range indices that consumers (GPU upload, mass properties) read past the vertex buffer. `mMaterialIndex` is not checked either. | P0 |
-| R2 ✅ (NRRD) / partial (MetaImage) | `Volume` had no anatomical coordinate system. NRRD `space` (LPS vs RAS) and MetaImage `AnatomicalOrientation` are dropped, so the same scan can land in two different places with no way to tell. | P0 for medical use (vneusd M3 depends on it) |
-| R3 | MetaImage details: `CompressedData = True` is not handled (gives a misleading short-read error instead of decompressing or refusing clearly); `ElementByteOrderMSB = true` (lower case) is read as false; a bad `ElementSpacing` is silently ignored and spacing ≤ 0 or NaN is not rejected; `HeaderSize`, `BinaryDataByteOrderMSB` (alias) and `ElementDataFile = LIST`/pattern forms are not supported. | P1 |
-| R4 ✅ | NrrdIO's `biff` error state is global; `NrrdLoader` now serialises loads with a mutex (tested with parallel loads). | P1 |
-| R5 (partly ✅) | The global stb flip mutex is replaced by stb's thread-local flip flag (tested with concurrent loads of both orientations). `STBI_MAX_DIMENSIONS` is still the default (2²⁴), so a small PNG header can still request a large allocation. | P1 |
+| R2 (done) (NRRD) / partial (MetaImage) | `Volume` had no anatomical coordinate system. NRRD `space` (LPS vs RAS) and MetaImage `AnatomicalOrientation` are dropped, so the same scan can land in two different places with no way to tell. | P0 for medical use (vneusd M3 depends on it) |
+| R3 | MetaImage details: `CompressedData = True` is not handled (gives a misleading short-read error instead of decompressing or refusing clearly); `ElementByteOrderMSB = true` (lower case) is read as false; a bad `ElementSpacing` is silently ignored and spacing <= 0 or NaN is not rejected; `HeaderSize`, `BinaryDataByteOrderMSB` (alias) and `ElementDataFile = LIST`/pattern forms are not supported. | P1 |
+| R4 (done) | NrrdIO's `biff` error state is global; `NrrdLoader` now serialises loads with a mutex (tested with parallel loads). | P1 |
+| R5 (partly (done)) | The global stb flip mutex is replaced by stb's thread-local flip flag (tested with concurrent loads of both orientations). `STBI_MAX_DIMENSIONS` is still the default (2^24), so a small PNG header can still request a large allocation. | P1 |
 | R6 | Decompression and allocation limits are hard-coded (16 GB gzip cap) rather than set by the caller. | P1 |
 | R7 | Tar slice loader parses slice numbers with `std::atoi` (undefined on overflow). | P2 |
 | R8 | API inconsistency: types live in `vne::io`, `vne::image`, `vne::mesh`, `vne::dicom`; loaders expose both `bool load(...) + getLastError()` and `LoadResult<T>`. | P2 (do in 2.0) |
@@ -58,7 +58,7 @@ Each was reproduced with a small program linked against the Debug build.
 5. **Thread safety documented and tested** (loaders independent per instance; registry read-only
    after setup).
 6. **Medical correctness.** Volumes carry their anatomical coordinate system and full geometry;
-   round-trip tests (load → export → load) keep geometry identical.
+   round-trip tests (load -> export -> load) keep geometry identical.
 7. **Stable API.** One namespace scheme, `LoadResult<T>` only, semantic versioning, deprecations
    for one minor release before removal.
 8. **Consumable.** `find_package(VneIo)` tested from a separate project; component targets so a
@@ -89,11 +89,11 @@ must stay free of third-party dependencies.
 
 | Phase | Scope | Release |
 |---|---|---|
-| **P0 Safety** | D1–D4, R1, R2, R7; real-world fixtures; tests that use standard files | next release |
-| **P1 Hardening** | R3–R6, R9 (fuzz harnesses + CI job); thread-safety tests | after P0 |
+| **P0 Safety** | D1-D4, R1, R2, R7; real-world fixtures; tests that use standard files | next release |
+| **P1 Hardening** | R3-R6, R9 (fuzz harnesses + CI job); thread-safety tests | after P0 |
 | **P2 New components** | `font` and `video` (opt-in): landed. Then `vneio_fs`, lightweight STL/OBJ, `fiber` | following releases |
 | **P3 Migration** | One PR per consumer repo: vnerhi (fs, volume), vnegfx (video, fiber, font, volume), vnexr (meshes, fiber, font), vnetestbed (fs) | consumer releases |
-| **P4 API 2.0** | R8: one namespace (`vne::io::image`, `vne::io::mesh`, …), `LoadResult` only, deprecations removed | 2.0.0 (the `find_package` consumer test and package config already landed) |
+| **P4 API 2.0** | R8: one namespace (`vne::io::image`, `vne::io::mesh`, ...), `LoadResult` only, deprecations removed | 2.0.0 (the `find_package` consumer test and package config already landed) |
 
 ## 7. P0 design note
 

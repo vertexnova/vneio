@@ -160,7 +160,7 @@ float determinant3(const float d[kVolumeDirectionMatrixElements]) {
            + d[mat3Index(0, 2)] * (d[mat3Index(1, 0)] * d[mat3Index(2, 1)] - d[mat3Index(1, 1)] * d[mat3Index(2, 0)]);
 }
 
-/** Normalize rows of 3×3 row-major matrix in place; returns false if any row degenerate or |det| tiny. */
+/** Normalize rows of 3x3 row-major matrix in place; returns false if any row degenerate or |det| tiny. */
 bool normalizeDirectionRows(float d[kVolumeDirectionMatrixElements], float min_det) {
     for (int row = 0; row < kVolumeSpatialDim; ++row) {
         const int b = row * kVolumeSpatialDim;

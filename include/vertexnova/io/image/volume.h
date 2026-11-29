@@ -129,7 +129,7 @@ constexpr float kVolumeDirectionMinDeterminant =
  * @brief 3D volume for medical/imaging data.
  *
  * **Geometry convention (for I/O and rendering):** @a spacing[i] is the sample distance
- * along axis i. @a direction stores a row-major 3×3 matrix whose rows are **unit** axis
+ * along axis i. @a direction stores a row-major 3x3 matrix whose rows are **unit** axis
  * direction vectors (world space). NRRD writers combine them as `space directions` =
  * `direction[row] * spacing[row]`. Loaders must normalize NRRD space directions into this form.
  *
@@ -137,7 +137,7 @@ constexpr float kVolumeDirectionMinDeterminant =
  *
  * **Typed access:** @c std::vector<uint8_t> storage is only byte-aligned. There is no @c dataAs()
  * returning @c T* (that pattern was removed). Do not @c reinterpret_cast the buffer to @c T* and
- * dereference for multi-byte @c T — that can be UB on strict-alignment platforms. Use @ref
+ * dereference for multi-byte @c T - that can be UB on strict-alignment platforms. Use @ref
  * readVoxelAt for @c memcpy-based scalar reads, @ref byteSpan / @ref rawByteSpan / @ref getData for
  * raw bytes, or @c memcpy in your own code. An aligned custom allocator for @c data is optional
  * and not required when using @ref readVoxelAt.
@@ -193,7 +193,7 @@ struct VNEIO_API Volume {
 
     [[nodiscard]] bool hasScalarVoxels() const { return components == 1; }
 
-    /** True if @a direction is approximately the 3×3 identity. */
+    /** True if @a direction is approximately the 3x3 identity. */
     [[nodiscard]] bool hasIdentityDirection() const {
         for (int r = 0; r < kVolumeSpatialDim; ++r) {
             for (int c = 0; c < kVolumeSpatialDim; ++c) {

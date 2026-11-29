@@ -9,7 +9,7 @@
  * ---------------------------------------------------------------------- */
 
 /**
- * @file 11_example.cpp
+ * @file 11_video_frames.cpp
  * @brief Example 11: decode a clip and save the first frame as PNG (needs VNEIO_BUILD_VIDEO=ON).
  */
 
@@ -23,6 +23,8 @@
 #include <thread>
 
 namespace vne::io::examples {
+
+int runVideoFramesExample();
 
 int runVideoFramesExample() {
     LoggingGuard logging_guard;
@@ -65,3 +67,7 @@ int runVideoFramesExample() {
 }
 
 }  // namespace vne::io::examples
+
+int main() {
+    return vne::io::examples::runVideoFramesExample();
+}

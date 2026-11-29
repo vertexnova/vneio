@@ -9,16 +9,11 @@
  * ---------------------------------------------------------------------- */
 
 /**
- * @file 04_example.cpp
+ * @file 04_volume_export.cpp
  * @brief Example 04: Volume export round-trip — synthesise a volume and prove it survives all four export / reload
- * paths.
- *
- * Paths: .nrrd (attached); .nhdr + .raw (detached NRRD); .mhd + .raw; .mha (inline MHD).
- * Each variant checks geometry metadata and full voxel payload equality to guard against
- * silent truncation or byte-order bugs.
+ * paths. Paths: .nrrd (attached); .nhdr + .raw (detached NRRD); .mhd + .raw; .mha (inline MHD).
  */
 
-#include "04_example.h"
 #include "example_utils.h"
 
 #include "vertexnova/io/image/volume.h"
@@ -32,6 +27,8 @@
 #include <string>
 
 namespace vne::io::examples {
+
+int runVolumeExportExample();
 
 static constexpr float kEps = 5e-4f;
 
@@ -190,3 +187,7 @@ int runVolumeExportExample() {
 }
 
 }  // namespace vne::io::examples
+
+int main() {
+    return vne::io::examples::runVolumeExportExample();
+}

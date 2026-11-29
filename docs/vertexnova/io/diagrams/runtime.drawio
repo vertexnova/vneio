@@ -5,9 +5,9 @@
         <mxCell id="0"/>
         <mxCell id="1" parent="0"/>
 
-        <!-- VertexNova visual style — learnvertexnova.com/docs/docs/misc/visual-style/ -->
+        <!-- VertexNova visual style - learnvertexnova.com/docs/docs/misc/visual-style/ -->
 
-        <mxCell id="rp_title" value="vneio — asset load pipeline (single call)" style="text;html=1;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=wrap;fontStyle=1;fontSize=15;fontColor=#EBEBF0;" parent="1" vertex="1">
+        <mxCell id="rp_title" value="vneio - asset load pipeline (single call)" style="text;html=1;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=wrap;fontStyle=1;fontSize=15;fontColor=#EBEBF0;" parent="1" vertex="1">
           <mxGeometry x="200" y="20" width="720" height="36" as="geometry"/>
         </mxCell>
 
@@ -15,19 +15,19 @@
           <mxGeometry x="385" y="80" width="360" height="56" as="geometry"/>
         </mxCell>
 
-        <mxCell id="rp_assetio" value="AssetIO&#10;(registry — routes by asset_type + extension)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#2E1A07;strokeColor=#E8622A;strokeWidth=2;fontStyle=1;fontSize=12;fontColor=#EBEBF0;" parent="1" vertex="1">
+        <mxCell id="rp_assetio" value="AssetIO&#10;(registry - routes by asset_type + extension)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#2E1A07;strokeColor=#E8622A;strokeWidth=2;fontStyle=1;fontSize=12;fontColor=#EBEBF0;" parent="1" vertex="1">
           <mxGeometry x="385" y="180" width="360" height="56" as="geometry"/>
         </mxCell>
 
-        <mxCell id="rp_loader" value="Concrete Loader&#10;AssimpLoader · StbImageLoader · NrrdLoader · MhdLoader" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#2E1A07;strokeColor=#F28C5E;strokeWidth=2;fontStyle=1;fontSize=12;fontColor=#EBEBF0;" parent="1" vertex="1">
+        <mxCell id="rp_loader" value="Concrete Loader&#10;AssimpLoader, StbImageLoader, NrrdLoader, MhdLoader" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#2E1A07;strokeColor=#F28C5E;strokeWidth=2;fontStyle=1;fontSize=12;fontColor=#EBEBF0;" parent="1" vertex="1">
           <mxGeometry x="385" y="280" width="360" height="56" as="geometry"/>
         </mxCell>
 
-        <mxCell id="rp_ext" value="External Library&#10;Assimp · stb_image · NrrdIO · GDCM/DCMTK" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#2C2C2E;strokeColor=#48484A;strokeWidth=2;fontStyle=1;fontSize=12;fontColor=#EBEBF0;" parent="1" vertex="1">
+        <mxCell id="rp_ext" value="External Library&#10;Assimp, stb_image, NrrdIO, GDCM/DCMTK" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#2C2C2E;strokeColor=#48484A;strokeWidth=2;fontStyle=1;fontSize=12;fontColor=#EBEBF0;" parent="1" vertex="1">
           <mxGeometry x="385" y="380" width="360" height="56" as="geometry"/>
         </mxCell>
 
-        <mxCell id="rp_data" value="Data Struct&#10;Mesh · Image · Volume · DicomSeries" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#3A3A3C;strokeColor=#F28C5E;strokeWidth=2;fontStyle=1;fontSize=12;fontColor=#EBEBF0;" parent="1" vertex="1">
+        <mxCell id="rp_data" value="Data Struct&#10;Mesh, Image, Volume, DicomSeries" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#3A3A3C;strokeColor=#F28C5E;strokeWidth=2;fontStyle=1;fontSize=12;fontColor=#EBEBF0;" parent="1" vertex="1">
           <mxGeometry x="385" y="480" width="360" height="56" as="geometry"/>
         </mxCell>
 
@@ -59,7 +59,7 @@
         <mxCell id="rp_e4" style="endArrow=blockThin;endFill=1;html=1;strokeWidth=2;strokeColor=#48484A;" parent="1" source="rp_ext" target="rp_data" edge="1">
           <mxGeometry relative="1" as="geometry"/>
         </mxCell>
-        <mxCell id="rp_e4l" value="raw bytes → typed struct" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontSize=10;fontColor=#AEAEB2;labelBackgroundColor=#2C2C2E;" parent="rp_e4" connectable="0" vertex="1">
+        <mxCell id="rp_e4l" value="raw bytes -> typed struct" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontSize=10;fontColor=#AEAEB2;labelBackgroundColor=#2C2C2E;" parent="rp_e4" connectable="0" vertex="1">
           <mxGeometry x="-0.05" relative="1" as="geometry"><mxPoint y="-8" as="offset"/></mxGeometry>
         </mxCell>
 
@@ -70,7 +70,7 @@
           <mxGeometry x="-0.05" relative="1" as="geometry"><mxPoint y="-8" as="offset"/></mxGeometry>
         </mxCell>
 
-        <mxCell id="rp_side" value="Direct loader pattern (no AssetIO):&#10;AssimpLoader loader;&#10;loader.loadFile(path, mesh);  // legacy bool return&#10;loader.loadMesh(request);    // → LoadResult&lt;Mesh&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#2C2C2E;strokeColor=#48484A;strokeWidth=1;fontSize=11;fontColor=#AEAEB2;align=left;spacingLeft=10;verticalAlign=top;" parent="1" vertex="1">
+        <mxCell id="rp_side" value="Direct loader pattern (no AssetIO):&#10;AssimpLoader loader;&#10;loader.loadFile(path, mesh);  // legacy bool return&#10;loader.loadMesh(request);    // -> LoadResult&lt;Mesh&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#2C2C2E;strokeColor=#48484A;strokeWidth=1;fontSize=11;fontColor=#AEAEB2;align=left;spacingLeft=10;verticalAlign=top;" parent="1" vertex="1">
           <mxGeometry x="40" y="180" width="300" height="80" as="geometry"/>
         </mxCell>
       </root>
@@ -83,26 +83,26 @@
         <mxCell id="0"/>
         <mxCell id="1" parent="0"/>
 
-        <mxCell id="m_title" value="Mesh load sequence (AssimpLoader → Assimp → Mesh)" style="text;html=1;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=wrap;fontStyle=1;fontSize=15;fontColor=#EBEBF0;" parent="1" vertex="1">
+        <mxCell id="m_title" value="Mesh load sequence (AssimpLoader -> Assimp -> Mesh)" style="text;html=1;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=wrap;fontStyle=1;fontSize=15;fontColor=#EBEBF0;" parent="1" vertex="1">
           <mxGeometry x="200" y="20" width="720" height="36" as="geometry"/>
         </mxCell>
 
-        <mxCell id="m1" value="1 · App&#10;loadFile(path, mesh) or loadMesh(LoadRequest)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#3A3A3C;strokeColor=#48484A;strokeWidth=2;fontSize=11;fontColor=#EBEBF0;" parent="1" vertex="1">
+        <mxCell id="m1" value="1. App&#10;loadFile(path, mesh) or loadMesh(LoadRequest)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#3A3A3C;strokeColor=#48484A;strokeWidth=2;fontSize=11;fontColor=#EBEBF0;" parent="1" vertex="1">
           <mxGeometry x="385" y="80" width="360" height="52" as="geometry"/>
         </mxCell>
-        <mxCell id="m2" value="2 · AssimpLoader&#10;aiImportFile(path, flags)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#2E1A07;strokeColor=#E8622A;strokeWidth=2;fontSize=11;fontColor=#EBEBF0;" parent="1" vertex="1">
+        <mxCell id="m2" value="2. AssimpLoader&#10;aiImportFile(path, flags)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#2E1A07;strokeColor=#E8622A;strokeWidth=2;fontSize=11;fontColor=#EBEBF0;" parent="1" vertex="1">
           <mxGeometry x="385" y="160" width="360" height="52" as="geometry"/>
         </mxCell>
-        <mxCell id="m3" value="3 · Assimp (external)&#10;parse OBJ / STL / FBX / glTF / PLY / DAE → aiScene" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#2C2C2E;strokeColor=#48484A;strokeWidth=2;fontSize=11;fontColor=#EBEBF0;" parent="1" vertex="1">
+        <mxCell id="m3" value="3. Assimp (external)&#10;parse OBJ / STL / FBX / glTF / PLY / DAE -> aiScene" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#2C2C2E;strokeColor=#48484A;strokeWidth=2;fontSize=11;fontColor=#EBEBF0;" parent="1" vertex="1">
           <mxGeometry x="385" y="240" width="360" height="52" as="geometry"/>
         </mxCell>
-        <mxCell id="m4" value="4 · AssimpLoader&#10;flatten aiScene → Mesh vertices / indices / parts / materials" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#2E1A07;strokeColor=#F28C5E;strokeWidth=2;fontSize=11;fontColor=#EBEBF0;" parent="1" vertex="1">
+        <mxCell id="m4" value="4. AssimpLoader&#10;flatten aiScene -> Mesh vertices / indices / parts / materials" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#2E1A07;strokeColor=#F28C5E;strokeWidth=2;fontSize=11;fontColor=#EBEBF0;" parent="1" vertex="1">
           <mxGeometry x="385" y="320" width="360" height="52" as="geometry"/>
         </mxCell>
-        <mxCell id="m5" value="5 · Optional post-process&#10;gen normals / tangents, normalize to unit sphere, barycentrics" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#3A3A3C;strokeColor=#48484A;strokeWidth=2;fontSize=11;fontColor=#EBEBF0;" parent="1" vertex="1">
+        <mxCell id="m5" value="5. Optional post-process&#10;gen normals / tangents, normalize to unit sphere, barycentrics" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#3A3A3C;strokeColor=#48484A;strokeWidth=2;fontSize=11;fontColor=#EBEBF0;" parent="1" vertex="1">
           <mxGeometry x="385" y="400" width="360" height="52" as="geometry"/>
         </mxCell>
-        <mxCell id="m6" value="6 · return Mesh / LoadResult&lt;Mesh&gt;&#10;+ Status (eOk or error code + message)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#2C2C2E;strokeColor=#E8622A;strokeWidth=2;fontSize=11;fontColor=#EBEBF0;" parent="1" vertex="1">
+        <mxCell id="m6" value="6. return Mesh / LoadResult&lt;Mesh&gt;&#10;+ Status (eOk or error code + message)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#2C2C2E;strokeColor=#E8622A;strokeWidth=2;fontSize=11;fontColor=#EBEBF0;" parent="1" vertex="1">
           <mxGeometry x="385" y="480" width="360" height="52" as="geometry"/>
         </mxCell>
 
@@ -121,26 +121,26 @@
         <mxCell id="0"/>
         <mxCell id="1" parent="0"/>
 
-        <mxCell id="v_title" value="Volume load sequence (NrrdLoader / MhdLoader → Volume)" style="text;html=1;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=wrap;fontStyle=1;fontSize=15;fontColor=#EBEBF0;" parent="1" vertex="1">
+        <mxCell id="v_title" value="Volume load sequence (NrrdLoader / MhdLoader -> Volume)" style="text;html=1;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=wrap;fontStyle=1;fontSize=15;fontColor=#EBEBF0;" parent="1" vertex="1">
           <mxGeometry x="200" y="20" width="720" height="36" as="geometry"/>
         </mxCell>
 
-        <mxCell id="v1" value="1 · App&#10;loadVolume(LoadRequest{uri=&quot;scan.nrrd&quot;})" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#3A3A3C;strokeColor=#48484A;strokeWidth=2;fontSize=11;fontColor=#EBEBF0;" parent="1" vertex="1">
+        <mxCell id="v1" value="1. App&#10;loadVolume(LoadRequest{uri=&quot;scan.nrrd&quot;})" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#3A3A3C;strokeColor=#48484A;strokeWidth=2;fontSize=11;fontColor=#EBEBF0;" parent="1" vertex="1">
           <mxGeometry x="385" y="80" width="360" height="52" as="geometry"/>
         </mxCell>
-        <mxCell id="v2" value="2 · NrrdLoader or MhdLoader&#10;open file, validate magic bytes" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#2E1A07;strokeColor=#E8622A;strokeWidth=2;fontSize=11;fontColor=#EBEBF0;" parent="1" vertex="1">
+        <mxCell id="v2" value="2. NrrdLoader or MhdLoader&#10;open file, check size and path rules, header-only precheck" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#2E1A07;strokeColor=#E8622A;strokeWidth=2;fontSize=11;fontColor=#EBEBF0;" parent="1" vertex="1">
           <mxGeometry x="385" y="160" width="360" height="52" as="geometry"/>
         </mxCell>
-        <mxCell id="v3" value="3 · NrrdIO (external)&#10;parse header: dims, spacing, origin, direction, pixel_type" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#2C2C2E;strokeColor=#48484A;strokeWidth=2;fontSize=11;fontColor=#EBEBF0;" parent="1" vertex="1">
+        <mxCell id="v3" value="3. NrrdIO (external)&#10;parse header: dims, spacing, origin, direction, pixel_type" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#2C2C2E;strokeColor=#48484A;strokeWidth=2;fontSize=11;fontColor=#EBEBF0;" parent="1" vertex="1">
           <mxGeometry x="385" y="240" width="360" height="52" as="geometry"/>
         </mxCell>
-        <mxCell id="v4" value="4 · NrrdIO&#10;decompress voxel data (optional zlib / bzip2)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#2C2C2E;strokeColor=#48484A;strokeWidth=2;fontSize=11;fontColor=#EBEBF0;" parent="1" vertex="1">
+        <mxCell id="v4" value="4. NrrdIO&#10;decompress voxel data (optional zlib / bzip2)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#2C2C2E;strokeColor=#48484A;strokeWidth=2;fontSize=11;fontColor=#EBEBF0;" parent="1" vertex="1">
           <mxGeometry x="385" y="320" width="360" height="52" as="geometry"/>
         </mxCell>
-        <mxCell id="v5" value="5 · Loader&#10;fill Volume: dims, spacing, origin, direction, data[]" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#2E1A07;strokeColor=#F28C5E;strokeWidth=2;fontSize=11;fontColor=#EBEBF0;" parent="1" vertex="1">
+        <mxCell id="v5" value="5. Loader&#10;fill Volume: dims, spacing, origin, direction, data[]" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#2E1A07;strokeColor=#F28C5E;strokeWidth=2;fontSize=11;fontColor=#EBEBF0;" parent="1" vertex="1">
           <mxGeometry x="385" y="400" width="360" height="52" as="geometry"/>
         </mxCell>
-        <mxCell id="v6" value="6 · return LoadResult&lt;Volume&gt;&#10;access voxels via readVoxelAt&lt;T&gt;(x,y,z)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#2C2C2E;strokeColor=#E8622A;strokeWidth=2;fontSize=11;fontColor=#EBEBF0;" parent="1" vertex="1">
+        <mxCell id="v6" value="6. return LoadResult&lt;Volume&gt;&#10;access voxels via readVoxelAt&lt;T&gt;(linear_index)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#2C2C2E;strokeColor=#E8622A;strokeWidth=2;fontSize=11;fontColor=#EBEBF0;" parent="1" vertex="1">
           <mxGeometry x="385" y="480" width="360" height="52" as="geometry"/>
         </mxCell>
 

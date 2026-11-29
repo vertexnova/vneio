@@ -24,7 +24,7 @@ namespace image {
 /**
  * @brief Compression wrapper on disk.
  *
- * @note Gzip/tar are transport layers — not semantic volume formats (unlike NRRD/MHD).
+ * @note Gzip/tar are transport layers - not semantic volume formats (unlike NRRD/MHD).
  */
 enum class VolumeCompression {
     eNone = 0,
@@ -40,7 +40,7 @@ enum class VolumeArchive {
 /**
  * @brief Voxel memory layout inside the payload (after decompress / extract).
  *
- * @note Requires caller hints or heuristics — not encoded in tar/gzip themselves.
+ * @note Requires caller hints or heuristics - not encoded in tar/gzip themselves.
  */
 enum class VolumeVoxelLayout {
     eUnknown = 0,
@@ -59,12 +59,12 @@ enum class VolumeSemanticFormat {
  * @brief Parsed path classification: wrappers + inferred layout + semantic format.
  *
  * Examples:
- * - `CThead.tar`       → none + tar + slice_stack
- * - `CThead.tar.gz`    → gzip + tar + slice_stack
- * - `brain....bin-gz`  → gzip + none + dense_grid
- * - `volume.nrrd`      → semantic NRRD (wrappers unused)
+ * - `CThead.tar`       -> none + tar + slice_stack
+ * - `CThead.tar.gz`    -> gzip + tar + slice_stack
+ * - `brain....bin-gz`  -> gzip + none + dense_grid
+ * - `volume.nrrd`      -> semantic NRRD (wrappers unused)
  *
- * Bare `.gz` is intentionally @c eUnknown — it may wrap tar or a flat blob; use `.tar.gz` or
+ * Bare `.gz` is intentionally @c eUnknown - it may wrap tar or a flat blob; use `.tar.gz` or
  * `.bin-gz` so the loader route is unambiguous.
  */
 struct VNEIO_API VolumePathDescriptor {

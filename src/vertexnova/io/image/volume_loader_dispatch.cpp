@@ -105,7 +105,7 @@ bool VolumeLoader::load(const std::string& path, Volume& out_volume, const Volum
             last_error_ = "VolumeLoader: bare '.gz' is ambiguous (gzip(tar) vs gzip(flat)); use '.tar.gz' or '.bin-gz'";
         } else {
             last_error_ = "VolumeLoader: unrecognized path '" + path
-                          + "' — use .nrrd/.mhd, .tar/.tar.gz (slice stack), or .bin-gz (dense grid)";
+                          + "' - use .nrrd/.mhd, .tar/.tar.gz (slice stack), or .bin-gz (dense grid)";
         }
         last_error_code_ = vne::io::ErrorCode::eUnsupportedFormat;
         return false;

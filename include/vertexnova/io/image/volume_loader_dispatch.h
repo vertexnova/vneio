@@ -43,8 +43,8 @@ struct VolumeLoadHints {
  * @brief Routes volume loading by path classification (@ref parseVolumePath).
  *
  * - Semantic: @c .nrrd / @c .mhd (self-describing headers)
- * - Wrappers: @c .tar / @c .tar.gz → slice-stack layout in tar
- * - Wrappers: @c .bin-gz → dense grid in gzip (not bare @c .gz)
+ * - Wrappers: @c .tar / @c .tar.gz -> slice-stack layout in tar
+ * - Wrappers: @c .bin-gz -> dense grid in gzip (not bare @c .gz)
  *
  * @note Thread safety: a loader instance keeps its last error, so one instance must not be used from two threads
  *       at once. Separate instances may load concurrently.

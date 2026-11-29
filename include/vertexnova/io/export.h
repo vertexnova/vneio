@@ -11,7 +11,7 @@
 
 /**
  * @file export.h
- * @brief `VNEIO_API` — symbol export/import for shared-library builds.
+ * @brief `VNEIO_API` - symbol export/import for shared-library builds.
  *
  * CMake defines @c VNEIO_BUILDING_DLL while compiling a shared VneIo component and @c VNEIO_DLL for code that
  * links one. Static builds define neither, so the macro is empty. On Unix, shared VneIo builds use hidden

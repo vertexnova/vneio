@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 VneIo Windows Build Script
-Copyright (c) 2024–2026 Ajeet Singh Yadav. All rights reserved.
+Copyright (c) 2024-2026 Ajeet Singh Yadav. All rights reserved.
 Licensed under the Apache License, Version 2.0 (the "License")
 
 Run from a Visual Studio Developer Command Prompt (cl on PATH).

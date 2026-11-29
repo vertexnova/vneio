@@ -29,7 +29,7 @@ CREATE_VNE_LOGGER_CATEGORY("vne.io.image.volume_exporter_nrrd")
 
 constexpr int kSpatialDimension3 = 3;
 
-/** Row-major 3×3 direction matrix linear index (0-based row/col). */
+/** Row-major 3x3 direction matrix linear index (0-based row/col). */
 }  // namespace
 
 namespace vne::image {

@@ -8,7 +8,7 @@
 # Autodoc:   yes
 #==============================================================================
 
-# VneIo — mesh, image and volume I/O (VertexNova core).
+# VneIo - mesh, image and volume I/O (VertexNova core).
 #
 # File map (top to bottom):
 #   1. Project, version, top-level detection
@@ -75,7 +75,7 @@ if(VNEIO_UPDATE_SUBMODULES AND _VNEIO_IS_TOP_LEVEL AND EXISTS "${VNEIO_ROOT}/cma
 endif()
 
 # =============================================================================
-# Library type — one of static or shared for all VneIo component libraries
+# Library type - one of static or shared for all VneIo component libraries
 # =============================================================================
 # Typical layout: cmake -B build/<static|shared>/<Release|Debug>
 
@@ -152,7 +152,7 @@ if(_VNEIO_IS_TOP_LEVEL)
             add_compile_options(-fsanitize=address,undefined -fno-omit-frame-pointer)
             add_link_options(-fsanitize=address,undefined)
         else()
-            message(WARNING "ENABLE_ASAN is only supported with GCC/Clang on Linux/macOS — ignoring.")
+            message(WARNING "ENABLE_ASAN is only supported with GCC/Clang on Linux/macOS - ignoring.")
         endif()
     endif()
     if(ENABLE_TSAN)
@@ -160,13 +160,13 @@ if(_VNEIO_IS_TOP_LEVEL)
             add_compile_options(-fsanitize=thread -fno-omit-frame-pointer)
             add_link_options(-fsanitize=thread)
         else()
-            message(WARNING "ENABLE_TSAN is only supported with GCC/Clang on Linux/macOS — ignoring.")
+            message(WARNING "ENABLE_TSAN is only supported with GCC/Clang on Linux/macOS - ignoring.")
         endif()
     endif()
 endif()
 
 # =============================================================================
-# Platform (VNE_TARGET_PLATFORM) — shared with the VertexNova deps
+# Platform (VNE_TARGET_PLATFORM) - shared with the VertexNova deps
 # =============================================================================
 if(NOT DEFINED VNE_TARGET_PLATFORM)
     if(EMSCRIPTEN)
@@ -304,7 +304,7 @@ endif()
 find_package(Threads REQUIRED)
 
 # =============================================================================
-# External: Assimp (mesh) — parent target, deps/external/assimp, then find_package
+# External: Assimp (mesh) - parent target, deps/external/assimp, then find_package
 # =============================================================================
 # In-tree Assimp is always a static library: a shared VneIo embeds it in libvneio_mesh, so there is no extra
 # shared library to ship. It is installed (assimp::assimp) only for static VneIo, whose consumers link it.
@@ -368,7 +368,7 @@ if(TARGET zlibstatic AND EXISTS "${VNEIO_EXTERNAL_DIR}/assimp/contrib/zlib")
 endif()
 
 # =============================================================================
-# External: zlib (image) — system ZLIB, then Assimp's zlibstatic, then the Emscripten port
+# External: zlib (image) - system ZLIB, then Assimp's zlibstatic, then the Emscripten port
 # =============================================================================
 # Selects which compression implementation is compiled: compression_zlib.cpp or compression_none.cpp.
 set(_vneio_zlib_target "")
@@ -397,7 +397,7 @@ if(VNEIO_BUILD_IMAGE)
 endif()
 
 # =============================================================================
-# External: stb_image and NrrdIO (image) — in-tree, merged into vneio_image
+# External: stb_image and NrrdIO (image) - in-tree, merged into vneio_image
 # =============================================================================
 set(VNEIO_STB_TARGET "")
 set(VNEIO_NRRDIO_TARGET "")
@@ -631,7 +631,7 @@ if(VNEIO_BUILD_VIDEO)
 endif()
 
 # =============================================================================
-# Target: vneio_dicom — INTERFACE only (DICOM headers; no in-tree backend)
+# Target: vneio_dicom - INTERFACE only (DICOM headers; no in-tree backend)
 #
 # Ships include/vertexnova/io/dicom/*.h (IDicomLoader, DicomSeries). There is no bundled GDCM/DCMTK
 # implementation; register an external IDicomLoader with AssetIO.
