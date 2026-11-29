@@ -17,7 +17,10 @@
  * tests/CMakeLists.txt defines VNEIO_TESTDATA_DIR and VNEIO_TEST_OUTPUT_DIR (absolute paths) for the test executable.
  */
 
+#include <algorithm>
+#include <array>
 #include <cstdint>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -84,5 +87,93 @@ class TempDirTest : public ::testing::Test {
 
     std::filesystem::path dir_;
 };
+
+/**
+ * @brief Small deterministic random generator (splitmix64) for property and mutation tests.
+ *
+ * The standard distributions are implementation-defined, so tests that must see the same cases on every compiler
+ * and platform use this instead. The same seed always produces the same sequence.
+ */
+class Rng {
+   public:
+    explicit Rng(std::uint64_t seed)
+        : state_(seed) {}
+
+    [[nodiscard]] std::uint64_t next() {
+        std::uint64_t z = (state_ += 0x9E3779B97F4A7C15ULL);
+        z = (z ^ (z >> 30U)) * 0xBF58476D1CE4E5B9ULL;
+        z = (z ^ (z >> 27U)) * 0x94D049BB133111EBULL;
+        return z ^ (z >> 31U);
+    }
+    /** @return A value in [0, bound) (0 when bound is 0). */
+    [[nodiscard]] std::uint64_t below(std::uint64_t bound) { return bound == 0U ? 0U : next() % bound; }
+    /** @return A value in [lo, hi]. */
+    [[nodiscard]] std::int64_t between(std::int64_t lo, std::int64_t hi) {
+        return lo + static_cast<std::int64_t>(below(static_cast<std::uint64_t>(hi - lo) + 1U));
+    }
+    [[nodiscard]] bool chance(std::uint64_t one_in) { return below(one_in) == 0U; }
+    [[nodiscard]] std::vector<std::uint8_t> bytes(std::size_t count) {
+        std::vector<std::uint8_t> out(count);
+        for (auto& b : out) {
+            b = static_cast<std::uint8_t>(next());
+        }
+        return out;
+    }
+
+   private:
+    std::uint64_t state_;
+};
+
+/** @brief CRC-32 (IEEE) of @p data, as stored in a gzip trailer. */
+[[nodiscard]] inline std::uint32_t crc32Of(const std::vector<std::uint8_t>& data) {
+    std::uint32_t crc = 0xFFFFFFFFU;
+    for (const std::uint8_t byte : data) {
+        crc ^= byte;
+        for (int bit = 0; bit < 8; ++bit) {
+            crc = (crc >> 1U) ^ (0xEDB88320U & (0U - (crc & 1U)));
+        }
+    }
+    return ~crc;
+}
+
+/**
+ * @brief A valid gzip stream holding @p data in "stored" (uncompressed) deflate blocks.
+ *
+ * Lets tests build compressed inputs without a compressor, so they work in builds that have no zlib to write with.
+ */
+[[nodiscard]] inline std::vector<std::uint8_t> gzipStored(const std::vector<std::uint8_t>& data) {
+    std::vector<std::uint8_t> out = {0x1F, 0x8B, 0x08, 0x00, 0, 0, 0, 0, 0x00, 0xFF};
+    std::size_t pos = 0;
+    do {
+        const std::size_t n = std::min<std::size_t>(65535U, data.size() - pos);
+        const bool is_last = pos + n == data.size();
+        out.push_back(is_last ? 1 : 0);
+        out.push_back(static_cast<std::uint8_t>(n & 0xFFU));
+        out.push_back(static_cast<std::uint8_t>(n >> 8U));
+        out.push_back(static_cast<std::uint8_t>(~n & 0xFFU));
+        out.push_back(static_cast<std::uint8_t>((~n >> 8U) & 0xFFU));
+        out.insert(out.end(),
+                   data.begin() + static_cast<std::ptrdiff_t>(pos),
+                   data.begin() + static_cast<std::ptrdiff_t>(pos + n));
+        pos += n;
+    } while (pos < data.size());
+    const std::uint32_t crc = crc32Of(data);
+    for (int i = 0; i < 4; ++i) {
+        out.push_back(static_cast<std::uint8_t>(crc >> (8 * i)));
+    }
+    for (int i = 0; i < 4; ++i) {
+        out.push_back(static_cast<std::uint8_t>(static_cast<std::uint32_t>(data.size()) >> (8 * i)));
+    }
+    return out;
+}
+
+/** @brief Full 128-bit product of two 64-bit values, written portably (no compiler extensions). */
+inline void mulFull(std::uint64_t a, std::uint64_t b, std::uint64_t& hi, std::uint64_t& lo) {
+    const std::uint64_t a_lo = a & 0xFFFFFFFFULL, a_hi = a >> 32U, b_lo = b & 0xFFFFFFFFULL, b_hi = b >> 32U;
+    const std::uint64_t p0 = a_lo * b_lo, p1 = a_lo * b_hi, p2 = a_hi * b_lo, p3 = a_hi * b_hi;
+    const std::uint64_t carry = ((p0 >> 32U) + (p1 & 0xFFFFFFFFULL) + (p2 & 0xFFFFFFFFULL)) >> 32U;
+    lo = a * b;
+    hi = p3 + (p1 >> 32U) + (p2 >> 32U) + carry;
+}
 
 }  // namespace vne::io::test

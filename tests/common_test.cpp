@@ -155,3 +155,173 @@ TEST(Compression, DecompressGzipHonorsOutputCap) {
     ASSERT_TRUE(full.ok()) << full.status.message;
     EXPECT_EQ(full.value.size(), 1024U * 1024U);
 }
+
+// ---- Property tests (deterministic seeds) ----
+
+namespace {
+
+/** Independent reference for volumeByteCount: exact limb arithmetic with early exit, no division. */
+bool referenceVolumeBytes(std::int64_t w, std::int64_t h, std::int64_t d, std::int64_t bpv, std::uint64_t& out) {
+    if (w <= 0 || h <= 0 || d <= 0 || bpv <= 0) {
+        return false;
+    }
+    std::uint64_t total = static_cast<std::uint64_t>(bpv);
+    for (const std::int64_t factor : {w, h, d}) {
+        std::uint64_t hi = 0;
+        std::uint64_t lo = 0;
+        vne::io::test::mulFull(total, static_cast<std::uint64_t>(factor), hi, lo);
+        if (hi != 0U || lo > vne::io::kMaxVolumeBytes) {
+            return false;
+        }
+        total = lo;
+    }
+    out = total;
+    return true;
+}
+
+}  // namespace
+
+TEST(VolumeByteCountProperty, MatchesAnIndependentReferenceOnRandomAndBoundaryInputs) {
+    vne::io::test::Rng rng(0xB17E5);
+    auto pick = [&]() -> std::int64_t {
+        switch (rng.below(6)) {
+            case 0:
+                return rng.between(-3, 5);
+            case 1:
+                return rng.between(1, 4096);
+            case 2:
+                return rng.between(1, 1LL << 20);
+            case 3:
+                return rng.between(1LL << 30, 1LL << 33);
+            case 4:
+                return std::numeric_limits<std::int64_t>::max() - rng.between(0, 3);
+            default:
+                return 65536 + rng.between(-1, 1);
+        }
+    };
+    for (int i = 0; i < 20000; ++i) {
+        const std::int64_t w = pick(), h = pick(), d = pick(), bpv = rng.between(-1, 8);
+        std::uint64_t want = 0;
+        std::uint64_t got = 0;
+        const bool want_ok = referenceVolumeBytes(w, h, d, bpv, want);
+        const bool got_ok = vne::io::volumeByteCount(w, h, d, bpv, got);
+        ASSERT_EQ(got_ok, want_ok) << w << " x " << h << " x " << d << " x " << bpv;
+        if (want_ok) {
+            ASSERT_EQ(got, want) << w << " x " << h << " x " << d << " x " << bpv;
+        }
+    }
+}
+
+TEST(VolumeByteCountProperty, TheCapIsExactlyInclusive) {
+    std::uint64_t out = 0;
+    EXPECT_TRUE(vne::io::volumeByteCount(65536, 65536, 1, 1, out));
+    EXPECT_EQ(out, vne::io::kMaxVolumeBytes);
+    EXPECT_FALSE(vne::io::volumeByteCount(65536, 65536, 1, 2, out));
+    EXPECT_FALSE(vne::io::volumeByteCount(65537, 65536, 1, 1, out));
+    EXPECT_TRUE(vne::io::volumeByteCount(1, 1, 1, 1, out));
+    EXPECT_EQ(out, 1U);
+}
+
+TEST(GzipProperty, StoredStreamsRoundTripAtEveryBlockBoundary) {
+    if (!vne::io::compression::gzipSupported()) {
+        GTEST_SKIP() << "built without zlib";
+    }
+    vne::io::test::Rng rng(0x6219);
+    for (const std::size_t size : {std::size_t{0},
+                                   std::size_t{1},
+                                   std::size_t{255},
+                                   std::size_t{65534},
+                                   std::size_t{65535},
+                                   std::size_t{65536},
+                                   std::size_t{65537},
+                                   std::size_t{131070},
+                                   std::size_t{200001}}) {
+        const std::vector<std::uint8_t> data = rng.bytes(size);
+        const std::vector<std::uint8_t> gz = vne::io::test::gzipStored(data);
+        const auto all = vne::io::compression::decompressGzip(gz);
+        if (size == 0U) {
+            ASSERT_TRUE(all.ok()) << all.status.message;
+        } else {
+            ASSERT_TRUE(all.ok()) << size << ": " << all.status.message;
+        }
+        EXPECT_EQ(all.value, data) << size;
+        const auto exact = vne::io::compression::inflateExact(gz, size);
+        ASSERT_TRUE(exact.ok()) << size << ": " << exact.status.message;
+        EXPECT_EQ(exact.value, data) << size;
+        if (size > 0U) {
+            const auto too_small = vne::io::compression::inflateExact(gz, size - 1U);
+            EXPECT_FALSE(too_small.ok()) << size;
+            EXPECT_EQ(too_small.status.code, vne::io::ErrorCode::eDataCorrupt) << size;
+        }
+        const auto too_big = vne::io::compression::inflateExact(gz, size + 1U);
+        EXPECT_FALSE(too_big.ok()) << size;
+        EXPECT_EQ(too_big.status.code, vne::io::ErrorCode::eDataTruncated) << size;
+    }
+}
+
+TEST(GzipProperty, CorruptionNeverProducesWrongDataSilently) {
+    if (!vne::io::compression::gzipSupported()) {
+        GTEST_SKIP() << "built without zlib";
+    }
+    vne::io::test::Rng rng(0xC0DE);
+    const std::vector<std::uint8_t> data = rng.bytes(3000);
+    const std::vector<std::uint8_t> gz = vne::io::test::gzipStored(data);
+    int rejected = 0;
+    for (int i = 0; i < 4000; ++i) {
+        std::vector<std::uint8_t> bad = gz;
+        switch (rng.below(3)) {
+            case 0:
+                bad[static_cast<std::size_t>(rng.below(bad.size()))] ^= static_cast<std::uint8_t>(1U << rng.below(8));
+                break;
+            case 1:
+                bad.resize(static_cast<std::size_t>(rng.below(bad.size())));
+                break;
+            default:
+                bad.insert(bad.begin() + static_cast<std::ptrdiff_t>(rng.below(bad.size())),
+                           static_cast<std::uint8_t>(rng.next()));
+                break;
+        }
+        const auto result = vne::io::compression::decompressGzip(bad);
+        if (result.ok()) {
+            // Header fields such as the modification time may change without harm; the content must not.
+            ASSERT_EQ(result.value, data) << "iteration " << i << " returned different data as a success";
+        } else {
+            ++rejected;
+            ASSERT_NE(result.status.code, vne::io::ErrorCode::eOk);
+        }
+    }
+    EXPECT_GT(rejected, 3000) << "most corruptions should be detected";
+}
+
+TEST(ReferencedPathProperty, AcceptsExactlyThePlainRelativeNames) {
+    vne::io::test::Rng rng(0x9A7);
+    const char alphabet[] = {'a', 'b', '.', '/', '.'};
+    int accepted = 0;
+    for (int i = 0; i < 20000; ++i) {
+        std::string name;
+        const std::size_t length = static_cast<std::size_t>(rng.below(9));
+        for (std::size_t k = 0; k < length; ++k) {
+            name.push_back(alphabet[rng.below(sizeof alphabet)]);
+        }
+        // Reference rule: non-empty, not absolute, and no ".." component.
+        bool expect_ok = !name.empty() && name.front() != '/';
+        std::size_t start = 0;
+        while (expect_ok && start <= name.size()) {
+            const std::size_t end = name.find('/', start);
+            const std::string part = name.substr(start, end == std::string::npos ? std::string::npos : end - start);
+            expect_ok = part != "..";
+            start = end == std::string::npos ? name.size() + 1U : end + 1U;
+        }
+        const auto r = vne::io::resolveReferencedPath("dir/sub/file.mhd", name);
+        ASSERT_EQ(r.ok(), expect_ok) << "name '" << name << "'";
+        if (r.ok()) {
+            ++accepted;
+            // Whatever is accepted stays inside the source file's folder.
+            const std::filesystem::path normal = std::filesystem::path(r.value).lexically_normal();
+            const std::string text = normal.generic_string();
+            ASSERT_EQ(text.rfind("dir/sub/", 0), 0U) << "name '" << name << "' escaped to " << text;
+        }
+    }
+    EXPECT_GT(accepted, 500) << "the generator should produce plenty of acceptable names";
+    EXPECT_FALSE(vne::io::resolveReferencedPath("a/b.mhd", std::string("x\0y", 3)).ok());
+}

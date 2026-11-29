@@ -48,7 +48,7 @@ If `testdata/` is missing or paths are wrong, several examples **soft-skip** fil
 | 05 | [`05_mesh_loading.cpp`](05_mesh_loading.cpp) | `05_MeshLoading` | `AssimpLoader`, `Mesh` inspection, AABB, OBJ export + reload; `testdata/meshes/minimal.stl` |
 | 06 | [`06_asset_registry.cpp`](06_asset_registry.cpp) | `06_AssetRegistry` | `AssetIO` registry, `LoadRequest`, `LoadResult<T>` for image / volume / mesh |
 | 07 | [`07_performance.cpp`](07_performance.cpp) | `07_Performance` | Load-time benchmarks with **synthetic** assets under `VNEIO_TEST_OUTPUT_DIR`; **no `testdata` required** |
-| 08 | [`08_volume_preview.cpp`](08_volume_preview.cpp) | `08_VolumePreview` | Value range, auto-window, mid-slices and a maximum-intensity projection as PNG; dataset presets; `.tar`/`.tar.gz` lookup |
+| 08 | [`08_volume_preview.cpp`](08_volume_preview.cpp) | `08_VolumePreview` | Loads the checkerboard from both NRRD and MetaImage and checks the voxels match; value range, auto-window, mid-slices and a maximum-intensity projection as PNG; dataset presets; `.tar`/`.tar.gz` lookup |
 | 09 | [`09_mesh_processing.cpp`](09_mesh_processing.cpp) | `09_MeshProcessing` | Crease-angle normal smoothing, split by material, OBJ export, smoothing while loading |
 | 10 | [`10_font_atlas.cpp`](10_font_atlas.cpp) | `10_FontAtlas` | Bake an SDF atlas from a TTF (trusted fonts only); load an msdf-atlas-gen atlas. Needs `VNEIO_BUILD_FONT` |
 | 11 | [`11_video_frames.cpp`](11_video_frames.cpp) | `11_VideoFrames` | Poll frames from the test clip and save one as PNG. Needs `VNEIO_BUILD_VIDEO=ON` |

@@ -17,6 +17,7 @@
 #include "test_support.h"
 
 #include "vertexnova/io/common/compression.h"
+#include "vertexnova/io/common/safe_size.h"
 #include "vertexnova/io/common/status.h"
 #include "vertexnova/io/image/gzip_flat_volume_loader.h"
 #include "vertexnova/io/image/image.h"
@@ -1854,4 +1855,410 @@ TEST_F(MetadataValidationTest, NrrdRejectsNonFiniteOrDegenerateGeometry) {
     EXPECT_EQ(v.spacing[1], 3.0f);
     EXPECT_EQ(v.spacing[2], 4.0f);
     EXPECT_EQ(v.origin[2], 3.0f);
+}
+
+// ---- Property tests: round trips, differential loading and mutation fuzzing (deterministic seeds) ----
+
+namespace {
+
+using vne::io::test::Rng;
+
+constexpr VolumePixelType kAllPixelTypes[] = {VolumePixelType::eUint8,
+                                              VolumePixelType::eInt8,
+                                              VolumePixelType::eUint16,
+                                              VolumePixelType::eInt16,
+                                              VolumePixelType::eUint32,
+                                              VolumePixelType::eInt32,
+                                              VolumePixelType::eFloat32,
+                                              VolumePixelType::eFloat64};
+
+/** A random orthonormal basis (Gram-Schmidt in double), optionally mirrored, in the row-major layout of Volume. */
+void randomDirection(Rng& rng, bool mirrored, float out[kVolumeDirectionMatrixElements]) {
+    double m[3][3];
+    for (auto& row : m) {
+        for (double& v : row) {
+            v = static_cast<double>(rng.between(-1000, 1000)) / 1000.0;
+        }
+    }
+    auto dot = [](const double* a, const double* b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; };
+    auto normalize = [&](double* a) {
+        const double len = std::sqrt(dot(a, a));
+        for (int k = 0; k < 3; ++k) {
+            a[k] /= len;
+        }
+    };
+    m[0][0] += 2.0;  // keep the first row well away from zero
+    normalize(m[0]);
+    const double d1 = dot(m[1], m[0]);
+    for (int k = 0; k < 3; ++k) {
+        m[1][k] -= d1 * m[0][k];
+    }
+    if (dot(m[1], m[1]) < 1e-3) {
+        m[1][1] += 1.0;
+        const double d = dot(m[1], m[0]);
+        for (int k = 0; k < 3; ++k) {
+            m[1][k] -= d * m[0][k];
+        }
+    }
+    normalize(m[1]);
+    m[2][0] = m[0][1] * m[1][2] - m[0][2] * m[1][1];  // cross product keeps it right-handed
+    m[2][1] = m[0][2] * m[1][0] - m[0][0] * m[1][2];
+    m[2][2] = m[0][0] * m[1][1] - m[0][1] * m[1][0];
+    for (int k = 0; k < 3 && mirrored; ++k) {
+        m[2][k] = -m[2][k];
+    }
+    for (int r = 0; r < 3; ++r) {
+        for (int c = 0; c < 3; ++c) {
+            out[r * 3 + c] = static_cast<float>(m[r][c]);
+        }
+    }
+}
+
+Volume randomVolume(Rng& rng, VolumePixelType type) {
+    Volume v;
+    for (int& d : v.dims) {
+        d = static_cast<int>(rng.between(1, 5));
+    }
+    v.pixel_type = type;
+    v.components = 1;
+    for (int i = 0; i < 3; ++i) {
+        v.spacing[i] = static_cast<float>(rng.between(1, 5000)) / 1000.0f;
+        v.origin[i] = static_cast<float>(rng.between(-100000, 100000)) / 100.0f;
+    }
+    randomDirection(rng, rng.chance(3), v.direction);
+    v.data = rng.bytes(v.byteCount());
+    return v;
+}
+
+void expectSameGeometry(const Volume& want, const Volume& got, const std::string& label, bool check_direction) {
+    ASSERT_EQ(got.dims[0], want.dims[0]) << label;
+    ASSERT_EQ(got.dims[1], want.dims[1]) << label;
+    ASSERT_EQ(got.dims[2], want.dims[2]) << label;
+    ASSERT_EQ(got.pixel_type, want.pixel_type) << label;
+    ASSERT_EQ(got.data, want.data) << label << ": voxel bytes differ";
+    for (int i = 0; i < 3; ++i) {
+        EXPECT_NEAR(got.spacing[i], want.spacing[i], 1e-5f * std::max(1.0f, want.spacing[i]))
+            << label << " spacing " << i;
+        EXPECT_NEAR(got.origin[i], want.origin[i], 1e-4f * std::max(1.0f, std::fabs(want.origin[i])))
+            << label << " origin " << i;
+    }
+    if (check_direction) {
+        for (int i = 0; i < 9; ++i) {
+            EXPECT_NEAR(got.direction[i], want.direction[i], 2e-5f) << label << " direction " << i;
+        }
+    }
+}
+
+class VolumePropertyTest : public TempDirTest {};
+
+}  // namespace
+
+TEST_F(VolumePropertyTest, EveryPixelTypeAndExportModeRoundTripsRandomGeometry) {
+    Rng rng(0x5EED);
+    int cases = 0;
+    for (const VolumePixelType type : kAllPixelTypes) {
+        for (int round = 0; round < 6; ++round) {
+            const Volume want = randomVolume(rng, type);
+            ASSERT_TRUE(want.isMetadataValid());
+            const std::string label =
+                std::string("type ") + std::to_string(static_cast<int>(type)) + " round " + std::to_string(round);
+            std::string error;
+
+            NrrdExportOptions detached;
+            detached.detached_data = true;
+            struct Mode {
+                const char* name;
+                std::string file;
+                bool is_nrrd;
+            };
+            // Exporters write relative sidecar names, so each mode gets its own folder.
+            std::vector<Mode> modes = {{"nrrd", path("n/a.nrrd"), true},
+                                       {"nhdr", path("h/a.nhdr"), true},
+                                       {"mhd", path("m/a.mhd"), false},
+                                       {"mha", path("p/a.mha"), false}};
+            for (const Mode& mode : modes) {
+                std::filesystem::create_directories(std::filesystem::path(mode.file).parent_path());
+            }
+            ASSERT_TRUE(exportNrrd(modes[0].file, want, {}, &error)) << label << ": " << error;
+            ASSERT_TRUE(exportNrrd(modes[1].file, want, detached, &error)) << label << ": " << error;
+            ASSERT_TRUE(exportMhd(modes[2].file, want, {}, &error)) << label << ": " << error;
+            MhdExportOptions inline_options;
+            inline_options.inline_data = true;
+            ASSERT_TRUE(exportMhd(modes[3].file, want, inline_options, &error)) << label << ": " << error;
+
+            for (const Mode& mode : modes) {
+                Volume got;
+                bool loaded = false;
+                std::string why;
+                if (mode.is_nrrd) {
+                    NrrdLoader loader;
+                    loaded = loader.load(mode.file, got);
+                    why = loader.getLastError();
+                } else {
+                    MhdLoader loader;
+                    loaded = loader.load(mode.file, got);
+                    why = loader.getLastError();
+                }
+                ASSERT_TRUE(loaded) << label << " " << mode.name << ": " << why;
+                expectSameGeometry(want, got, label + " " + mode.name, true);
+                EXPECT_TRUE(got.isMetadataValid()) << label << " " << mode.name;
+                ++cases;
+            }
+        }
+    }
+    EXPECT_EQ(cases, 8 * 6 * 4);
+}
+
+TEST_F(VolumePropertyTest, ExportedFilesLoadThroughTheDispatcherToo) {
+    Rng rng(0xD15);
+    VolumeLoader loader;
+    for (int i = 0; i < 20; ++i) {
+        const Volume want = randomVolume(rng, kAllPixelTypes[rng.below(8)]);
+        std::string error;
+        const std::string nrrd = path("d" + std::to_string(i) + ".nrrd");
+        ASSERT_TRUE(exportNrrd(nrrd, want, {}, &error)) << error;
+        Volume got;
+        ASSERT_TRUE(loader.load(nrrd, got)) << loader.getLastError();
+        expectSameGeometry(want, got, "dispatch " + std::to_string(i), true);
+    }
+}
+
+namespace {
+
+/** Reference: what a tar-slice load must produce for the given raw slices (big-endian slices are byte-swapped). */
+std::vector<std::uint8_t> expectedFromSlices(const std::vector<std::vector<std::uint8_t>>& slices,
+                                             int bytes_per_voxel,
+                                             bool is_big_endian) {
+    std::vector<std::uint8_t> out;
+    for (const auto& slice : slices) {
+        for (std::size_t i = 0; i < slice.size(); i += static_cast<std::size_t>(bytes_per_voxel)) {
+            for (int b = 0; b < bytes_per_voxel; ++b) {
+                const int source = is_big_endian ? bytes_per_voxel - 1 - b : b;
+                out.push_back(slice[i + static_cast<std::size_t>(source)]);
+            }
+        }
+    }
+    return out;
+}
+
+}  // namespace
+
+TEST_F(VolumePropertyTest, TarSliceLoadingMatchesAnIndependentConstruction) {
+    Rng rng(0x7A12);
+    const VolumePixelType types[] = {VolumePixelType::eUint8,
+                                     VolumePixelType::eInt16,
+                                     VolumePixelType::eUint16,
+                                     VolumePixelType::eInt32,
+                                     VolumePixelType::eUint32,
+                                     VolumePixelType::eFloat32};
+    for (int round = 0; round < 60; ++round) {
+        TarSliceVolumeLayout layout;
+        layout.pixel_type = types[rng.below(6)];
+        layout.big_endian = rng.chance(2);
+        layout.width = static_cast<int>(rng.between(1, 7));
+        layout.height = static_cast<int>(rng.between(1, 7));
+        layout.depth = static_cast<int>(rng.between(1, 6));
+        layout.first_slice_index = static_cast<int>(rng.between(0, 9));
+        layout.member_prefix = rng.chance(2) ? "s" : "CThead.";
+        layout.member_subdirectory = rng.chance(2) ? "" : "slices/";
+        layout.spacing[2] = static_cast<float>(rng.between(1, 40)) / 10.0f;
+        const int bpv = bytesPerVoxel(layout.pixel_type);
+        const std::size_t slice_bytes = static_cast<std::size_t>(layout.width) * static_cast<std::size_t>(layout.height)
+                                        * static_cast<std::size_t>(bpv);
+        std::vector<std::vector<std::uint8_t>> slices;
+        for (int z = 0; z < layout.depth; ++z) {
+            slices.push_back(rng.bytes(slice_bytes));
+        }
+        // Members in a shuffled order, plus unrelated members that must be ignored.
+        std::vector<int> order(static_cast<std::size_t>(layout.depth));
+        for (int z = 0; z < layout.depth; ++z) {
+            order[static_cast<std::size_t>(z)] = z;
+        }
+        for (std::size_t i = order.size(); i > 1; --i) {
+            std::swap(order[i - 1], order[static_cast<std::size_t>(rng.below(i))]);
+        }
+        std::string tar;
+        appendTarMember(tar, "README", "not a slice");
+        for (const int z : order) {
+            appendTarMember(
+                tar,
+                layout.member_subdirectory + layout.member_prefix + std::to_string(layout.first_slice_index + z),
+                std::string(slices[static_cast<std::size_t>(z)].begin(), slices[static_cast<std::size_t>(z)].end()));
+        }
+        tar.append(1024, '\0');
+        const std::string plain = write("t.tar", tar);
+        const std::vector<std::uint8_t> tar_bytes(tar.begin(), tar.end());
+        const std::string zipped = write("t.tar.gz", vne::io::test::gzipStored(tar_bytes));
+
+        const std::vector<std::uint8_t> want = expectedFromSlices(slices, bpv, layout.big_endian);
+        for (const std::string& file : {plain, zipped}) {
+            if (file == zipped && !vne::io::compression::gzipSupported()) {
+                continue;
+            }
+            TarSliceVolumeLoader loader;
+            Volume got;
+            ASSERT_TRUE(loader.load(file, layout, got))
+                << "round " << round << " " << file << ": " << loader.getLastError();
+            ASSERT_EQ(got.dims[0], layout.width) << round;
+            ASSERT_EQ(got.dims[2], layout.depth) << round;
+            ASSERT_EQ(got.data, want) << "round " << round << " " << file << " voxel order or byte order is wrong";
+            ASSERT_EQ(got.spacing[2], layout.spacing[2]);
+        }
+    }
+}
+
+TEST_F(VolumePropertyTest, GzipFlatLoadingMatchesAnIndependentConstruction) {
+    if (!vne::io::compression::gzipSupported()) {
+        GTEST_SKIP() << "built without zlib";
+    }
+    Rng rng(0xF1A7);
+    struct TypeName {
+        VolumePixelType type;
+        const char* name;
+    };
+    const TypeName types[] = {{VolumePixelType::eUint8, "uint8"},
+                              {VolumePixelType::eUint16, "uint16"},
+                              {VolumePixelType::eFloat32, "float32"}};
+    for (int round = 0; round < 40; ++round) {
+        const TypeName type = types[rng.below(3)];
+        const int w = static_cast<int>(rng.between(1, 9)), h = static_cast<int>(rng.between(1, 9)),
+                  d = static_cast<int>(rng.between(1, 9));
+        const std::vector<std::uint8_t> raw =
+            rng.bytes(static_cast<std::size_t>(w) * static_cast<std::size_t>(h) * static_cast<std::size_t>(d)
+                      * static_cast<std::size_t>(bytesPerVoxel(type.type)));
+        const std::string file = write(
+            "v_" + std::to_string(w) + "x" + std::to_string(h) + "x" + std::to_string(d) + "_" + type.name + ".bin-gz",
+            vne::io::test::gzipStored(raw));
+        GzipFlatVolumeLoader loader;
+        Volume got;
+        ASSERT_TRUE(loader.load(file, got)) << "round " << round << ": " << loader.getLastError();
+        ASSERT_EQ(got.dims[0], w);
+        ASSERT_EQ(got.dims[1], h);
+        ASSERT_EQ(got.dims[2], d);
+        ASSERT_EQ(got.pixel_type, type.type);
+        ASSERT_EQ(got.data, raw) << "round " << round;
+    }
+}
+
+namespace {
+
+/** One of several random edits that corrupt @p bytes in place. */
+void mutate(Rng& rng, std::string& bytes) {
+    if (bytes.empty()) {
+        bytes.push_back(static_cast<char>(rng.next()));
+        return;
+    }
+    const std::size_t pos = static_cast<std::size_t>(rng.below(bytes.size()));
+    switch (rng.below(8)) {
+        case 0:
+            bytes[pos] = static_cast<char>(bytes[pos] ^ (1U << rng.below(8)));
+            break;
+        case 1:
+            bytes[pos] = static_cast<char>(rng.next());
+            break;
+        case 2:
+            bytes.resize(pos);
+            break;
+        case 3:
+            bytes.erase(pos, static_cast<std::size_t>(rng.below(16)) + 1U);
+            break;
+        case 4:
+            bytes.insert(pos, bytes.substr(pos, static_cast<std::size_t>(rng.below(24)) + 1U));
+            break;
+        case 5: {
+            std::string junk;
+            for (std::size_t i = 0, n = static_cast<std::size_t>(rng.below(8)) + 1U; i < n; ++i) {
+                junk.push_back(static_cast<char>(rng.next()));
+            }
+            bytes.insert(pos, junk);
+            break;
+        }
+        case 6:  // turn a digit into another digit: this is what reaches the numeric header fields
+            for (std::size_t i = pos; i < bytes.size(); ++i) {
+                if (bytes[i] >= '0' && bytes[i] <= '9') {
+                    bytes[i] = static_cast<char>('0' + rng.below(10));
+                    break;
+                }
+            }
+            break;
+        default:
+            if (pos + 1U < bytes.size()) {
+                std::swap(bytes[pos], bytes[pos + 1U]);
+            }
+            break;
+    }
+}
+
+}  // namespace
+
+TEST_F(VolumePropertyTest, MutatedFilesEitherLoadAsAValidVolumeOrFailCleanly) {
+    Rng rng(0xF022);
+    struct Seed {
+        std::string name;
+        std::string bytes;
+    };
+    // Valid originals in every format: small enough that thousands of loads take well under a second.
+    Volume small;
+    small.dims[0] = 3;
+    small.dims[1] = 2;
+    small.dims[2] = 2;
+    small.pixel_type = VolumePixelType::eInt16;
+    small.components = 1;
+    small.spacing[0] = 0.5f;
+    small.origin[1] = 7.0f;
+    small.data = rng.bytes(small.byteCount());
+    std::string error;
+    ASSERT_TRUE(exportMhd(path("seed.mha"), small, MhdExportOptions{true, {}}, &error)) << error;
+    ASSERT_TRUE(exportNrrd(path("seed.nrrd"), small, {}, &error)) << error;
+    auto slurp = [](const std::string& file) {
+        std::ifstream in(file, std::ios::binary);
+        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    };
+    std::string tar;
+    for (int z = 1; z <= 3; ++z) {
+        appendTarMember(tar, "s" + std::to_string(z), std::string(8, static_cast<char>(z)));
+    }
+    tar.append(1024, '\0');
+    const std::vector<std::uint8_t> tar_bytes(tar.begin(), tar.end());
+    const std::vector<std::uint8_t> flat = rng.bytes(2 * 2 * 2);
+    const std::vector<Seed> seeds = {
+        {"m.mha", slurp(path("seed.mha"))},
+        {"n.nrrd", slurp(path("seed.nrrd"))},
+        {"t.tar", tar},
+        {"t.tar.gz",
+         std::string(vne::io::test::gzipStored(tar_bytes).begin(), vne::io::test::gzipStored(tar_bytes).end())},
+        {"v_2x2x2_uint8.bin-gz",
+         std::string(vne::io::test::gzipStored(flat).begin(), vne::io::test::gzipStored(flat).end())}};
+    VolumeLoader loader;
+    int loaded = 0;
+    int refused = 0;
+    for (const Seed& seed : seeds) {
+        for (int i = 0; i < 1500; ++i) {
+            std::string bytes = seed.bytes;
+            for (std::uint64_t edits = 1U + rng.below(3U); edits > 0U; --edits) {
+                mutate(rng, bytes);
+            }
+            const std::string file = write(seed.name, bytes);
+            Volume v;
+            const bool is_ok = loader.load(file, v);
+            if (is_ok) {
+                ++loaded;
+                std::string reason;
+                ASSERT_TRUE(v.isMetadataValid(&reason))
+                    << seed.name << " #" << i << " loaded an unusable volume: " << reason;
+                ASSERT_GT(v.dims[0], 0);
+                ASSERT_EQ(v.data.size(), v.byteCount()) << seed.name << " #" << i;
+                ASSERT_LE(v.data.size(), vne::io::kMaxVolumeBytes);
+                ASSERT_EQ(loader.getLastErrorCode(), ErrorCode::eOk) << seed.name << " #" << i;
+            } else {
+                ++refused;
+                ASSERT_TRUE(v.data.empty()) << seed.name << " #" << i << " returned voxels from a failed load";
+                ASSERT_NE(loader.getLastErrorCode(), ErrorCode::eOk) << seed.name << " #" << i;
+                ASSERT_FALSE(loader.getLastError().empty()) << seed.name << " #" << i;
+            }
+        }
+    }
+    EXPECT_GT(loaded, 500)
+        << "the mutations should leave plenty of loadable files too (e.g. changes inside voxel data)";
+    EXPECT_GT(refused, 1500);
 }

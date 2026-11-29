@@ -48,17 +48,30 @@ bool saveGray(const std::string& name, const std::vector<std::uint8_t>& gray, in
 int runVolumePreviewExample() {
     LoggingGuard logging_guard;
 
-    // The checkerboard is a 32^3 int16 volume stored gzip-compressed (NRRD).
-    const std::string path = std::string(VNEIO_TESTDATA_DIR) + "/volumes/checkerboard/checkerboard.nrrd";
+    // The checkerboard is a 32^3 int16 volume shipped in two formats: gzip NRRD and zlib-compressed MetaImage.
+    const std::string dir = std::string(VNEIO_TESTDATA_DIR) + "/volumes/checkerboard/";
+    const std::string path = dir + "checkerboard.nrrd";
+    const std::string mhd_path = dir + "checkerboard.mhd";
 
-    printSection("Load the volume");
+    printSection("Load the same volume from NRRD and from MetaImage");
     vne::image::VolumeLoader loader;
     vne::image::Volume volume;
     if (!check(loader.load(path, volume), ("VolumeLoader::load: " + path).c_str())) {
         VNE_LOG_ERROR << loader.getLastError();
         return 1;
     }
-    printVolumeInfo(volume, "checkerboard");
+    printVolumeInfo(volume, "checkerboard.nrrd");
+    vne::image::Volume from_mhd;
+    if (!check(loader.load(mhd_path, from_mhd), ("VolumeLoader::load: " + mhd_path).c_str())) {
+        VNE_LOG_ERROR << loader.getLastError();
+        return 1;
+    }
+    printVolumeInfo(from_mhd, "checkerboard.mhd");
+    if (!check(from_mhd.data == volume.data && from_mhd.dims[0] == volume.dims[0] && from_mhd.dims[1] == volume.dims[1]
+                   && from_mhd.dims[2] == volume.dims[2],
+               "NRRD and MetaImage hold identical voxels")) {
+        return 1;
+    }
 
     printSection("Value range and window");
     const auto range = vne::image::computeValueRange(volume);
