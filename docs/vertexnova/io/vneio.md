@@ -2,11 +2,11 @@
 
 ## Overview
 
-The **VertexNova I/O** library (`vneio`) provides modular, production-ready asset loading and exporting for 3D meshes, 2D images, 3D medical volumes, and DICOM series. It is structured like other VertexNova libraries (**vneevents**, **vnelogging**, **vnemath**) and makes no assumptions about windowing, rendering, or GPU state - all operations are CPU-side and headless.
+The **VertexNova I/O** library (`vneio`) provides modular, production-ready asset loading and exporting for 3D meshes, 2D images, 3D medical volumes, font atlases and video frames, plus the `IDicomLoader` interface for DICOM series. It is structured like other VertexNova libraries (**vneevents**, **vnelogging**, **vnemath**) and makes no assumptions about windowing, rendering, or GPU state - all operations are CPU-side and headless.
 
 **Characteristics:**
 
-- **Component-modular** - Mesh, Image, Volume, and DICOM subsystems are independently buildable (`VNEIO_BUILD_MESH`, `VNEIO_BUILD_IMAGE`). Link only what you need via `vne::io::mesh`, `vne::io::image`, or the aggregate `vne::io`.
+- **Component-modular** - Mesh, Image/Volume, Font, Video and DICOM subsystems are independently buildable (`VNEIO_BUILD_MESH`, `VNEIO_BUILD_IMAGE`, `VNEIO_BUILD_FONT`, `VNEIO_BUILD_VIDEO`). Link only what you need via `vne::io::mesh`, `vne::io::image`, `vne::io::font`, `vne::io::video`, or the aggregate `vne::io`.
 - **Stable error model** - Every load returns a `LoadResult<T>` carrying a `Status` with a stable `ErrorCode` enum, message, file path, and subsystem string. No exceptions required.
 - **Single entry point** - `AssetIO` is the canonical API. Register loaders once, then call `loadMesh` / `loadImage` / `loadVolume` / `loadDicomSeries`. The registry routes each `LoadRequest` to the first registered loader that claims support for the extension.
 - **Options at construction** - Loader-specific options (e.g. `AssimpLoaderOptions`) are baked into the loader at construction, keeping `LoadRequest` format-agnostic.
@@ -19,12 +19,14 @@ The **VertexNova I/O** library (`vneio`) provides modular, production-ready asse
 | Element | Description |
 |---------|-------------|
 | C++ Application | Your renderer, viewer, tool, or pipeline: calls `loadMesh` / `loadImage` / `loadVolume` / `loadDicomSeries` via direct loaders or the `AssetIO` registry. |
-| vneio | This library: loader interfaces, concrete loaders, registries, data structs, exporters. |
-| Assimp | Third-party 3D model import library; consumed by `AssimpLoader`. Supports OBJ, STL, FBX, glTF, PLY, DAE, and more. |
-| stb_image | Header-only image decode/encode; consumed by `StbImageLoader` and `Image`. Supports PNG, JPG, BMP, TGA, HDR. |
+| vneio | This library: loader interfaces, concrete loaders, registries, data structs, exporters, font atlas loading and baking, and video frame sources. |
+| Assimp | Third-party 3D model import library; consumed by `AssimpLoader`. The vendored build enables OBJ, STL and PLY (USD optional); other importers need different Assimp flags. |
+| stb_image, stb_truetype | Vendored single-header libraries: image decode/encode for `StbImageLoader` and `Image` (PNG, JPG, BMP, TGA, HDR), and TTF rasterising for `bakeSdfAtlas`. |
+| RapidJSON | Vendored; parses the msdf-atlas-gen JSON in `loadMsdfAtlas`. |
+| FFmpeg / AVFoundation | Video backends for `IVideoSource` (one per build, chosen by CMake). FFmpeg is optional. |
 | NrrdIO | Teem's NRRD I/O library; consumed by `NrrdLoader` and `MhdLoader` for 3D volume data with optional gzip compression. |
 | GDCM / DCMTK | Not bundled with vneio; supply your own `IDicomLoader` if you need DICOM decode. |
-| vne::logging | Optional diagnostic logging; the library uses categorized log macros internally. |
+| vne::logging | Diagnostic logging (a required dependency, installed alongside vneio); the library uses categorized `vne.io.*` log macros. |
 | vne::common | Shared VertexNova utilities. |
 
 **Diagram colors** - Draw.io sources in `diagrams/` use the [VertexNova visual style](https://learnvertexnova.com/docs/docs/misc/visual-style/) **primary palette** (canvas `#1C1C1E`, panels `#2C2C2E` / `#3A3A3C`, borders `#48484A`, accent orange `#E8622A` on tint `#2E1A07`, secondary stroke `#F28C5E`, text `#EBEBF0` / muted `#AEAEB2`).
@@ -35,12 +37,14 @@ If a PNG does not load, export the matching `.drawio` from [diagrams.net](https:
 
 **Figure 2 - Class diagram (major types and relationships)**
 
+The diagram shows the original core. The tar-slice and gzip-flat volume loaders implement `IVolumeLoader` as well, and the font and video types are described under Key components.
+
 | Group | Types |
 |-------|-------|
 | Interfaces | `IAssetLoader` (base), `IMeshLoader`, `IImageLoader`, `IVolumeLoader`, `IDicomLoader`. |
-| Concrete loaders | `AssimpLoader`, `StbImageLoader`, `NrrdLoader`, `MhdLoader`. |
+| Concrete loaders | `AssimpLoader`, `StbImageLoader`, `NrrdLoader`, `MhdLoader`, `TarSliceVolumeLoader`, `GzipFlatVolumeLoader` (and `VolumeLoader`, which dispatches among the volume loaders by path). |
 | Registry | `AssetIO` - registers and dispatches all loader types. |
-| Data structures | `Mesh`, `Image`, `Volume`, `DicomSeries`. |
+| Data structures | `Mesh`, `Image`, `Volume`, `DicomSeries`, plus `FontAtlas` and `VideoFrame` outside the registry. |
 | Error types | `Status`, `LoadResult<T>`, `ErrorCode`. |
 
 Export `diagrams/class.drawio` -> `diagrams/class.png`.
@@ -53,8 +57,8 @@ Export `diagrams/class.drawio` -> `diagrams/class.png`.
 |-------|------|
 | LoadRequest | Caller constructs a request: `asset_type`, `uri`, optional `hint_format`. |
 | AssetIO | Looks up the registered loader(s) matching the extension or hint; dispatches to the first match. |
-| Concrete Loader | Opens the file via the appropriate external library; validates format. |
-| External Library | Decodes raw bytes (Assimp, stb_image, NrrdIO, or DICOM backend). |
+| Concrete Loader | Opens the file via the appropriate external library; validates the header and sizes before allocating. |
+| External Library | Decodes raw bytes (Assimp, stb_image, NrrdIO, zlib, or a DICOM backend). |
 | Data Struct | Loader fills a typed struct (`Mesh`, `Image`, `Volume`, or `DicomSeries`). |
 | LoadResult\<T\> | Struct is returned wrapped in `LoadResult<T>` with `Status`. Caller checks `.ok()`. |
 
@@ -69,8 +73,8 @@ The design is **layered**: the application constructs a `LoadRequest` and calls 
 | **Application** | Asset pipeline, renderer, or tool; constructs `LoadRequest`, inspects `LoadResult<T>`. |
 | **AssetIO (registry)** | Routes requests to the registered loader by `AssetType` and file extension. Optional - direct loader use is equally valid. |
 | **Loader interface** | `IMeshLoader`, `IImageLoader`, `IVolumeLoader`, `IDicomLoader` - stable contracts for loader registration and dispatch. |
-| **Concrete loader** | `AssimpLoader`, `StbImageLoader`, `NrrdLoader`, `MhdLoader` - each wraps an external library and translates its data model into a VertexNova struct. |
-| **External library** | Assimp, stb_image, NrrdIO, or GDCM/DCMTK - the actual file-format decoders. |
+| **Concrete loader** | `AssimpLoader`, `StbImageLoader`, `NrrdLoader`, `MhdLoader`, `TarSliceVolumeLoader`, `GzipFlatVolumeLoader` - each wraps an external library or a bounded parser and translates its data model into a VertexNova struct. |
+| **External library** | Assimp, stb_image, NrrdIO, zlib, or a DICOM backend you supply - the actual file-format decoders. |
 | **Data struct** | `Mesh`, `Image`, `Volume`, `DicomSeries` - plain C++ structs; no virtual methods, safe to copy or move. |
 
 ![Component diagram](diagrams/component.png)
@@ -79,15 +83,15 @@ The design is **layered**: the application constructs a `LoadRequest` and calls 
 
 | Swimlane | Contents |
 |----------|----------|
-| Public API | `vneio.h` (umbrella), `common/` (status, binary_io, load_request), `mesh/` headers, `image/` headers, `dicom/` headers, `asset_io.h`. |
-| Implementation | Per-component `.cpp` files: `assimp_loader.cpp`, `stb_image_loader.cpp`, `nrrd_loader.cpp`, `mhd_loader.cpp`, exporters, `tar_slice_volume_loader.cpp`, `gzip_flat_volume_loader.cpp`, `asset_io.cpp`. |
-| External | Assimp, stb_image, NrrdIO (DICOM decode is external to this repo). |
+| Public API | `vneio.h` (umbrella), `common/` (status, binary_io, safe_size, referenced_path, compression), `mesh/`, `image/`, `font/`, `video/` and `dicom/` headers, `asset_io.h`, `export.h`. |
+| Implementation | Per-component `.cpp` files: `assimp_loader.cpp`, `stb_image_loader.cpp`, `nrrd_loader.cpp`, `mhd_loader.cpp`, exporters, `tar_slice_volume_loader.cpp`, `gzip_flat_volume_loader.cpp`, `font_atlas.cpp`, `ttf_sdf_baker.cpp`, one `video_backend_<name>.cpp`, `asset_io.cpp`. CMake picks optional files (for example `compression_zlib.cpp` or `compression_none.cpp`). |
+| External | Assimp, stb_image, stb_truetype, RapidJSON, NrrdIO, zlib, FFmpeg or AVFoundation (DICOM decode is external to this repo). |
 
 Export `diagrams/component.drawio` -> `diagrams/component.png`.
 
 ## Error model
 
-- **`ErrorCode`** - Stable enum values: `eOk`, `eFileNotFound`, `eUnsupportedFormat`, `eReadError`, `eInvalidData`, `eOutOfMemory`, and more. Use codes in switch statements; do not match on message strings.
+- **`ErrorCode`** - Stable enum values such as `eOk`, `eFileNotFound`, `eUnsupportedFormat`, `eParseError`, `eInvalidDimensions`, `eDataTruncated`, `eDataCorrupt` and `eOutOfMemory` (see `common/status.h` for the full list). Use codes in switch statements; do not match on message strings. Allocation failures and exceptions inside a loader come back as `eOutOfMemory` or a specific code; none leaves the loader.
 - **`Status`** - Bundles `code`, `message`, `path`, `subsystem`. Returned from every loader call via `LoadResult<T>`.
 - **`LoadResult<T>`** - Template wrapper: holds a `T value` and a `Status`. Call `.ok()` to check success; access `.value` and `.status` directly.
 
@@ -173,6 +177,27 @@ Exporters for NRRD (`VolumeExporterNrrd`) and MHD (`VolumeExporterMhd`) are incl
 #### `DicomSeries`
 
 Contains a reconstructed `Volume` plus DICOM metadata: `series_uid`, `study_uid`, `patient_id`, `modality`, and a `meta` string map for additional tags.
+
+#### Volume loaders and helpers
+
+Besides `NrrdLoader` and `MhdLoader`, `VolumeLoader` (in `volume_loader_dispatch.h`) picks the right loader from the path: NRRD, MetaImage, `.tar` / `.tar.gz` slice stacks (`TarSliceVolumeLoader`) and gzip-compressed flat binaries (`GzipFlatVolumeLoader`). Every volume loader checks the header before it allocates: overflow-safe size products with a 4 GiB cap, sidecar files must stay beside the header, and decompression is bounded. `volume_utils.h` adds `computeValueRange`, `windowToUint8` / `autoWindowToUint8`, `resolveVolumeArchiveVariant` and the `volume_presets` layouts (Stanford CThead and MRbrain, BrainWeb T1).
+
+#### Mesh helpers
+
+`mesh_utils.h` provides `smoothNormals` (crease angle), `filterByMaterial` / `extractMaterial` / `excludeMaterials` (index remap, bounds recomputed) and `recomputeBounds`.
+
+### Font component (`vne::io::font`, `VNEIO_BUILD_FONT`)
+
+`FontAtlas` holds a glyph atlas (type, distance range, pixels with the top row first, `FontMetrics`, glyphs sorted by codepoint, kerning). Two ways to get one:
+
+- `loadMsdfAtlas(json, png)` reads the JSON and PNG written by msdf-atlas-gen. The JSON is parsed with RapidJSON under size and depth limits; the PNG size must match the JSON, bounds must lie inside the atlas, numbers must be finite, and `yOrigin: bottom` atlases are normalised to a top-left origin. `findMsdfAtlas(dir, basename)` locates the pair.
+- `bakeSdfAtlas(ttf, options)` / `loadTtfSdfAtlas(path, options)` rasterise a TrueType font into a single-channel SDF atlas with stb_truetype (shelf packing, printable ASCII at 44 px per em by default; `SdfBakeOptions` changes the ranges, size and padding). **Trusted fonts only**: stb_truetype does not range-check a font's internal offsets, so the wrapper validates the table directory but cannot make a hostile font safe.
+
+Offline MSDF generation and text layout are not part of vneio.
+
+### Video component (`vne::io::video`, `VNEIO_BUILD_VIDEO`)
+
+`IVideoSource` opens a file or the default camera and delivers RGBA8 `VideoFrame`s (top row first, with `timestamp_s`) through a non-blocking `pollFrame()`. `createVideoSource()` returns this build's backend, named by `videoBackendName()`. CMake compiles exactly one backend: AVFoundation (Apple), the HTML video element (Emscripten), FFmpeg (elsewhere, when found; camera capture through DirectShow or V4L2 where libavdevice exists) or a null source that fails every open. Frames are capped at 16384 per side, the decode thread is joined by `close()` and the destructor, and no exception leaves the API. FFmpeg is LGPL: link it dynamically.
 
 ### Unified registry (`AssetIO`)
 
@@ -285,7 +310,7 @@ vneio is intentionally **independent of vnescene, vnemath, and vneevents** - it 
 | `VNEIO_DEV` | ON (top-level) | Dev preset: tests and examples enabled. |
 | `VNEIO_CI` | OFF | CI preset: tests ON, examples OFF. |
 | `VNEIO_LIB_TYPE` | `static` | Library type: `static` or `shared`. |
-| `ENABLE_DOXYGEN` | OFF | Generate Doxygen HTML API docs. |
+| `VNEIO_BUILD_DOCS` | OFF | Add the `vneio_doc_doxygen` target (Doxygen HTML API docs; top-level only). |
 | `ENABLE_COVERAGE` | OFF | Enable code coverage reporting. |
 | `ENABLE_ASAN` | OFF | AddressSanitizer + UBSan (GCC/Clang, Linux/macOS; top-level only). |
 | `ENABLE_TSAN` | OFF | ThreadSanitizer (GCC/Clang, Linux/macOS; top-level only; not with ASan). |
@@ -324,13 +349,13 @@ Third-party code and where it comes from:
 | FFmpeg (video, optional) | System install or `FFMPEG_ROOT`. LGPL (or GPL, depending on how it was built): link it dynamically. |
 | vnelogging, vnecommon | A parent's targets if present; else `deps/internal`. |
 
-**Backends are chosen by CMake, not by `#if`.** Optional behaviour is a different `.cpp` file, for example `compression_zlib.cpp` / `compression_none.cpp`, one `video_backend_<name>.cpp`, and one `ffmpeg_camera_<platform>.cpp`. The only header with preprocessor conditionals is `export.h`; `scripts/check_sources.sh` enforces this (plus file banners and plain-ASCII text) in CI.
+**Backends are chosen by CMake, not by `#if`.** Optional behaviour is a different `.cpp` file, for example `compression_zlib.cpp` / `compression_none.cpp`, one `video_backend_<name>.cpp`, and one `ffmpeg_camera_<platform>.cpp`. The only header with preprocessor conditionals is `export.h`; `scripts/ci/check_sources.sh` enforces this (plus file banners and plain-ASCII text) in CI.
 
 ## API documentation (Doxygen)
 
-Template: `docs/doxyfile.in`. See [**docs/README.md**](../README.md) for an index of this folder, manual generation steps, and how the optional **`doc_doxygen`** target fits in once `enable_doxygen()` from `cmake/vnecmake/modules/Doxygen.cmake` is hooked into the top-level build.
+Template: `docs/doxyfile.in`. Run `./scripts/tools/generate-docs.sh --api-only`: it configures `build/docs` with `-DVNEIO_BUILD_DOCS=ON` and builds the `vneio_doc_doxygen` target. See [**docs/README.md**](../../README.md) for the index of this folder.
 
-HTML output (when generated) lands under `${CMAKE_BINARY_DIR}/docs/html/` by default.
+HTML output lands under `${CMAKE_BINARY_DIR}/docs/html/` (`build/docs/docs/html/index.html` with the script).
 
 ## Testing
 
@@ -341,7 +366,7 @@ cmake --build build
 ctest --output-on-failure
 ```
 
-Test assets live in `testdata/` (minimal STL, PNG, no LFS required).
+Test assets live in `testdata/` (small meshes, textures, volumes, a font and an MSDF atlas, a tiny MP4; no LFS required). `./scripts/build_macos.sh -a test --dev` (or the Linux/Windows equivalent) configures, builds and runs everything in one go; the other platform scripts are listed in [scripts/README.md](../../../scripts/README.md).
 
 ## Requirements
 
@@ -350,6 +375,7 @@ Test assets live in `testdata/` (minimal STL, PNG, no LFS required).
 - **Compiler**: GCC 10+, Clang 10+, MSVC 2019+.
 - **Assimp** (mesh component; submodule or system install).
 - **NrrdIO** (image/volume component; submodule or system install).
-- **stb_image** (image component; auto-fetched if absent).
+- **stb_image**, **stb_truetype**, **RapidJSON** (vendored under `deps/external`).
+- **FFmpeg** (optional; video component on Linux and Windows).
 - **GoogleTest** (tests; submodule under `deps/external/googletest`).
 - **vnecommon**, **vnelogging** (optional; under `deps/internal/`).

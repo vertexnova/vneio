@@ -1,260 +1,202 @@
-#!/bin/bash
+#!/usr/bin/env bash
 
-#==============================================================================
-# VneIo Linux Build Script
 #==============================================================================
 # Copyright (c) 2026 Ajeet Singh Yadav. All rights reserved.
 # Licensed under the Apache License, Version 2.0 (the "License")
 #
-# Autodoc:   yes
+# Author:    Ajeet Singh Yadav
+# Created:   November 2026
 #
-# Build directory: build/<lib_type>/<build_type>/build-linux-<compiler>-<version>
+# Autodoc:   yes
 #==============================================================================
 
-set -e
+# VneIo Linux Build Script
+#
+# Builds VneIo for Linux with GCC or Clang.
 
-JOBS=10
-ARGS=()
-while [[ $# -gt 0 ]]; do
-    case $1 in
-        -j|--jobs)
-            if [[ -n "$2" && "$2" =~ ^[0-9]+$ ]]; then
-                JOBS="$2"
-                shift 2
-            else
-                echo "Invalid number of jobs: $2"
-                exit 1
-            fi
-            ;;
-        -j*)
-            JOBS="${1#-j}"
-            if [[ ! "$JOBS" =~ ^[0-9]+$ ]]; then
-                echo "Invalid number of jobs: $JOBS"
-                exit 1
-            fi
-            shift
-            ;;
-        *)
-            ARGS+=("$1")
-            shift
-            ;;
-    esac
-done
-set -- "${ARGS[@]}"
+set -Eeuo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
+enable_error_trap
 
 PLATFORM="Linux"
-COMPILER="gcc"
-
-usage() {
-  echo "Usage: $0 [-t <build_type>] [-a <action>] [-c <compiler>] [-l <lib_type>] [-clean] [-interactive] [-j <jobs>]"
-  echo "Options:"
-  echo "  -t <build_type>    Debug, Release, RelWithDebInfo, MinSizeRel"
-  echo "  -a <action>        configure | build | configure_and_build | test"
-  echo "  -c <compiler>      gcc | clang"
-  echo "  -l <lib_type>      static | shared (default: shared). Build dir: build/<lib_type>/..."
-  echo "  -clean             Clean the build directory before performing the action"
-  echo "  -interactive       Interactive mode"
-  echo "  -j <jobs>          Parallel jobs (default: 10)"
-  exit 1
-}
-
-interactive_mode() {
-  echo "=== VneIo Interactive Build Configuration ==="
-  echo ""
-  echo "Detected Platform: $PLATFORM"
-  echo ""
-  echo "Select Build Type:"
-  echo "1) Debug (default)"
-  echo "2) Release"
-  echo "3) RelWithDebInfo"
-  echo "4) MinSizeRel"
-  read -r -p "Enter choice (1-4) [1]: " build_choice
-  case $build_choice in
-    2) BUILD_TYPE="Release" ;;
-    3) BUILD_TYPE="RelWithDebInfo" ;;
-    4) BUILD_TYPE="MinSizeRel" ;;
-    *) BUILD_TYPE="Debug" ;;
-  esac
-
-  echo ""
-  echo "Select Compiler:"
-  echo "1) GCC (default)"
-  echo "2) Clang"
-  read -r -p "Enter choice (1-2) [1]: " compiler_choice
-  case $compiler_choice in
-    2) COMPILER="clang" ;;
-    *) COMPILER="gcc" ;;
-  esac
-
-  echo ""
-  echo "Select library type:"
-  echo "1) shared (default)"
-  echo "2) static"
-  read -r -p "Enter choice (1-2) [1]: " lib_choice
-  case $lib_choice in
-    2) LIB_TYPE="static" ;;
-    *) LIB_TYPE="shared" ;;
-  esac
-
-  echo ""
-  echo "Select Action:"
-  echo "1) Configure only"
-  echo "2) Configure and build (default)"
-  echo "3) Configure, build, and test"
-  read -r -p "Enter choice (1-3) [2]: " action_choice
-  case $action_choice in
-    1) ACTION="configure" ;;
-    3) ACTION="test" ;;
-    *) ACTION="configure_and_build" ;;
-  esac
-
-  echo ""
-  read -r -p "Clean build directory before starting? (y/N): " clean_choice
-  if [[ $clean_choice =~ ^[Yy]$ ]]; then
-    CLEAN_BUILD=true
-  fi
-
-  echo ""
-  echo "=== Configuration Summary ==="
-  echo "Platform: $PLATFORM"
-  echo "Build Type: $BUILD_TYPE"
-  echo "Library Type: $LIB_TYPE (build dir: build/$LIB_TYPE/...)"
-  echo "Compiler: $COMPILER"
-  echo "Action: $ACTION"
-  echo "Clean Build: $CLEAN_BUILD"
-  echo "Parallel Jobs: $JOBS"
-  echo ""
-  read -r -p "Proceed with this configuration? (Y/n): " proceed
-  if [[ $proceed =~ ^[Nn]$ ]]; then
-    echo "Build cancelled."
-    exit 0
-  fi
-}
 
 BUILD_TYPE="Debug"
 ACTION="configure_and_build"
 COMPILER="gcc"
-LIB_TYPE="shared"
-CLEAN_BUILD=false
+LIB_TYPE="static"
+JOBS=10
+CLEAN=false
 INTERACTIVE_MODE=false
+WITH_DEV=false
+WITH_TESTS=true
+WITH_EXAMPLES=true
+NO_TESTS=false
+NO_EXAMPLES=false
 
+usage() {
+    echo "Usage: $0 [-t <build_type>] [-a <action>] [-c <compiler>] [-l <lib_type>] [-clean] [-interactive] [-j <jobs>] [--dev] [--with-tests] [--with-examples] [--no-tests] [--no-examples] [--library-only] [--no-mesh] [--with-video] [--with-usd] [-D<var>=<val>]"
+    echo "Options:"
+    echo "  -t <build_type>    Debug|Release|RelWithDebInfo|MinSizeRel"
+    echo "  -a <action>        configure|build|configure_and_build|test"
+    echo "  -c <compiler>      gcc or clang"
+    echo "  -l <lib_type>      static or shared (default: static). Build dir: build/<lib_type>/..."
+    echo "  -clean             Clean the build directory before performing the action"
+    echo "  -interactive       Run in interactive mode to choose options"
+    echo "  -j <jobs>          Number of parallel jobs (default: 10)"
+    echo "  --dev              Enable tests + examples"
+    echo "  --with-tests       Build tests"
+    echo "  --with-examples    Build examples"
+    echo "  --no-tests         Omit tests"
+    echo "  --no-examples      Omit examples"
+    echo "  --library-only     Library only (no tests or examples)"
+    echo "  --no-mesh          Skip the mesh component (no Assimp)"
+    echo "  --with-video       Build the video component (FFmpeg/AVFoundation/Web backend, else Null)"
+    echo "  --with-usd         Enable USD import (needs mesh)"
+    echo "  -D<var>=<val>      Extra CMake cache entry, e.g. -DVNEIO_BUILD_FONT=OFF"
+    echo ""
+    echo "Examples:"
+    echo "  $0 -t Debug -a configure_and_build --dev"
+    echo "  $0 -c clang -l shared -j 32 --with-examples"
+    echo "  $0 -interactive"
+    echo "  $0 -t Release -l static -clean"
+    exit "${1:-1}"
+}
+
+interactive_mode() {
+    echo "=== VneIo Interactive Build Configuration (Linux) ==="
+    echo ""
+    echo "Detected Platform: $PLATFORM"
+
+    ask_build_type
+    ask_menu "Select Compiler:" 1 \
+        "GCC (default) - GNU Compiler Collection" \
+        "Clang - LLVM Compiler"
+    case "$MENU_CHOICE" in
+        2) COMPILER="clang" ;;
+        *) COMPILER="gcc" ;;
+    esac
+    ask_lib_type
+    ask_action
+
+    echo ""
+    if ask_yes_no "Clean build directory before starting?" N; then CLEAN=true; fi
+    if ask_yes_no "Enable tests?" Y; then WITH_TESTS=true; else WITH_TESTS=false; fi
+    if ask_yes_no "Enable examples?" Y; then WITH_EXAMPLES=true; else WITH_EXAMPLES=false; fi
+
+    echo ""
+    echo "=== Configuration Summary ==="
+    print_kv "Platform" "$PLATFORM"
+    print_kv "Build type" "$BUILD_TYPE"
+    print_kv "Lib type" "$LIB_TYPE (build dir: build/$LIB_TYPE/...)"
+    print_kv "Compiler" "$COMPILER"
+    print_kv "Action" "$ACTION"
+    print_kv "Clean" "$CLEAN"
+    print_kv "Tests" "$WITH_TESTS"
+    print_kv "Examples" "$WITH_EXAMPLES"
+    print_kv "Jobs" "$JOBS"
+    echo ""
+    if ! ask_yes_no "Proceed with this configuration?" Y; then
+        echo "Build cancelled."
+        exit 0
+    fi
+}
+
+#------------------------------------------------------------------------------
+# Options
+#------------------------------------------------------------------------------
+LIBRARY_ONLY=false
 while [[ $# -gt 0 ]]; do
-  case $1 in
-    -t|--build-type) BUILD_TYPE="$2"; shift 2 ;;
-    -a|--action) ACTION="$2"; shift 2 ;;
-    -c|--compiler) COMPILER="$2"; shift 2 ;;
-    -l|--lib-type) LIB_TYPE="$2"; shift 2 ;;
-    -clean|--clean) CLEAN_BUILD=true; shift ;;
-    -interactive|--interactive) INTERACTIVE_MODE=true; shift ;;
-    -h|--help) usage ;;
-    *) echo "Unknown option: $1"; usage ;;
-  esac
+    case "$1" in
+        -t | --build-type) require_value "$1" "${2:-}"; BUILD_TYPE="$2"; shift 2 ;;
+        -a | --action) require_value "$1" "${2:-}"; ACTION="$2"; shift 2 ;;
+        -c | --compiler) require_value "$1" "${2:-}"; COMPILER="$2"; shift 2 ;;
+        -l | --lib-type) require_value "$1" "${2:-}"; LIB_TYPE="$2"; shift 2 ;;
+        -j | --jobs) require_value "$1" "${2:-}"; set_jobs "$2"; shift 2 ;;
+        -j*) set_jobs "${1#-j}"; shift ;;
+        -clean | --clean) CLEAN=true; shift ;;
+        -interactive | --interactive) INTERACTIVE_MODE=true; shift ;;
+        --dev) WITH_DEV=true; shift ;;
+        --with-tests) WITH_TESTS=true; shift ;;
+        --with-examples) WITH_EXAMPLES=true; shift ;;
+        --no-tests) NO_TESTS=true; shift ;;
+        --no-examples) NO_EXAMPLES=true; shift ;;
+        --library-only) LIBRARY_ONLY=true; shift ;;
+        --no-mesh) WITH_MESH=false; shift ;;
+        --with-video) WITH_VIDEO=true; shift ;;
+        --with-usd) WITH_USD=true; shift ;;
+        -D?*) EXTRA_CMAKE_ARGS+=("$1"); shift ;;
+        -h | --help) usage 0 ;;
+        *) log_error "Unknown option: $1"; usage ;;
+    esac
 done
 
-if [ "$INTERACTIVE_MODE" = true ]; then
-  interactive_mode
+resolve_tests_and_examples "$LIBRARY_ONLY" "$WITH_DEV" false "$NO_TESTS" "$NO_EXAMPLES"
+validate_lib_type "$LIB_TYPE"
+
+if [[ "$INTERACTIVE_MODE" == true ]]; then
+    interactive_mode
 fi
 
-if [ "$COMPILER" = "gcc" ]; then
-  COMPILER_VERSION=$(gcc --version | head -n 1 | awk '{print $4}')
-elif [ "$COMPILER" = "clang" ]; then
-  COMPILER_VERSION=$(clang --version | head -n 1 | awk '{print $3}')
-else
-  echo "Unsupported compiler: $COMPILER"
-  exit 1
-fi
-
+#------------------------------------------------------------------------------
+# Toolchain and paths
+#------------------------------------------------------------------------------
+case "$COMPILER" in
+    gcc)   COMPILER_VERSION="$(gcc_version)";   C_COMPILER=gcc;   CXX_COMPILER=g++     ;;
+    clang) COMPILER_VERSION="$(clang_version)"; C_COMPILER=clang; CXX_COMPILER=clang++ ;;
+    *) die "Unsupported compiler: $COMPILER" ;;
+esac
 echo "$PLATFORM :: $COMPILER-${COMPILER_VERSION}"
 
-PROJECT_ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 BUILD_DIR="$PROJECT_ROOT/build/${LIB_TYPE}/${BUILD_TYPE}/build-linux-$COMPILER-${COMPILER_VERSION}"
 
-IPO_FLAGS=""
-if [ "$COMPILER" = "clang" ]; then
-  IPO_FLAGS="-DENABLE_IPO=OFF"
+if [[ "$CLEAN" == true ]]; then
+    clean_dirs "$BUILD_DIR"
 fi
 
-build_cmake_command() {
-  if [ "$COMPILER" = "gcc" ]; then
-    echo "cmake -DCMAKE_BUILD_TYPE=$BUILD_TYPE -DVNEIO_LIB_TYPE=$LIB_TYPE -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++ -DVNEIO_BUILD_TESTS=ON $IPO_FLAGS \"$PROJECT_ROOT\""
-  elif [ "$COMPILER" = "clang" ]; then
-    echo "cmake -DCMAKE_BUILD_TYPE=$BUILD_TYPE -DVNEIO_LIB_TYPE=$LIB_TYPE -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DVNEIO_BUILD_TESTS=ON $IPO_FLAGS \"$PROJECT_ROOT\""
-  fi
-}
+CMAKE_ARGS=(
+    "-DCMAKE_BUILD_TYPE=$BUILD_TYPE"
+    "-DCMAKE_C_COMPILER=$C_COMPILER"
+    "-DCMAKE_CXX_COMPILER=$CXX_COMPILER"
+)
+while IFS= read -r flag; do
+    [[ -n "$flag" ]] && CMAKE_ARGS+=("$flag")
+done < <(vneio_cmake_flags)
 
-CONFIGURE_COMMAND=$(build_cmake_command)
-BUILD_COMMAND="make -j$JOBS"
-TEST_COMMAND="ctest --output-on-failure"
+#------------------------------------------------------------------------------
+# Build
+#------------------------------------------------------------------------------
+echo "=== VneIo Linux Build Script ==="
+print_kv "Build type" "$BUILD_TYPE"
+print_kv "Lib type" "$LIB_TYPE"
+print_kv "Compiler" "$COMPILER-${COMPILER_VERSION}"
+print_kv "Action" "$ACTION"
+print_kv "Tests" "$WITH_TESTS"
+print_kv "Examples" "$WITH_EXAMPLES"
+print_kv "Jobs" "$JOBS"
+echo ""
 
-clean_build() {
-  rm -rf "$BUILD_DIR"
-  mkdir -p "$BUILD_DIR"
-  cd "$BUILD_DIR" || exit
-}
-
-ensure_build_dir() {
-  if [ ! -d "$BUILD_DIR" ]; then
-    mkdir -p "$BUILD_DIR"
-  fi
-  cd "$BUILD_DIR" || exit
-}
-
-configure_project() {
-  echo "Configuring with command: $CONFIGURE_COMMAND"
-  eval "$CONFIGURE_COMMAND"
-}
-
-build_project() {
-  echo "Building with $JOBS parallel jobs..."
-  eval "$BUILD_COMMAND"
-}
-
-run_tests() {
-  eval "$TEST_COMMAND"
-}
-
-case $ACTION in
-  configure)
-    if [ "$CLEAN_BUILD" = true ]; then
-      clean_build
-    else
-      ensure_build_dir
-    fi
-    configure_project
-    ;;
-  build)
-    if [ "$CLEAN_BUILD" = true ]; then
-      clean_build
-    else
-      ensure_build_dir
-    fi
-    configure_project
-    build_project
-    ;;
-  configure_and_build)
-    if [ "$CLEAN_BUILD" = true ]; then
-      clean_build
-    else
-      ensure_build_dir
-    fi
-    configure_project
-    build_project
-    ;;
-  test)
-    if [ "$CLEAN_BUILD" = true ]; then
-      clean_build
-    else
-      ensure_build_dir
-    fi
-    configure_project
-    build_project
-    run_tests
-    ;;
-  *)
-    usage
-    ;;
+case "$ACTION" in
+    configure)
+        cmake_configure "$BUILD_DIR" "" "${CMAKE_ARGS[@]}"
+        ;;
+    build | configure_and_build)
+        cmake_configure "$BUILD_DIR" "" "${CMAKE_ARGS[@]}"
+        cmake_build "$BUILD_DIR"
+        ;;
+    test)
+        if ! tests_enabled; then
+            die "Tests are disabled (VNEIO_BUILD_TESTS is OFF). Reconfigure with --with-tests or --dev."
+        fi
+        cmake_configure "$BUILD_DIR" "" "${CMAKE_ARGS[@]}"
+        cmake_build "$BUILD_DIR"
+        run_ctest "$BUILD_DIR"
+        ;;
+    *)
+        log_error "Unknown action: $ACTION"
+        usage
+        ;;
 esac
 
-echo ""
-echo "=== Build completed successfully ==="
+print_success_banner
 echo "Build directory: $BUILD_DIR"
+echo "Tests enabled: $WITH_TESTS | Examples enabled: $WITH_EXAMPLES"

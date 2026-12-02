@@ -218,6 +218,8 @@ jobs:
               PREFIX_FLAGS="-DCMAKE_PREFIX_PATH=$(brew --prefix)"
           fi
 
+          # VNEIO_BUILD_VIDEO is forced OFF here (extra_cmake_flags comes last and may turn it on), so a
+          # restored cache from a video job can never switch the video component on for a job without FFmpeg.
           # shellcheck disable=SC2086
           cmake -B "$BUILD_DIR" -S . \
             -DCMAKE_BUILD_TYPE="$EFFECTIVE_BUILD_TYPE" \
@@ -226,6 +228,7 @@ jobs:
             -DVNEIO_BUILD_EXAMPLES=OFF \
             -DVNEIO_BUILD_MESH=ON \
             -DVNEIO_BUILD_IMAGE=ON \
+            -DVNEIO_BUILD_VIDEO=OFF \
             -DWARNINGS_AS_ERRORS="$WAE" \
             -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
             ${COVERAGE_FLAG} \
@@ -267,19 +270,10 @@ jobs:
         run: |
           PREFIX="$RUNNER_TEMP/vneio-prefix"
           cmake --install "$BUILD_DIR" --config "$EFFECTIVE_BUILD_TYPE" --prefix "$PREFIX"
-          PREFIX_PATH="$PREFIX"
           if [[ "${{ runner.os }}" == "macOS" ]]; then
-              PREFIX_PATH="$PREFIX;$(brew --prefix)"
+              export VNEIO_EXTRA_PREFIX_PATH="$(brew --prefix)"
           fi
-          cmake -S ci/package_consumer -B "$RUNNER_TEMP/vneio-consumer" \
-            -DCMAKE_BUILD_TYPE="$EFFECTIVE_BUILD_TYPE" \
-            -DCMAKE_PREFIX_PATH="$PREFIX_PATH" \
-            -DVNEIO_TESTDATA_DIR="$GITHUB_WORKSPACE/testdata"
-          cmake --build "$RUNNER_TEMP/vneio-consumer" --config "$EFFECTIVE_BUILD_TYPE"
-          if [[ "${{ runner.os }}" == "Windows" ]]; then
-              export PATH="$PREFIX/bin:$PATH"
-          fi
-          ctest --test-dir "$RUNNER_TEMP/vneio-consumer" -C "$EFFECTIVE_BUILD_TYPE" --output-on-failure
+          bash scripts/ci/verify_vneio_package.sh "$PREFIX" "$EFFECTIVE_BUILD_TYPE"
 
       - name: Verify .gcda (coverage only, Linux)
         if: runner.os == 'Linux' && inputs.enable_coverage
