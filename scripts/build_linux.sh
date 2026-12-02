@@ -184,8 +184,8 @@ case "$ACTION" in
         cmake_build "$BUILD_DIR"
         ;;
     test)
-        if [[ "$WITH_TESTS" != true ]]; then
-            die "Tests are disabled. Reconfigure with --with-tests or --dev."
+        if ! tests_enabled; then
+            die "Tests are disabled (VNEIO_BUILD_TESTS is OFF). Reconfigure with --with-tests or --dev."
         fi
         cmake_configure "$BUILD_DIR" "" "${CMAKE_ARGS[@]}"
         cmake_build "$BUILD_DIR"

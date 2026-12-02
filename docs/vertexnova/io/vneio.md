@@ -353,7 +353,7 @@ Third-party code and where it comes from:
 
 ## API documentation (Doxygen)
 
-Template: `docs/doxyfile.in`. Run `./scripts/tools/generate-docs.sh --api-only`: it configures `build/docs` with `-DVNEIO_BUILD_DOCS=ON` and builds the `vneio_doc_doxygen` target. See [**docs/README.md**](../README.md) for the index of this folder.
+Template: `docs/doxyfile.in`. Run `./scripts/tools/generate-docs.sh --api-only`: it configures `build/docs` with `-DVNEIO_BUILD_DOCS=ON` and builds the `vneio_doc_doxygen` target. See [**docs/README.md**](../../README.md) for the index of this folder.
 
 HTML output lands under `${CMAKE_BINARY_DIR}/docs/html/` (`build/docs/docs/html/index.html` with the script).
 

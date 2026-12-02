@@ -167,16 +167,16 @@ case "$ACTION" in
         fi
         ;;
     test)
-        if [[ "$WITH_TESTS" != true ]]; then
-            die "Tests are disabled. Reconfigure with --with-tests or --dev."
+        if ! tests_enabled; then
+            die "Tests are disabled (VNEIO_BUILD_TESTS is OFF). Reconfigure with --with-tests or --dev."
         fi
         cmake_configure "$BUILD_DIR" "" "${CMAKE_ARGS[@]}"
         cmake_build "$BUILD_DIR"
         run_ctest "$BUILD_DIR"
         ;;
     xcode_build)
-        cmake_configure "$BUILD_DIR" Xcode "${CMAKE_ARGS[@]}"
-        xcode_build "$BUILD_DIR" "$BUILD_TYPE"
+        cmake_configure "$XCODE_DIR" Xcode "${CMAKE_ARGS[@]}"
+        xcode_build "$XCODE_DIR" "$(xcode_configuration "$BUILD_TYPE")"
         ;;
     xcode | xcode-only)
         cmake_configure "$XCODE_DIR" Xcode "${CMAKE_ARGS[@]}"
@@ -191,6 +191,8 @@ print_success_banner
 if [[ "$ACTION" == xcode || "$ACTION" == xcode-only ]]; then
     echo "Xcode project generated in: $XCODE_DIR"
     echo "To open in Xcode: open $XCODE_DIR/*.xcodeproj"
+elif [[ "$ACTION" == xcode_build ]]; then
+    echo "Build directory: $XCODE_DIR"
 else
     echo "Build directory: $BUILD_DIR"
     if [[ "$GENERATE_XCODE" == true ]]; then

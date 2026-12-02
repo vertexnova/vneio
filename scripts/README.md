@@ -61,8 +61,8 @@ All bash build scripts share these options:
 | `-j <n>` | Parallel jobs (default 10) |
 | `-clean` | Remove the build directory first |
 | `-interactive` | Pick the options from a menu |
-| `--dev` | Tests + examples |
-| `--with-tests`, `--with-examples` | Turn one of them on |
+| `--dev` | Tests + examples (`build_wasm.sh`: needs `--no-tests`, see below) |
+| `--with-tests`, `--with-examples` | Turn one of them on (`build_wasm.sh` rejects `--with-tests` and `-a test`; `build_ios.sh` does too) |
 | `--no-tests`, `--no-examples` | Turn one of them off (wins over `--dev`) |
 | `--library-only` | No tests and no examples |
 | `--no-mesh` | Skip the mesh component (no Assimp) |
@@ -136,7 +136,9 @@ source /path/to/emsdk/emsdk_env.sh
 ```
 
 Needs an activated Emscripten SDK. The library type is forced to static, and the mesh component
-is off by default (Assimp does not build for wasm; `--with-mesh` overrides). Output:
+is off by default (Assimp does not build for wasm; `--with-mesh` overrides). Runnable tests are
+not supported: `--with-tests`, `-a test` and `--dev` without `--no-tests` are rejected, so use
+`--dev --no-tests` (or `--with-examples`) for a development build. Output:
 `build/wasm/static/<type>/`. Replaces the old `build_web.sh`.
 
 ### Windows (`build_windows.sh` / `build_windows.py`)
@@ -186,7 +188,8 @@ Configures, builds and runs [`ci/package_consumer`](../ci/package_consumer) agai
 prefix, using `find_package(VneIo CONFIG)`:
 
 ```bash
-cmake --install build/static/Release --prefix /tmp/vneio-prefix
+# the directory is the one the platform script prints: build/<lib>/<type>/build-<platform>-<compiler>-<version>
+cmake --install build/static/Release/build-macos-clang-17.0.0 --prefix /tmp/vneio-prefix
 bash scripts/ci/verify_vneio_package.sh /tmp/vneio-prefix Release
 ```
 
@@ -200,7 +203,7 @@ set):
 
 ```bash
 ./scripts/ci/artifact_detail.sh macos
-./scripts/ci/artifact_detail.sh windows build/shared/Release   # names the VS that CMake used
+./scripts/ci/artifact_detail.sh windows build/shared/Release/build-windows-cl-19.50.35722   # names the VS that CMake used
 ANDROID_PLATFORM=android-24 ./scripts/ci/artifact_detail.sh android
 ```
 

@@ -45,7 +45,6 @@ check_prerequisites() {
     if [[ ! -f "$PROJECT_ROOT/CMakeLists.txt" ]]; then
         die "Not in VneIo project root. Please run from project root."
     fi
-    require_command cmake "CMake not found. Please install CMake."
 
     if command -v doxygen >/dev/null 2>&1; then
         DOXYGEN_AVAILABLE=true
@@ -67,6 +66,7 @@ generate_api_docs() {
         return 0
     fi
 
+    require_command cmake "CMake not found. Please install CMake."
     log_info "Generating API documentation (via CMake)..."
     cmake -S "$PROJECT_ROOT" -B "$BUILD_DIR" \
         -DVNEIO_BUILD_DOCS=ON \

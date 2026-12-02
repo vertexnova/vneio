@@ -11,8 +11,8 @@ Small fixtures live under [`testdata/`](../testdata/); see [`testdata/README.md`
 cmake -B build -DVNEIO_DEV=ON
 cmake --build build
 
-# Or with a platform script (builds, then runs the tests)
-./scripts/build_macos.sh -t Debug -a configure_and_build --dev
+# Or with a platform script (configures, builds, then runs the tests)
+./scripts/build_macos.sh -t Debug -a test --dev
 
 # Examples only (when not using VNEIO_DEV)
 cmake -B build -DVNEIO_BUILD_EXAMPLES=ON

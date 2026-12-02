@@ -22,6 +22,17 @@
 # ----------------------------------------------------------------------
 set -euo pipefail
 
+# _meta <value>: strip CR and whitespace; print nothing for an empty or "unknown" value
+# (any case), so a failed probe never ends up in a release file name.
+_meta() {
+  local v="${1//$'\r'/}"
+  v="${v//[[:space:]]/}"
+  if [[ "$(printf '%s' "$v" | tr '[:upper:]' '[:lower:]')" == "unknown" ]]; then
+    v=""
+  fi
+  printf '%s' "$v"
+}
+
 _xcode_version_raw() {
   local v=""
   v="$(env -u MD_APPLE_SDK_ROOT -u SDKROOT -u IOS_SDK_VERSION \
@@ -53,8 +64,8 @@ case "$base" in
   linux-gcc)
     # shellcheck disable=SC1091
     . /etc/os-release 2>/dev/null || true
-    vid="${VERSION_ID:-}"
-    gcv="$(gcc -dumpfullversion 2>/dev/null || gcc -dumpversion 2>/dev/null || true)"
+    vid="$(_meta "${VERSION_ID:-}")"
+    gcv="$(_meta "$(gcc -dumpfullversion 2>/dev/null || gcc -dumpversion 2>/dev/null || true)")"
     if [[ -n "$gcv" && -n "$vid" ]]; then
       detail="ubuntu${vid}-gcc${gcv}${arch_suffix}"
     elif [[ -n "$gcv" ]]; then
@@ -64,10 +75,8 @@ case "$base" in
     fi
     ;;
   macos)
-    macv="$(sw_vers -productVersion 2>/dev/null || true)"
-    macv="${macv//$'\r'/}"
-    xv_raw="$(_xcode_version_raw)"
-    if [[ "$xv_raw" == "unknown" ]]; then xv_raw=""; fi
+    macv="$(_meta "$(sw_vers -productVersion 2>/dev/null || true)")"
+    xv_raw="$(_meta "$(_xcode_version_raw)")"
     if [[ -n "$xv_raw" ]]; then
       if [[ -n "$macv" ]]; then
         detail="macos${macv}-xcode${xv_raw}${arch_suffix}"
@@ -115,9 +124,9 @@ case "$base" in
     detail="$vs_slug"
     ;;
   web-emscripten)
-    emv="$(emcc -dumpversion 2>/dev/null || true)"
+    emv="$(_meta "$(emcc -dumpversion 2>/dev/null || true)")"
     if [[ -z "$emv" ]]; then
-      echo "::error::emcc -dumpversion failed"
+      echo "::error::emcc -dumpversion failed or reported an unknown version" >&2
       exit 1
     fi
     detail="emcc${emv}${arch_suffix}"
@@ -145,7 +154,9 @@ case "$base" in
     ndk_root="${ANDROID_NDK_ROOT:-}"
     ndk_rev=""
     if [[ -n "$ndk_root" && -f "$ndk_root/source.properties" ]]; then
-      ndk_rev="$(grep -E '^[[:space:]]*Pkg.Revision[[:space:]]*=' "$ndk_root/source.properties" | head -1 | cut -d= -f2- | tr -d ' \t\r\n')"
+      # A missing Pkg.Revision line must leave ndk_rev empty, not fail under set -e / pipefail.
+      ndk_rev="$( (grep -E '^[[:space:]]*Pkg.Revision[[:space:]]*=' "$ndk_root/source.properties" || true) | head -1 | cut -d= -f2- | tr -d ' \t\r\n')"
+      ndk_rev="$(_meta "$ndk_rev")"
     fi
     if [[ -n "$ndk_rev" ]]; then
       detail="android${api}-ndk${ndk_rev}-${abi_slug}"

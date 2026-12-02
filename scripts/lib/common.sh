@@ -272,23 +272,35 @@ cmake_configure() {
     cmake -S "$PROJECT_ROOT" -B "$build_dir" ${generator_args[@]+"${generator_args[@]}"} "$@"
 }
 
-# cmake_build <build-dir> [cmake --build arg]...   (uses JOBS)
+# cmake_build <build-dir> [cmake --build arg]...   (uses JOBS and BUILD_TYPE)
+# --config selects the configuration for multi-config generators (Visual Studio, Xcode);
+# single-config generators ignore it.
 cmake_build() {
     local build_dir="$1"
     shift
+    local config_args=()
+    if [[ -n "${BUILD_TYPE:-}" ]]; then
+        config_args=(--config "$BUILD_TYPE")
+    fi
     echo "Building with ${JOBS} parallel jobs in: ${build_dir}"
-    cmake --build "$build_dir" "$@" --parallel "$JOBS"
+    cmake --build "$build_dir" ${config_args[@]+"${config_args[@]}"} "$@" --parallel "$JOBS"
 }
 
-# run_ctest <build-dir> [ctest arg]...
+# run_ctest <build-dir> [ctest arg]...   (uses BUILD_TYPE)
 # Runs from inside build_dir (subshell) so CMake 3.19+ works without --test-dir (3.20+).
+# -C picks the configuration for multi-config generators; --no-tests=error (CMake 3.16+)
+# fails the run when no test is registered, so a silent "0 tests" never passes.
 run_ctest() {
     local build_dir="$1"
     shift
+    local config_args=()
+    if [[ -n "${BUILD_TYPE:-}" ]]; then
+        config_args=(-C "$BUILD_TYPE")
+    fi
     echo "Running tests with CTest in: ${build_dir}"
     (
         cd "$build_dir"
-        ctest "$@" --output-on-failure
+        ctest ${config_args[@]+"${config_args[@]}"} --no-tests=error "$@" --output-on-failure
     )
 }
 
@@ -349,6 +361,22 @@ vneio_cmake_flags() {
     if [[ ${#EXTRA_CMAKE_ARGS[@]} -gt 0 ]]; then
         printf '%s\n' "${EXTRA_CMAKE_ARGS[@]}"
     fi
+}
+
+# tests_enabled: succeeds when the tests CMake will build are on, judged from the last
+# -DVNEIO_BUILD_TESTS=... in CMAKE_ARGS (so a -D<name>=<value> override counts, and
+# --with-tests alone is not enough when it is overridden). Call after CMAKE_ARGS is assembled.
+tests_enabled() {
+    local arg value="OFF"
+    for arg in ${CMAKE_ARGS[@]+"${CMAKE_ARGS[@]}"}; do
+        case "$arg" in
+            -DVNEIO_BUILD_TESTS=* | -DVNEIO_BUILD_TESTS:*=*) value="${arg#*=}" ;;
+        esac
+    done
+    case "$value" in
+        ON | on | On | TRUE | true | True | YES | yes | Y | y | 1) return 0 ;;
+    esac
+    return 1
 }
 
 #------------------------------------------------------------------------------

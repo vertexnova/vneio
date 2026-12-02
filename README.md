@@ -256,11 +256,13 @@ if (baked.ok()) {
 #include <vertexnova/io/video/video_source.h>
 
 auto video = vne::io::video::createVideoSource();   // backend: vne::io::video::videoBackendName()
-if (video->openFile("clip.mp4")) {
-    while (video->isOpen()) {
-        if (auto frame = video->pollFrame()) {      // never blocks; RGBA8, top row first
-            // frame->width, frame->height, frame->rgba, frame->timestamp_s
-        }
+video->openFile("clip.mp4");
+
+// Call this once per frame from your update/render callback. pollFrame() never blocks,
+// so do not spin on it in a tight loop.
+void update() {
+    if (auto frame = video->pollFrame()) {          // RGBA8, top row first
+        // frame->width, frame->height, frame->rgba, frame->timestamp_s
     }
 }
 ```

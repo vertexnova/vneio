@@ -199,15 +199,15 @@ case "$ACTION" in
         ;;
     build | configure_and_build)
         windows_cmake_configure "$BUILD_DIR" "${CMAKE_ARGS[@]}"
-        cmake_build "$BUILD_DIR" --config "$BUILD_TYPE"
+        cmake_build "$BUILD_DIR"
         ;;
     test)
-        if [[ "$WITH_TESTS" != true ]]; then
-            die "Tests are disabled. Reconfigure with --with-tests or --dev."
+        if ! tests_enabled; then
+            die "Tests are disabled (VNEIO_BUILD_TESTS is OFF). Reconfigure with --with-tests or --dev."
         fi
         windows_cmake_configure "$BUILD_DIR" "${CMAKE_ARGS[@]}"
-        cmake_build "$BUILD_DIR" --config "$BUILD_TYPE"
-        run_ctest "$BUILD_DIR" -C "$BUILD_TYPE"
+        cmake_build "$BUILD_DIR"
+        run_ctest "$BUILD_DIR"
         ;;
     *)
         log_error "Unknown action: $ACTION"

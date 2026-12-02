@@ -147,6 +147,16 @@ def interactive_mode(config: BuildConfig):
         sys.exit(0)
 
 
+def tests_enabled(config: BuildConfig) -> bool:
+    """True when the tests CMake will build are on: the last VNEIO_BUILD_TESTS wins, -D overrides included."""
+    value = "ON" if config.with_tests else "OFF"
+    for arg in config.extra_cmake_args:
+        match = re.match(r"-DVNEIO_BUILD_TESTS(?::\w+)?=(.*)$", arg)
+        if match:
+            value = match.group(1)
+    return value.strip().upper() in ("ON", "TRUE", "YES", "Y", "1")
+
+
 def on_off(value: bool) -> str:
     return "ON" if value else "OFF"
 
@@ -245,10 +255,12 @@ def build_project(build_dir: Path, build_type: str, jobs: int) -> bool:
 def run_tests(build_dir: Path, build_type: str) -> bool:
     print("Running tests...")
     try:
-        subprocess.run(["ctest", "-C", build_type, "--output-on-failure"], cwd=build_dir, check=True)
+        subprocess.run(
+            ["ctest", "-C", build_type, "--no-tests=error", "--output-on-failure"], cwd=build_dir, check=True
+        )
         return True
     except subprocess.CalledProcessError:
-        print("Warning: Some tests failed")
+        print("Error: Some tests failed")
         return False
 
 
@@ -328,7 +340,7 @@ def main():
     else:
         ensure_build_dir(build_dir)
 
-    if config.action == "test" and not config.with_tests:
+    if config.action == "test" and not tests_enabled(config):
         print("ERROR: Tests are disabled. Reconfigure with --with-tests or --dev.")
         sys.exit(1)
 
@@ -339,7 +351,8 @@ def main():
         if not build_project(build_dir, config.build_type, config.jobs):
             sys.exit(1)
     if config.action == "test":
-        run_tests(build_dir, config.build_type)
+        if not run_tests(build_dir, config.build_type):
+            sys.exit(1)
 
     print("\n=== Build completed successfully ===")
     print(f"Build directory: {build_dir}")

@@ -179,12 +179,12 @@ case "$ACTION" in
         cmake_configure "$XCODE_DIR" Xcode "${CMAKE_ARGS[@]}"
         ;;
     test)
-        if [[ "$WITH_TESTS" != true ]]; then
-            die "Tests are disabled. Reconfigure with --with-tests, --dev, or -xcode without --library-only."
+        if ! tests_enabled; then
+            die "Tests are disabled (VNEIO_BUILD_TESTS is OFF). Reconfigure with --with-tests, --dev, or -xcode without --library-only."
         fi
         cmake_configure "$BUILD_DIR" Xcode "${CMAKE_ARGS[@]}"
         xcode_build "$BUILD_DIR" "$(xcode_configuration "$BUILD_TYPE")" "$SDK"
-        run_ctest "$BUILD_DIR" -C "$BUILD_TYPE"
+        run_ctest "$BUILD_DIR"
         ;;
     *)
         log_error "Unknown action: $ACTION"
