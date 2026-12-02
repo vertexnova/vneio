@@ -218,6 +218,8 @@ jobs:
               PREFIX_FLAGS="-DCMAKE_PREFIX_PATH=$(brew --prefix)"
           fi
 
+          # VNEIO_BUILD_VIDEO is forced OFF here (extra_cmake_flags comes last and may turn it on), so a
+          # restored cache from a video job can never switch the video component on for a job without FFmpeg.
           # shellcheck disable=SC2086
           cmake -B "$BUILD_DIR" -S . \
             -DCMAKE_BUILD_TYPE="$EFFECTIVE_BUILD_TYPE" \
@@ -226,6 +228,7 @@ jobs:
             -DVNEIO_BUILD_EXAMPLES=OFF \
             -DVNEIO_BUILD_MESH=ON \
             -DVNEIO_BUILD_IMAGE=ON \
+            -DVNEIO_BUILD_VIDEO=OFF \
             -DWARNINGS_AS_ERRORS="$WAE" \
             -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
             ${COVERAGE_FLAG} \
