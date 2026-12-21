@@ -110,7 +110,7 @@ class Rng {
         return z ^ (z >> 31U);
     }
     /** @return A value in [0, bound) (0 when bound is 0). The result has the same type as @p bound. */
-    template <typename T>
+    template<typename T>
     [[nodiscard]] T below(T bound) {
         static_assert(std::is_integral_v<T>, "below() needs an integer bound");
         if (bound <= T{0}) {
