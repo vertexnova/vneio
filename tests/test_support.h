@@ -25,6 +25,7 @@
 #include <fstream>
 #include <random>
 #include <string>
+#include <type_traits>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -108,8 +109,26 @@ class Rng {
         z = (z ^ (z >> 27U)) * 0x94D049BB133111EBULL;
         return z ^ (z >> 31U);
     }
-    /** @return A value in [0, bound) (0 when bound is 0). */
-    [[nodiscard]] std::uint64_t below(std::uint64_t bound) { return bound == 0U ? 0U : next() % bound; }
+    /** @return A value in [0, bound) (0 when bound is 0). The result has the same type as @p bound. */
+    template <typename T>
+    [[nodiscard]] T below(T bound) {
+        static_assert(std::is_integral_v<T>, "below() needs an integer bound");
+        if (bound <= T{0}) {
+            return T{0};
+        }
+        std::uint64_t limit = 0;
+        if constexpr (std::is_unsigned_v<T> && sizeof(T) >= sizeof(std::uint64_t)) {
+            limit = bound;
+        } else {
+            limit = static_cast<std::uint64_t>(bound);
+        }
+        const std::uint64_t value = next() % limit;
+        if constexpr (std::is_same_v<T, std::uint64_t>) {
+            return value;
+        } else {
+            return static_cast<T>(value);
+        }
+    }
     /** @return A value in [lo, hi]. */
     [[nodiscard]] std::int64_t between(std::int64_t lo, std::int64_t hi) {
         return lo + static_cast<std::int64_t>(below(static_cast<std::uint64_t>(hi - lo) + 1U));

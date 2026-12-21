@@ -296,7 +296,7 @@ void mutate(Rng& rng, std::string& bytes) {
         bytes.push_back(static_cast<char>(rng.next()));
         return;
     }
-    const std::size_t pos = static_cast<std::size_t>(rng.below(bytes.size()));
+    const std::size_t pos = rng.below(bytes.size());
     switch (rng.below(8)) {
         case 0:
             bytes[pos] =
@@ -309,14 +309,14 @@ void mutate(Rng& rng, std::string& bytes) {
             bytes.resize(pos);
             break;
         case 3:
-            bytes.erase(pos, static_cast<std::size_t>(rng.below(16)) + 1U);
+            bytes.erase(pos, rng.below(std::size_t{16}) + 1U);
             break;
         case 4:
-            bytes.insert(pos, bytes.substr(pos, static_cast<std::size_t>(rng.below(24)) + 1U));
+            bytes.insert(pos, bytes.substr(pos, rng.below(std::size_t{24}) + 1U));
             break;
         case 5: {
             std::string junk;
-            for (std::size_t i = 0, n = static_cast<std::size_t>(rng.below(8)) + 1U; i < n; ++i) {
+            for (std::size_t i = 0, n = rng.below(std::size_t{8}) + 1U; i < n; ++i) {
                 junk.push_back(static_cast<char>(rng.next()));
             }
             bytes.insert(pos, junk);
@@ -2149,7 +2149,7 @@ TEST_F(VolumePropertyTest, TarSliceLoadingMatchesAnIndependentConstruction) {
             order[static_cast<std::size_t>(z)] = z;
         }
         for (std::size_t i = order.size(); i > 1; --i) {
-            std::swap(order[i - 1], order[static_cast<std::size_t>(rng.below(i))]);
+            std::swap(order[i - 1], order[rng.below(i)]);
         }
         std::string tar;
         appendTarMember(tar, "README", "not a slice");
