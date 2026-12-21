@@ -14,7 +14,7 @@ The output is deterministic (fixed mtimes, no gzip file name), so re-running the
 change any committed file. Voxel values encode their position so tests can check order and byte
 order: value(x, y, z) = 100 * z + 4 * y + x for a 4x4xN grid.
 
-Usage: python3 scripts/make_volume_archive_fixtures.py
+Usage: python3 scripts/tools/make_volume_archive_fixtures.py
 """
 
 import gzip
@@ -23,7 +23,7 @@ import os
 import struct
 import tarfile
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 OUT_DIR = os.path.join(ROOT, "testdata", "volumes", "archives")
 W = H = 4
 

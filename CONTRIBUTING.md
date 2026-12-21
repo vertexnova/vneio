@@ -15,7 +15,7 @@ Thank you for your interest in contributing. This document explains how to build
   cmake --build build/shared/Release --parallel
   ```
 - **Dev defaults:** `-DVNEIO_DEV=ON` enables tests (and examples when present) with convenient defaults.
-- **Platform scripts:** See [scripts/README.md](scripts/README.md) for `build_linux.sh`, `build_macos.sh`, `build_web.sh`, `build_ios.sh`, and Windows helpers.
+- **Platform scripts:** See [scripts/README.md](scripts/README.md) for `build_linux.sh`, `build_macos.sh`, `build_wasm.sh`, `build_ios.sh`, `build_visionos.sh`, `build_android.sh`, and the Windows scripts. They share one option set (`--dev`, `--with-tests`, `--no-mesh`, `--with-video`, `-D<var>=<val>`).
 
 ## Testing
 
@@ -23,7 +23,7 @@ Thank you for your interest in contributing. This document explains how to build
   ```bash
   ctest --test-dir build/shared/Release -C Release --output-on-failure
   ```
-- Or use a script, e.g. `./scripts/build_macos.sh -a test -t Release -l shared`.
+- Or use a script, e.g. `./scripts/build_macos.sh -a test -t Release -l shared --dev`.
 
 ## Code style and formatting
 
@@ -32,6 +32,7 @@ Thank you for your interest in contributing. This document explains how to build
   python3 scripts/clang_formatter.py all --dry-run
   ```
   (`--folder all` is equivalent.) Remove `--dry-run` to apply fixes. The script uses the same clang-format 17 and the same directories as CI (see [.github/workflows/ci.yml](.github/workflows/ci.yml)); on macOS install it with `brew install llvm@17`.
+- **Source checks:** `bash scripts/ci/check_sources.sh` (also run by CI) rejects `#if`/`#ifdef` in sources (CMake chooses which files compile; only `include/vertexnova/io/export.h` may branch), missing file banners, non-ASCII text, and more than one anonymous namespace per file.
 - **Style and naming** are defined in [CODING_GUIDELINES.md](CODING_GUIDELINES.md). Static analysis uses [.clang-tidy](.clang-tidy).
 
 ## Pull requests

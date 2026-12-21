@@ -34,7 +34,7 @@ It is independent of **vnescene**, **vnemath**, and **vneevents**. **vnelogging*
 - **Font** - `vne::io::font` (`VNEIO_BUILD_FONT`, on by default): `loadMsdfAtlas` reads the JSON + PNG pair written by [msdf-atlas-gen](https://github.com/Chlumsky/msdf-atlas-gen) (glyph metrics, kerning, bottom- or top-origin atlases, all validated), and `bakeSdfAtlas` rasterizes a TTF/OTF into a signed-distance-field atlas with stb_truetype. **Trusted fonts only** for the baker: stb_truetype does no range checking of the font's internal offsets.
 - **Video** - `vne::io::video` (`VNEIO_BUILD_VIDEO`, **off** by default): `IVideoSource` decodes a file or captures the default camera into RGBA frames. One backend per build, chosen by CMake: AVFoundation (Apple), the HTML video element (Emscripten), or FFmpeg (elsewhere, when found; LGPL, link dynamically).
 - **Helpers** - `Image::convertChannels`, `volume_utils.h` (value range, windowing to 8 bits, `.tar`/`.tar.gz` lookup, Stanford CThead / MRbrain / BrainWeb layouts) and `mesh_utils.h` (crease-angle normal smoothing, split by material, bounds), so applications do not each re-implement them.
-- **Hostile input** - Volume headers and archives are checked before anything is allocated (overflow-safe size products, a 4 GiB cap, sidecar files must stay beside the header, decompression is bounded). See [production readiness](docs/vertexnova/io/production-readiness.md).
+- **Hostile input** - Volume headers and archives are checked before anything is allocated (overflow-safe size products, a 4 GiB cap, sidecar files must stay beside the header, decompression is bounded).
 - **Unified registry** - `AssetIO` registers any combination of loaders and routes `LoadRequest` by asset type and file extension.
 - **Stable error model** - Every call returns `LoadResult<T>` with `Status` (stable `ErrorCode` enum, message, path, subsystem). No exception leaves a loader; allocation failures become `eOutOfMemory`.
 - **Cross-platform** - Linux, macOS, Windows; mobile and Web follow vnescene / vnemath toolchains where those targets are enabled.
@@ -114,7 +114,27 @@ cmake -B build -DVNEIO_DEV=ON
 cmake --build build
 ```
 
-Helper scripts (Linux, macOS, Windows): see [scripts/README.md](scripts/README.md).
+### Build scripts
+
+`scripts/` has one script per platform, all with the same options (`-t` build type, `-a` action, `-l` library type,
+`--dev`, `--with-tests`, `--no-mesh`, `--with-video`, `-D<var>=<val>`, `-clean`, `-h`):
+
+| Script | Platform |
+|--------|----------|
+| `build_linux.sh`, `build_macos.sh` | Linux (GCC or Clang), macOS (optional Xcode project) |
+| `build_windows.sh`, `build_windows.py` | Windows with whichever Visual Studio CMake finds |
+| `build_ios.sh`, `build_visionos.sh`, `build_android.sh` | Apple mobile / headset, Android NDK |
+| `build_wasm.sh` | WebAssembly (Emscripten) |
+
+```bash
+./scripts/build_macos.sh -t Debug -a test --dev          # configure, build, run the tests
+./scripts/build_linux.sh -t Release -l shared --with-video
+./scripts/format.sh --check                              # the CI format gate (needs clang-format 17)
+./scripts/ci/check_sources.sh                            # no #if in sources, banners, ASCII text
+./scripts/tools/generate-docs.sh --api-only              # Doxygen API docs
+```
+
+Details, the CI helpers and the tools are in [scripts/README.md](scripts/README.md).
 
 ### CMake Options
 
@@ -132,7 +152,7 @@ Helper scripts (Linux, macOS, Windows): see [scripts/README.md](scripts/README.m
 | `VNEIO_DEV` | `ON` (top-level) | Dev preset: tests and examples ON |
 | `VNEIO_CI` | `OFF` | CI preset: tests ON, examples OFF |
 | `VNEIO_LIB_TYPE` | `static` | Library type: `static` or `shared` |
-| `ENABLE_DOXYGEN` | `OFF` | Build API documentation (Doxygen) |
+| `VNEIO_BUILD_DOCS` | `OFF` | Add the `vneio_doc_doxygen` target (API docs; top-level only). `scripts/tools/generate-docs.sh` uses it |
 | `ENABLE_COVERAGE` | `OFF` | Enable code coverage reporting |
 | `ENABLE_ASAN` | `OFF` | AddressSanitizer + UBSan (GCC/Clang, Linux/macOS; top-level only) |
 | `ENABLE_TSAN` | `OFF` | ThreadSanitizer (GCC/Clang, Linux/macOS; top-level only; not with ASan) |
@@ -196,6 +216,57 @@ if (result.ok()) {
 }
 ```
 
+### Helpers
+
+```cpp
+#include <vertexnova/io/image/volume_utils.h>
+#include <vertexnova/io/mesh/mesh_utils.h>
+
+// Volume: value range, window to 8 bits for a preview, find a .tar or .tar.gz sibling, dataset layouts.
+auto range  = vne::image::computeValueRange(vol);                 // std::optional<ValueRange>
+auto bytes  = vne::image::autoWindowToUint8(vol);                 // one byte per voxel
+auto layout = vne::image::volume_presets::stanfordCTHead();
+
+// Mesh: smooth normals below a crease angle, split by material, keep the bounds right.
+vne::mesh::smoothNormals(mesh, 60.0F);
+vne::mesh::Mesh glass = vne::mesh::extractMaterial(mesh, "glass");
+
+// Image: convert between 1 (gray), 2, 3 (RGB) and 4 (RGBA) channels, or do it while decoding.
+img.convertChannels(4);
+```
+
+### Font
+
+```cpp
+#include <vertexnova/io/font/font_atlas.h>
+
+// A pre-generated msdf-atlas-gen atlas (JSON + PNG) ...
+auto atlas = vne::io::font::loadMsdfAtlas("roboto.json", "roboto.png");
+// ... or bake an SDF atlas from a trusted TTF at load time.
+auto baked = vne::io::font::loadTtfSdfAtlas("karla.ttf");
+if (baked.ok()) {
+    const auto* g = baked.value.findGlyph('A');   // advance, plane and atlas bounds
+    // baked.value.pixels: top row first, ready for GPU upload; baked.value.toImage() for a PNG
+}
+```
+
+### Video (`VNEIO_BUILD_VIDEO=ON`)
+
+```cpp
+#include <vertexnova/io/video/video_source.h>
+
+auto video = vne::io::video::createVideoSource();   // backend: vne::io::video::videoBackendName()
+video->openFile("clip.mp4");
+
+// Call this once per frame from your update/render callback. pollFrame() never blocks,
+// so do not spin on it in a tight loop.
+void update() {
+    if (auto frame = video->pollFrame()) {          // RGBA8, top row first
+        // frame->width, frame->height, frame->rgba, frame->timestamp_s
+    }
+}
+```
+
 ### Unified registry
 
 ```cpp
@@ -225,18 +296,39 @@ All examples are **headless** (no window or GPU required). Each folder has its o
 | [05_mesh_loading](examples/05_mesh_loading) | Load meshes, inspect geometry, export OBJ, round-trip |
 | [06_asset_registry](examples/06_asset_registry) | Multi-loader `AssetIO` registry pattern |
 | [07_performance](examples/07_performance) | Benchmarking load times across formats |
+| [08_volume_preview](examples/08_volume_preview.cpp) | Load the checkerboard from NRRD and MetaImage, compare, write slice and MIP previews as PNG |
+| [09_mesh_processing](examples/09_mesh_processing.cpp) | Smooth normals, split by material, export OBJ |
+| [10_font_atlas](examples/10_font_atlas.cpp) | Bake an SDF atlas from a TTF; load an msdf-atlas-gen atlas |
+| [11_video_frames](examples/11_video_frames.cpp) | Poll frames from a clip and save one as PNG (`VNEIO_BUILD_VIDEO=ON`) |
 
-Build examples with:
+Examples write their output (PNG previews, OBJ) under `VNEIO_TEST_OUTPUT_DIR` (`<build>/test_output`). Build them with:
 
 ```bash
 cmake -B build -DVNEIO_BUILD_EXAMPLES=ON
 cmake --build build
 ```
 
+## Testing
+
+```bash
+cmake -B build -DVNEIO_DEV=ON
+cmake --build build
+ctest --test-dir build --output-on-failure      # or ./scripts/build_macos.sh -a test --dev
+```
+
+The GoogleTest suite (about 220 tests, 230+ with video) covers every loader, the registry and the helpers. Besides
+example-based tests it has seeded property tests (round trips for every pixel type and export mode, differential tests
+against independently built archives), a mutation fuzzer for volume headers, and hostile-input cases: overflowing
+dimensions, path traversal, decompression bombs, truncated archives and fonts. Missing fixtures are failures, not
+skips (they are committed under [`testdata/`](testdata/README.md)). Tests for optional features (USD, video) are added
+by CMake only when the feature is built. CI also runs the suite under ASan/UBSan and TSan, checks coverage, builds
+with clang-tidy, and installs the package and builds `ci/package_consumer` against it.
+
 ## Documentation
 
 - [Architecture & usage](docs/vertexnova/io/vneio.md) - Module design, diagrams, integration, and build configuration.
-- [API documentation](docs/README.md) - Doxygen template and how to generate HTML; optional `doc_doxygen` target when `enable_doxygen()` is wired (see `docs/README.md`).
+- [API documentation](docs/README.md) - Doxygen: `./scripts/tools/generate-docs.sh --api-only` (CMake target `vneio_doc_doxygen`, option `VNEIO_BUILD_DOCS`).
+- [Scripts](scripts/README.md) - Build, format, CI and docs scripts.
 - [CONTRIBUTING.md](CONTRIBUTING.md) - Contribution guidelines.
 - [CODING_GUIDELINES.md](CODING_GUIDELINES.md) - Project conventions (aligned with other VertexNova libraries).
 
@@ -249,18 +341,19 @@ Each tagged release publishes install trees as `vneio-v{VERSION}-{platform}.tar.
 | `linux-gcc` | Shared library, headers, LICENSE, CHANGELOG |
 | `macos` | Shared library, headers, LICENSE, CHANGELOG |
 | `windows` | Shared library / DLL, headers, LICENSE, CHANGELOG |
-| `web-emscripten` | Emscripten build (mesh disabled in CI/release) |
-| `ios-static` | Static `.a`, headers, LICENSE, CHANGELOG (arm64) |
+| `web-emscripten` | Static Emscripten build (mesh disabled), headers, LICENSE, CHANGELOG |
+| `android` | Shared library (arm64-v8a), headers, LICENSE, CHANGELOG |
 
 ## Platform Support
 
 | Platform | Status | Notes |
 |----------|--------|-------|
-| Linux | Supported | GCC 10+, Clang 10+ |
-| macOS | Supported | Xcode 12+, Apple Clang |
-| Windows | Supported | MSVC 2019+, MinGW |
-| iOS / visionOS | Supported | Via vnescene / vnemath toolchain |
-| Android / Web | Experimental | Via vnescene / vnemath |
+| Linux | Supported | GCC 10+, Clang 10+; video through FFmpeg |
+| macOS | Supported | Xcode 12+, Apple Clang; video through AVFoundation |
+| Windows | Supported | MSVC 2019+ (any installed Visual Studio); video through FFmpeg |
+| iOS / visionOS | Built in CI | `build_ios.sh`, `build_visionos.sh`; no prebuilt release |
+| Web (Emscripten) | Supported | Static build, mesh off; video through the HTML video element |
+| Android | Experimental | `build_android.sh`; prebuilt arm64-v8a release |
 
 ## Requirements
 
@@ -269,7 +362,9 @@ Each tagged release publishes install trees as `vneio-v{VERSION}-{platform}.tar.
 - **Compiler**: GCC 10+, Clang 10+, MSVC 2019+
 - **[Assimp](https://github.com/assimp/assimp)** (mesh component; submodule or system install)
 - **[NrrdIO](https://teem.sourceforge.net/nrrd/lib.html)** (image/volume component; submodule or system install)
-- **[stb_image](https://github.com/nothings/stb)** (image component; auto-fetched if absent)
+- **[stb_image](https://github.com/nothings/stb)**, **stb_truetype** and **[RapidJSON](https://rapidjson.org/)** (image and font components; vendored under `deps/external`)
+- **[FFmpeg](https://ffmpeg.org/)** (optional, video component on Linux/Windows; LGPL, link dynamically)
+- **clang-format 17** (formatting only; `brew install llvm@17` on macOS)
 - **Google Test** (tests; vendored via `deps/external/googletest`)
 - **[vnecommon](https://github.com/vertexnova/vnecommon)** (common utilities and shared infrastructure)
 - **[vnelogging](https://github.com/vertexnova/vnelogging)** (logging utilities)

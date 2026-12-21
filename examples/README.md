@@ -11,6 +11,9 @@ Small fixtures live under [`testdata/`](../testdata/); see [`testdata/README.md`
 cmake -B build -DVNEIO_DEV=ON
 cmake --build build
 
+# Or with a platform script (configures, builds, then runs the tests)
+./scripts/build_macos.sh -t Debug -a test --dev
+
 # Examples only (when not using VNEIO_DEV)
 cmake -B build -DVNEIO_BUILD_EXAMPLES=ON
 cmake --build build
@@ -19,6 +22,8 @@ cmake --build build
 Examples are **disabled** for `VNEIO_CI=ON`, `ENABLE_COVERAGE=ON`, and for iOS/Web targets (see root `CMakeLists.txt` and `examples/CMakeLists.txt`).
 
 Examples link `vne::logging` and configure it with `LoggingGuard`, so the library's own log lines (at DEBUG and above) go to the same console as the example output.
+
+Examples 08-11 write PNG and OBJ output under `VNEIO_TEST_OUTPUT_DIR`; 10 needs `VNEIO_BUILD_FONT` (on by default) and 11 needs `VNEIO_BUILD_VIDEO=ON` (add `--with-video` to a build script).
 
 Executables are written to **`build/bin/examples/`** (exact path depends on your build directory name).
 

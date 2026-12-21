@@ -113,6 +113,7 @@ option(VNEIO_SKIP_INSTALL "Do not generate install rules for VneIo (and the inte
 option(ENABLE_COVERAGE "Top-level VneIo: code coverage (gcov/lcov)" OFF)
 option(ENABLE_ASAN "Top-level VneIo: AddressSanitizer + UndefinedBehaviorSanitizer (Clang/GCC, not Windows)" OFF)
 option(ENABLE_TSAN "Top-level VneIo: ThreadSanitizer (Clang/GCC, not Windows; cannot be combined with ASan)" OFF)
+option(VNEIO_BUILD_DOCS "Top-level VneIo: add the vneio_doc_doxygen target (API docs from docs/doxyfile.in)" OFF)
 
 if(VNEIO_CI)
     set(VNEIO_DEV OFF CACHE BOOL "" FORCE)
@@ -192,6 +193,24 @@ message(STATUS "VneIo: platform ${VNE_TARGET_PLATFORM}")
 # =============================================================================
 # Compile interface and helpers
 # =============================================================================
+
+# API docs: scripts/tools/generate-docs.sh configures with -DVNEIO_BUILD_DOCS=ON and builds vneio_doc_doxygen.
+# Own option and target name: the vnecmake Doxygen module keys on ENABLE_DOXYGEN, which the embedded
+# vnelogging reads too, so both would define doc_doxygen.
+if(VNEIO_BUILD_DOCS AND _VNEIO_IS_TOP_LEVEL)
+    find_package(Doxygen REQUIRED)
+    if(DOXYGEN_DOT_FOUND)
+        set(DOXYGEN_HAVE_DOT YES)
+    else()
+        set(DOXYGEN_HAVE_DOT NO)
+    endif()
+    configure_file("${VNEIO_ROOT}/docs/doxyfile.in" "${CMAKE_CURRENT_BINARY_DIR}/vneio_doxyfile" @ONLY)
+    add_custom_target(vneio_doc_doxygen
+        COMMAND ${DOXYGEN_EXECUTABLE} "${CMAKE_CURRENT_BINARY_DIR}/vneio_doxyfile"
+        WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}"
+        COMMENT "Generating VneIo API documentation with Doxygen"
+        VERBATIM)
+endif()
 
 # Warnings apply to VneIo's own sources only; consumers never inherit them (linked as BUILD_INTERFACE PRIVATE).
 add_library(VneIoWarnings INTERFACE)

@@ -105,7 +105,7 @@ jobs:
 
       # No #if in sources (CMake picks files), standard file banners, plain ASCII text.
       - name: Check sources
-        run: bash scripts/check_sources.sh
+        run: bash scripts/ci/check_sources.sh
 
   commit-lint:
     name: "Pre-checks / commit messages"
@@ -463,11 +463,11 @@ jobs:
         uses: actions/cache@v4
         with:
           path: build/shared/Release
-          key: build-linux-clang-Release-shared-${{ hashFiles('CMakeLists.txt') }}-${{ hashFiles('**/CMakeLists.txt') }}-${{ hashFiles('.gitmodules') }}-${{ hashFiles('.github/workflows/ci.yml') }}
+          key: build-clang-tidy-Release-shared-${{ hashFiles('CMakeLists.txt') }}-${{ hashFiles('**/CMakeLists.txt') }}-${{ hashFiles('.gitmodules') }}-${{ hashFiles('.github/workflows/ci.yml') }}
           restore-keys: |
-            build-linux-clang-Release-shared-
-            build-linux-clang-Release-
-            build-linux-clang-
+            build-clang-tidy-Release-shared-
+            build-clang-tidy-Release-
+            build-clang-tidy-
 
       - name: Install clang, clang-tidy, Assimp, FFmpeg
         run: |
