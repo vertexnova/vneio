@@ -51,10 +51,26 @@ inline constexpr std::uint64_t kMaxVolumeBytes = 4ULL * 1024ULL * 1024ULL * 1024
         }
         total *= factor;
     }
-    if (total > static_cast<std::uint64_t>(std::numeric_limits<std::size_t>::max())) {
+    if (total > std::numeric_limits<std::size_t>::max()) {
         return false;
     }
     out = total;
+    return true;
+}
+
+/**
+ * @brief Convert a byte count to std::size_t when it fits on this platform.
+ * @return false (and leaves @p out unchanged) if @p value does not fit in std::size_t.
+ */
+[[nodiscard]] constexpr bool toSizeT(std::uint64_t value, std::size_t& out) noexcept {
+    if constexpr (sizeof(std::size_t) < sizeof(std::uint64_t)) {
+        if (value > std::numeric_limits<std::size_t>::max()) {
+            return false;
+        }
+        out = static_cast<std::size_t>(value);
+    } else {
+        out = value;
+    }
     return true;
 }
 

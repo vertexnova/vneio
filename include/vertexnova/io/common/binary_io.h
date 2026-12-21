@@ -57,7 +57,7 @@ inline constexpr std::size_t kDefaultMaxHeaderBytes = 1U << 20U;
     // On 32-bit targets (wasm32) both size_t and std::streamsize are narrower than std::streamoff: refuse files
     // that do not fit instead of silently truncating the size.
     if (static_cast<unsigned long long>(size) > static_cast<unsigned long long>(std::numeric_limits<size_t>::max())
-        || size > static_cast<std::streamoff>(std::numeric_limits<std::streamsize>::max())) {
+        || size > std::numeric_limits<std::streamsize>::max()) {
         return Status::make(ErrorCode::eDataCorrupt, "File too large for this platform", path, "BinaryIO");
     }
     const auto byte_count = static_cast<std::streamsize>(size);

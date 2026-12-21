@@ -14,6 +14,7 @@
  */
 
 #include "vertexnova/io/common/compression.h"
+#include "vertexnova/io/common/safe_size.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -27,6 +28,12 @@
 namespace {
 
 constexpr std::size_t kDecompressChunkBytes = 65536U;
+
+/** zlib writes through next_in, so the pointer is non-const even though the input bytes are not modified. */
+[[nodiscard]] Bytef* zlibInput(std::span<const std::uint8_t> compressed) noexcept {
+    const void* bytes = compressed.data();
+    return const_cast<Bytef*>(static_cast<const Bytef*>(bytes));
+}
 
 /** Ends an initialised inflate stream on every exit path, including an allocation failure after the init. */
 class InflateGuard {
@@ -73,12 +80,16 @@ LoadResult<std::vector<std::uint8_t>> decompressGzip(std::span<const std::uint8_
                                      "Compression");
         return result;
     }
-    stream.next_in = const_cast<Bytef*>(reinterpret_cast<const Bytef*>(compressed.data()));
+    stream.next_in = zlibInput(compressed);
     stream.avail_in = static_cast<uInt>(compressed.size());
 
     std::vector<std::uint8_t> out;
-    out.reserve(static_cast<std::size_t>(
-        std::min<std::uint64_t>(static_cast<std::uint64_t>(compressed.size()) * 4U, max_output_bytes)));
+    const std::uint64_t compressed_bytes = compressed.size();
+    const std::uint64_t reserve_bytes = std::min(compressed_bytes * 4U, max_output_bytes);
+    std::size_t reserve_count = 0;
+    if (vne::io::toSizeT(reserve_bytes, reserve_count)) {
+        out.reserve(reserve_count);
+    }
     std::vector<std::uint8_t> chunk(kDecompressChunkBytes);
     int zret = Z_OK;
     while (zret != Z_STREAM_END) {
@@ -94,11 +105,11 @@ LoadResult<std::vector<std::uint8_t>> decompressGzip(std::span<const std::uint8_
         }
         const std::size_t produced = chunk.size() - stream.avail_out;
         if (produced > 0) {
-            const std::uint64_t next_size =
-                static_cast<std::uint64_t>(out.size()) + static_cast<std::uint64_t>(produced);
+            const std::uint64_t out_bytes = out.size();
+            const std::uint64_t produced_bytes = produced;
+            const std::uint64_t next_size = out_bytes + produced_bytes;
             // uint64_t math: on wasm32, size_t is 32-bit.
-            if (next_size > max_output_bytes
-                || next_size > static_cast<std::uint64_t>(std::numeric_limits<std::size_t>::max())) {
+            if (next_size > max_output_bytes || next_size > std::numeric_limits<std::size_t>::max()) {
                 result.status =
                     Status::make(ErrorCode::eDataCorrupt,
                                  "decompressed output exceeds the " + std::to_string(max_output_bytes) + "-byte limit",
@@ -138,7 +149,7 @@ LoadResult<std::vector<std::uint8_t>> inflateExact(std::span<const std::uint8_t>
         return result;
     }
     const InflateGuard guard(stream);
-    stream.next_in = const_cast<Bytef*>(reinterpret_cast<const Bytef*>(compressed.data()));
+    stream.next_in = zlibInput(compressed);
     stream.avail_in = static_cast<uInt>(compressed.size());
 
     std::vector<std::uint8_t> out(expected_bytes);
