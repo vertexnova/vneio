@@ -68,7 +68,10 @@ set(TEST_SOURCES
     common/paths_test.cpp
     common/status_test.cpp
     image/image_test.cpp
+    mesh/assimp_loader_test.cpp
+    mesh/mesh_exporter_test.cpp
     mesh/mesh_test.cpp
+    mesh/mesh_utils_test.cpp
     volume/gzip_flat_volume_loader_test.cpp
     volume/mhd_loader_test.cpp
     volume/nrrd_loader_test.cpp
@@ -81,7 +84,7 @@ set(TEST_SOURCES
 )
 # Font tests exist only when the font component is built.
 if(TARGET vneio_font)
-    list(APPEND TEST_SOURCES font/font_test.cpp)
+    list(APPEND TEST_SOURCES font/font_atlas_test.cpp font/msdf_atlas_loader_test.cpp font/sdf_atlas_generator_test.cpp)
 endif()
 # Video: the null-source/factory tests always run when the component is built; the decode tests need a real
 # backend (FFmpeg or AVFoundation).
@@ -93,7 +96,7 @@ if(TARGET vneio_video)
 endif()
 # USD tests only when the in-tree Assimp was built with its USD importer.
 if(VNEIO_BUILD_USD AND TARGET assimp AND ASSIMP_BUILD_USD_IMPORTER)
-    list(APPEND TEST_SOURCES mesh/mesh_usd_test.cpp)
+    list(APPEND TEST_SOURCES mesh/assimp_loader_usd_test.cpp)
 endif()
 
 add_executable(TestVneIo ${TEST_SOURCES})

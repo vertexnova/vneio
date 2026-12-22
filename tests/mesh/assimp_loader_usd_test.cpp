@@ -9,7 +9,7 @@
  * ---------------------------------------------------------------------- */
 
 /**
- * @file mesh_usd_test.cpp
+ * @file assimp_loader_usd_test.cpp
  * @brief USD import through Assimp + tinyusdz. tests/CMakeLists.txt compiles this file only when
  *        VNEIO_BUILD_USD=ON and Assimp is built in-tree.
  */
@@ -31,14 +31,14 @@ namespace {
 const std::string kUsdMeshPath = getTestdataPath("meshes/minimal.usd");
 }  // namespace
 
-TEST(MeshUsd, UsdExtensionsAreSupported) {
+TEST(AssimpLoaderUsdTest, UsdExtensionsAreSupported) {
     EXPECT_TRUE(isSupportedMeshPath("robot.usd"));
     EXPECT_TRUE(isSupportedMeshPath("robot.usda"));
     EXPECT_TRUE(isSupportedMeshPath("robot.usdc"));
     EXPECT_TRUE(isSupportedMeshPath("robot.usdz"));
 }
 
-TEST(MeshUsd, LoadMinimalUsdaTriangle) {
+TEST(AssimpLoaderUsdTest, LoadMinimalUsdaTriangle) {
     ASSERT_TRUE(std::filesystem::exists(kUsdMeshPath)) << "missing fixture " << kUsdMeshPath;
     Mesh mesh;
 
