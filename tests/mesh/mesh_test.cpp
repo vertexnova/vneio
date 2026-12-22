@@ -16,7 +16,6 @@
 #include "test_support.h"
 #include "vertexnova/io/mesh/mesh.h"
 
-
 #include <gtest/gtest.h>
 
 using namespace vne::io::mesh;

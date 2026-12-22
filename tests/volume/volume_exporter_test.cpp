@@ -32,8 +32,6 @@
 
 using namespace vne::io::volume;
 using vne::io::ErrorCode;
-using vne::io::test::Rng;
-using vne::io::test::TempDirTest;
 using vne::io::test::createRandomVolume;
 using vne::io::test::expectSameGeometry;
 using vne::io::test::expectVolumeGeometryNear;
@@ -42,7 +40,9 @@ using vne::io::test::kCheckerNrrd;
 using vne::io::test::kRamp;
 using vne::io::test::loadInto;
 using vne::io::test::metaImageHeader;
+using vne::io::test::Rng;
 using vne::io::test::succeeded;
+using vne::io::test::TempDirTest;
 
 namespace {
 
@@ -199,7 +199,9 @@ TEST_F(VolumeExporterTest, NrrdSpaceSurvivesExportAndReload) {
 }
 
 TEST_F(VolumeExporterTest, MhdAnatomicalOrientationIsReadAndRoundTrips) {
-    write("ori.mha", metaImageHeader("2 2 2", "MET_UCHAR", "LOCAL") + kRamp);  // metaImageHeader() writes AnatomicalOrientation = RAI
+    write("ori.mha",
+          metaImageHeader("2 2 2", "MET_UCHAR", "LOCAL")
+              + kRamp);  // metaImageHeader() writes AnatomicalOrientation = RAI
     Volume vol;
     ASSERT_TRUE(loadInto(loadMhd(path("ori.mha")), vol));
     EXPECT_EQ(vol.anatomical_orientation, "RAI");

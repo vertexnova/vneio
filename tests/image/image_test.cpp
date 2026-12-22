@@ -49,7 +49,6 @@ namespace {
 const std::string kTestImagePath = getTestdataPath("textures/sample.png");
 const std::string kNonExistentPath = getTestdataPath("textures/does_not_exist.png");
 
-
 /** Decodes @p path, or returns an empty image when that fails (tests that check emptiness afterwards). */
 Image loadOrEmpty(const std::string& path, const ImageLoadOptions& options = {}) {
     auto result = loadImage(path, options);

@@ -28,9 +28,9 @@ using vne::io::Status;
 LoadResult<std::vector<std::uint8_t>> notAvailable() {
     LoadResult<std::vector<std::uint8_t>> result;
     result.status = Status::create(ErrorCode::eNotImplemented,
-                                 "this vneio build has no zlib: gzip/zlib data cannot be decompressed",
-                                 {},
-                                 "Compression");
+                                   "this vneio build has no zlib: gzip/zlib data cannot be decompressed",
+                                   {},
+                                   "Compression");
     return result;
 }
 

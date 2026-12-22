@@ -10,7 +10,8 @@
 
 /**
  * @file tar_slice_volume_reader.cpp
- * @brief TarSliceVolumeReader: the tar slice-stack volume reader behind the public functions in tar_slice_volume_loader.h.
+ * @brief TarSliceVolumeReader: the tar slice-stack volume reader behind the public functions in
+ * tar_slice_volume_loader.h.
  */
 
 #include "tar_slice_volume_reader.h"
@@ -148,15 +149,15 @@ struct TarArchive {
         }
     } else {
         return vne::io::Status::create(vne::io::ErrorCode::eUnsupportedFormat,
-                                     "expected a .tar, .tar.gz or .tgz archive",
-                                     path,
-                                     "TarSliceVolumeLoader");
+                                       "expected a .tar, .tar.gz or .tgz archive",
+                                       path,
+                                       "TarSliceVolumeLoader");
     }
     if (!buildTarIndex(out.bytes.data(), out.bytes.size(), out.index)) {
         return vne::io::Status::create(vne::io::ErrorCode::eDataCorrupt,
-                                     "tar member runs past the end of the archive",
-                                     path,
-                                     "TarSliceVolumeLoader");
+                                       "tar member runs past the end of the archive",
+                                       path,
+                                       "TarSliceVolumeLoader");
     }
     return vne::io::Status::okStatus();
 }

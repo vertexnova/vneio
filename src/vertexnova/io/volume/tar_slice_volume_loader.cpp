@@ -10,7 +10,8 @@
 
 /**
  * @file tar_slice_volume_loader.cpp
- * @brief The public tar slice-stack volume functions: each call uses a fresh TarSliceVolumeReader and reports failures through Result.
+ * @brief The public tar slice-stack volume functions: each call uses a fresh TarSliceVolumeReader and reports failures
+ * through Result.
  */
 
 #include "vertexnova/io/volume/tar_slice_volume_loader.h"
@@ -29,9 +30,9 @@ vne::io::Result<Volume> loadTarSliceVolume(const std::string& path) {
     Volume value;
     if (!reader.load(path, value)) {
         return vne::io::Result<Volume>::failure(vne::io::Status::create(vne::io::failureCode(reader.getLastErrorCode()),
-                                                                      reader.getLastError(),
-                                                                      path,
-                                                                      "TarSliceVolumeLoader"));
+                                                                        reader.getLastError(),
+                                                                        path,
+                                                                        "TarSliceVolumeLoader"));
     }
     return vne::io::Result<Volume>::success(std::move(value));
 }
@@ -41,9 +42,9 @@ vne::io::Result<Volume> loadTarSliceVolume(const std::string& path, const TarSli
     Volume value;
     if (!reader.load(path, layout, value)) {
         return vne::io::Result<Volume>::failure(vne::io::Status::create(vne::io::failureCode(reader.getLastErrorCode()),
-                                                                      reader.getLastError(),
-                                                                      path,
-                                                                      "TarSliceVolumeLoader"));
+                                                                        reader.getLastError(),
+                                                                        path,
+                                                                        "TarSliceVolumeLoader"));
     }
     return vne::io::Result<Volume>::success(std::move(value));
 }
@@ -53,9 +54,9 @@ vne::io::Result<TarSliceVolumeLayout> detectTarSliceLayout(const std::string& pa
     if (!reader.detectLayout(path, layout)) {
         return vne::io::Result<TarSliceVolumeLayout>::failure(
             vne::io::Status::create(vne::io::ErrorCode::eInvalidDimensions,
-                                  "cannot detect a slice-stack layout from the archive",
-                                  path,
-                                  "TarSliceVolumeLoader"));
+                                    "cannot detect a slice-stack layout from the archive",
+                                    path,
+                                    "TarSliceVolumeLoader"));
     }
     return vne::io::Result<TarSliceVolumeLayout>::success(std::move(layout));
 }

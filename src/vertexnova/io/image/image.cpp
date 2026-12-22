@@ -32,7 +32,15 @@
 
 namespace {
 
+using vne::io::image::Image;
+
 constexpr int kDefaultJpegQuality = 90;
+
+constexpr const char* kSubsystem = "ImageLoader";
+
+[[nodiscard]] vne::io::Result<Image> failLoad(vne::io::ErrorCode code, std::string message, const std::string& path) {
+    return vne::io::Result<Image>::failure(vne::io::Status::create(code, std::move(message), path, kSubsystem));
+}
 
 }  // namespace
 
@@ -191,16 +199,6 @@ bool Image::isEmpty() const noexcept {
     return data_.empty() || width_ <= 0 || height_ <= 0 || channels_ <= 0;
 }
 
-namespace {
-
-constexpr const char* kSubsystem = "ImageLoader";
-
-[[nodiscard]] vne::io::Result<Image> failLoad(vne::io::ErrorCode code, std::string message, const std::string& path) {
-    return vne::io::Result<Image>::failure(vne::io::Status::create(code, std::move(message), path, kSubsystem));
-}
-
-}  // namespace
-
 vne::io::Result<Image> loadImage(const std::string& path, const ImageLoadOptions& options) {
     if (options.desired_channels < 0 || options.desired_channels > 4) {
         return failLoad(vne::io::ErrorCode::eInvalidArgument, "desired_channels must be 0 to 4", path);
@@ -243,15 +241,18 @@ vne::io::Result<Image> loadImageRgba8(const std::string& path, bool flip_vertica
 vne::io::Status saveImage(const std::string& path, const Image& image, ImageFormat format) {
     constexpr const char* kSaver = "ImageWriter";
     if (image.isEmpty()) {
-        return vne::io::Status::create(vne::io::ErrorCode::eInvalidArgument, "cannot save an empty image", path, kSaver);
+        return vne::io::Status::create(vne::io::ErrorCode::eInvalidArgument,
+                                       "cannot save an empty image",
+                                       path,
+                                       kSaver);
     }
     const int width = image.getWidth();
     const int channels = image.getChannels();
     if (channels < 1 || channels > 4 || width > INT_MAX / channels) {
         return vne::io::Status::create(vne::io::ErrorCode::eInvalidDimensions,
-                                     "image is too wide to write",
-                                     path,
-                                     kSaver);
+                                       "image is too wide to write",
+                                       path,
+                                       kSaver);
     }
     const int height = image.getHeight();
     const uint8_t* data = image.getData();
@@ -271,7 +272,10 @@ vne::io::Status saveImage(const std::string& path, const Image& image, ImageForm
             break;
     }
     if (written == 0) {
-        return vne::io::Status::create(vne::io::ErrorCode::eFileWriteFailed, "cannot write the image file", path, kSaver);
+        return vne::io::Status::create(vne::io::ErrorCode::eFileWriteFailed,
+                                       "cannot write the image file",
+                                       path,
+                                       kSaver);
     }
     return vne::io::Status::okStatus();
 }

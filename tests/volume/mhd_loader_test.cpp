@@ -34,7 +34,6 @@
 
 using namespace vne::io::volume;
 using vne::io::ErrorCode;
-using vne::io::test::TempDirTest;
 using vne::io::test::getTestdataPath;
 using vne::io::test::inlineMhaWithGeometry;
 using vne::io::test::kCheckerMhd;
@@ -44,6 +43,7 @@ using vne::io::test::kRamp;
 using vne::io::test::loadInto;
 using vne::io::test::metaImageHeader;
 using vne::io::test::nearEqual;
+using vne::io::test::TempDirTest;
 namespace fs = std::filesystem;
 
 namespace {
@@ -561,7 +561,9 @@ TEST_F(MhdLoaderTest, CompressedMhdDeclaringMoreVoxelsThanItHoldsIsRejected) {
     // Same compressed data, header_text claims 64^3 instead of 32^3.
     std::ifstream in(kCheckerMhd, std::ios::binary);
     std::string header_text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    header_text.replace(header_text.find("DimSize = 32 32 32"), std::string("DimSize = 32 32 32").size(), "DimSize = 64 64 64");
+    header_text.replace(header_text.find("DimSize = 32 32 32"),
+                        std::string("DimSize = 32 32 32").size(),
+                        "DimSize = 64 64 64");
     write("more.mhd", header_text);
     std::filesystem::copy_file(getTestdataPath("volumes/checkerboard/checkerboard.zraw"), path("checkerboard.zraw"));
     Volume vol;
@@ -577,7 +579,9 @@ TEST_F(MhdLoaderTest, CompressedMhdDeclaringFewerVoxelsThanItHoldsIsRejected) {
     // Header claims 16^3: the stream would keep going past the declared size, which must not be written anywhere.
     std::ifstream in(kCheckerMhd, std::ios::binary);
     std::string header_text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    header_text.replace(header_text.find("DimSize = 32 32 32"), std::string("DimSize = 32 32 32").size(), "DimSize = 16 16 16");
+    header_text.replace(header_text.find("DimSize = 32 32 32"),
+                        std::string("DimSize = 32 32 32").size(),
+                        "DimSize = 16 16 16");
     write("less.mhd", header_text);
     std::filesystem::copy_file(getTestdataPath("volumes/checkerboard/checkerboard.zraw"), path("checkerboard.zraw"));
     Volume vol;

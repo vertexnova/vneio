@@ -35,8 +35,6 @@
 using namespace vne::io::volume;
 using vne::io::ErrorCode;
 using vne::io::LoadRequest;
-using vne::io::test::Rng;
-using vne::io::test::TempDirTest;
 using vne::io::test::appendTarMember;
 using vne::io::test::bytesToString;
 using vne::io::test::createRandomVolume;
@@ -46,7 +44,9 @@ using vne::io::test::gzipStored;
 using vne::io::test::kAllPixelTypes;
 using vne::io::test::loadInto;
 using vne::io::test::mutateBytes;
+using vne::io::test::Rng;
 using vne::io::test::succeeded;
+using vne::io::test::TempDirTest;
 
 namespace {
 

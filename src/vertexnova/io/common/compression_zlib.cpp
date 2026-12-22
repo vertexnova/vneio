@@ -75,9 +75,9 @@ LoadResult<std::vector<std::uint8_t>> decompressGzip(std::span<const std::uint8_
 
     if (compressed.size() > static_cast<std::size_t>(std::numeric_limits<uInt>::max())) {
         result.status = Status::create(ErrorCode::eInvalidArgument,
-                                     "gzip input exceeds 4 GB zlib single-call limit",
-                                     {},
-                                     "Compression");
+                                       "gzip input exceeds 4 GB zlib single-call limit",
+                                       {},
+                                       "Compression");
         return result;
     }
     stream.next_in = zlibInput(compressed);
@@ -98,9 +98,9 @@ LoadResult<std::vector<std::uint8_t>> decompressGzip(std::span<const std::uint8_
         zret = inflate(&stream, Z_NO_FLUSH);
         if (zret != Z_OK && zret != Z_STREAM_END && zret != Z_BUF_ERROR) {
             result.status = Status::create(ErrorCode::eDataCorrupt,
-                                         "gzip inflate failed (code " + std::to_string(zret) + ")",
-                                         {},
-                                         "Compression");
+                                           "gzip inflate failed (code " + std::to_string(zret) + ")",
+                                           {},
+                                           "Compression");
             return result;
         }
         const std::size_t produced = chunk.size() - stream.avail_out;
@@ -110,11 +110,11 @@ LoadResult<std::vector<std::uint8_t>> decompressGzip(std::span<const std::uint8_
             const std::uint64_t next_size = out_bytes + produced_bytes;
             // uint64_t math: on wasm32, size_t is 32-bit.
             if (next_size > max_output_bytes || next_size > std::numeric_limits<std::size_t>::max()) {
-                result.status =
-                    Status::create(ErrorCode::eDataCorrupt,
-                                 "decompressed output exceeds the " + std::to_string(max_output_bytes) + "-byte limit",
-                                 {},
-                                 "Compression");
+                result.status = Status::create(
+                    ErrorCode::eDataCorrupt,
+                    "decompressed output exceeds the " + std::to_string(max_output_bytes) + "-byte limit",
+                    {},
+                    "Compression");
                 return result;
             }
             out.insert(out.end(), chunk.data(), chunk.data() + produced);
@@ -164,9 +164,9 @@ LoadResult<std::vector<std::uint8_t>> inflateExact(std::span<const std::uint8_t>
         produced += step - stream.avail_out;
         if (zret != Z_OK && zret != Z_STREAM_END) {
             result.status = Status::create(zret == Z_BUF_ERROR ? ErrorCode::eDataTruncated : ErrorCode::eDataCorrupt,
-                                         "inflate failed (code " + std::to_string(zret) + ")",
-                                         {},
-                                         "Compression");
+                                           "inflate failed (code " + std::to_string(zret) + ")",
+                                           {},
+                                           "Compression");
             return result;
         }
     }
@@ -196,16 +196,16 @@ LoadResult<std::vector<std::uint8_t>> inflateExact(std::span<const std::uint8_t>
         }
         if (zret == Z_BUF_ERROR) {
             result.status = Status::create(ErrorCode::eDataTruncated,
-                                         "compressed stream ends before its end marker and checksum",
-                                         {},
-                                         "Compression");
+                                           "compressed stream ends before its end marker and checksum",
+                                           {},
+                                           "Compression");
             return result;
         }
         if (zret != Z_OK && zret != Z_STREAM_END) {
             result.status = Status::create(ErrorCode::eDataCorrupt,
-                                         "inflate failed (code " + std::to_string(zret) + ")",
-                                         {},
-                                         "Compression");
+                                           "inflate failed (code " + std::to_string(zret) + ")",
+                                           {},
+                                           "Compression");
             return result;
         }
     }

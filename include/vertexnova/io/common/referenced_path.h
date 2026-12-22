@@ -43,10 +43,10 @@ namespace io {
         || has_parent_part) {
         result.status =
             Status::create(ErrorCode::ePathInvalid,
-                         "referenced file must be in the same folder as the file that names it (no absolute "
-                         "path, no '..')",
-                         name,
-                         "Path");
+                           "referenced file must be in the same folder as the file that names it (no absolute "
+                           "path, no '..')",
+                           name,
+                           "Path");
         return result;
     }
     result.value = (std::filesystem::path(source_file).parent_path() / ref).string();

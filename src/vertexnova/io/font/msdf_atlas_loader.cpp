@@ -174,8 +174,10 @@ struct Bounds {
     std::error_code ec;
     const std::uintmax_t size = std::filesystem::file_size(path, ec);
     if (!ec && size > kMaxFileBytes) {
-        status =
-            vne::io::Status::create(vne::io::ErrorCode::eDataCorrupt, "file larger than 16 MiB", path, "MsdfAtlasLoader");
+        status = vne::io::Status::create(vne::io::ErrorCode::eDataCorrupt,
+                                         "file larger than 16 MiB",
+                                         path,
+                                         "MsdfAtlasLoader");
         return {};
     }
     std::vector<std::uint8_t> bytes;
@@ -418,18 +420,18 @@ vne::io::Result<FontAtlas> loadMsdfAtlas(const std::string& json_path, const std
         if (!std::filesystem::exists(png_path, ec)) {
             result.value = FontAtlas{};
             result.status = vne::io::Status::create(vne::io::ErrorCode::eFileNotFound,
-                                                  "atlas image not found",
-                                                  png_path,
-                                                  "MsdfAtlasLoader");
+                                                    "atlas image not found",
+                                                    png_path,
+                                                    "MsdfAtlasLoader");
             return result;
         }
         const vne::io::Result<vne::io::image::Image> decoded = vne::io::image::loadImage(png_path);
         if (!decoded.ok()) {
             result.value = FontAtlas{};
             result.status = vne::io::Status::create(vne::io::ErrorCode::eParseError,
-                                                  "cannot decode the atlas image",
-                                                  png_path,
-                                                  "MsdfAtlasLoader");
+                                                    "cannot decode the atlas image",
+                                                    png_path,
+                                                    "MsdfAtlasLoader");
             return result;
         }
         const vne::io::image::Image& image = decoded.value;
@@ -458,9 +460,9 @@ vne::io::Result<FontAtlas> loadMsdfAtlas(const std::string& json_path, const std
     } catch (const std::exception& e) {
         result.value = FontAtlas{};
         result.status = vne::io::Status::create(vne::io::ErrorCode::eUnknown,
-                                              std::string("unexpected error: ") + e.what(),
-                                              json_path,
-                                              "MsdfAtlasLoader");
+                                                std::string("unexpected error: ") + e.what(),
+                                                json_path,
+                                                "MsdfAtlasLoader");
         return result;
     }
 }

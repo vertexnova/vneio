@@ -10,7 +10,8 @@
 
 /**
  * @file gzip_flat_volume_loader.cpp
- * @brief The public gzip dense-grid volume functions: each call uses a fresh GzipFlatVolumeReader and reports failures through Result.
+ * @brief The public gzip dense-grid volume functions: each call uses a fresh GzipFlatVolumeReader and reports failures
+ * through Result.
  */
 
 #include "vertexnova/io/volume/gzip_flat_volume_loader.h"
@@ -29,9 +30,9 @@ vne::io::Result<Volume> loadGzipFlatVolume(const std::string& path) {
     Volume value;
     if (!reader.load(path, value)) {
         return vne::io::Result<Volume>::failure(vne::io::Status::create(vne::io::failureCode(reader.getLastErrorCode()),
-                                                                      reader.getLastError(),
-                                                                      path,
-                                                                      "GzipFlatVolumeLoader"));
+                                                                        reader.getLastError(),
+                                                                        path,
+                                                                        "GzipFlatVolumeLoader"));
     }
     return vne::io::Result<Volume>::success(std::move(value));
 }
@@ -41,9 +42,9 @@ vne::io::Result<Volume> loadGzipFlatVolume(const std::string& path, const FlatVo
     Volume value;
     if (!reader.load(path, layout, value)) {
         return vne::io::Result<Volume>::failure(vne::io::Status::create(vne::io::failureCode(reader.getLastErrorCode()),
-                                                                      reader.getLastError(),
-                                                                      path,
-                                                                      "GzipFlatVolumeLoader"));
+                                                                        reader.getLastError(),
+                                                                        path,
+                                                                        "GzipFlatVolumeLoader"));
     }
     return vne::io::Result<Volume>::success(std::move(value));
 }
@@ -53,9 +54,9 @@ vne::io::Result<FlatVolumeLayout> detectFlatLayout(const std::string& path, Flat
     if (!reader.detectLayout(path, layout)) {
         return vne::io::Result<FlatVolumeLayout>::failure(
             vne::io::Status::create(vne::io::ErrorCode::eInvalidDimensions,
-                                  "cannot determine the dimensions of the gzip dense grid",
-                                  path,
-                                  "GzipFlatVolumeLoader"));
+                                    "cannot determine the dimensions of the gzip dense grid",
+                                    path,
+                                    "GzipFlatVolumeLoader"));
     }
     return vne::io::Result<FlatVolumeLayout>::success(std::move(layout));
 }

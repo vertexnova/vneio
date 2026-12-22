@@ -32,8 +32,6 @@
 
 using namespace vne::io::volume;
 using vne::io::ErrorCode;
-using vne::io::test::Rng;
-using vne::io::test::TempDirTest;
 using vne::io::test::appendTarMember;
 using vne::io::test::expectedFromSlices;
 using vne::io::test::getTestdataPath;
@@ -42,6 +40,8 @@ using vne::io::test::kTar;
 using vne::io::test::kTarFrom3;
 using vne::io::test::kTarGz;
 using vne::io::test::loadInto;
+using vne::io::test::Rng;
+using vne::io::test::TempDirTest;
 using vne::io::test::u16At;
 
 namespace {

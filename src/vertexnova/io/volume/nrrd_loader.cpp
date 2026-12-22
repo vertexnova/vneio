@@ -33,9 +33,9 @@ vne::io::Result<Volume> loadNrrd(const std::string& path) {
     Volume value;
     if (!reader.load(path, value)) {
         return vne::io::Result<Volume>::failure(vne::io::Status::create(vne::io::failureCode(reader.getLastErrorCode()),
-                                                                      reader.getLastError(),
-                                                                      path,
-                                                                      "NrrdLoader"));
+                                                                        reader.getLastError(),
+                                                                        path,
+                                                                        "NrrdLoader"));
     }
     return vne::io::Result<Volume>::success(std::move(value));
 }

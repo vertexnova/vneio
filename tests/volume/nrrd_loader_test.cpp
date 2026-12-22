@@ -33,12 +33,12 @@
 
 using namespace vne::io::volume;
 using vne::io::ErrorCode;
-using vne::io::test::TempDirTest;
 using vne::io::test::getTestdataPath;
 using vne::io::test::kCheckerNrrd;
 using vne::io::test::kRamp;
 using vne::io::test::loadInto;
 using vne::io::test::nearEqual;
+using vne::io::test::TempDirTest;
 namespace fs = std::filesystem;
 
 namespace {

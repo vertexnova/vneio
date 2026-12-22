@@ -72,10 +72,10 @@ inline constexpr std::size_t kDefaultMaxHeaderBytes = 1U << 20U;
                 return Status::create(ErrorCode::eFileReadFailed, "Failed to read file", path, "BinaryIO");
             }
             return Status::create(ErrorCode::eDataTruncated,
-                                "Short read (" + std::to_string(static_cast<unsigned long long>(n)) + " of "
-                                    + std::to_string(static_cast<unsigned long long>(size)) + " bytes)",
-                                path,
-                                "BinaryIO");
+                                  "Short read (" + std::to_string(static_cast<unsigned long long>(n)) + " of "
+                                      + std::to_string(static_cast<unsigned long long>(size)) + " bytes)",
+                                  path,
+                                  "BinaryIO");
         }
     }
     return Status::okStatus();
@@ -217,7 +217,10 @@ inline constexpr std::size_t kDefaultMaxHeaderBytes = 1U << 20U;
             return Status::okStatus();
         }
     }
-    return Status::create(ErrorCode::eDataTruncated, "Header not terminated (no " + stop_key + " line)", {}, "BinaryIO");
+    return Status::create(ErrorCode::eDataTruncated,
+                          "Header not terminated (no " + stop_key + " line)",
+                          {},
+                          "BinaryIO");
 }
 
 /**

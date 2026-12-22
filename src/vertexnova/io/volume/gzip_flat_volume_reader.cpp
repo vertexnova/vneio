@@ -10,7 +10,8 @@
 
 /**
  * @file gzip_flat_volume_reader.cpp
- * @brief GzipFlatVolumeReader: the gzip dense-grid volume reader behind the public functions in gzip_flat_volume_loader.h.
+ * @brief GzipFlatVolumeReader: the gzip dense-grid volume reader behind the public functions in
+ * gzip_flat_volume_loader.h.
  */
 
 #include "gzip_flat_volume_reader.h"

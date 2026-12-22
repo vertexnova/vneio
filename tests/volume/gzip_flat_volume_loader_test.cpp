@@ -30,14 +30,14 @@
 
 using namespace vne::io::volume;
 using vne::io::ErrorCode;
-using vne::io::test::Rng;
-using vne::io::test::TempDirTest;
 using vne::io::test::getTestdataPath;
 using vne::io::test::gzipStored;
 using vne::io::test::kBomb;
 using vne::io::test::kFlat;
 using vne::io::test::loadInto;
 using vne::io::test::readAll;
+using vne::io::test::Rng;
+using vne::io::test::TempDirTest;
 
 namespace {
 

@@ -202,7 +202,8 @@ TEST(SdfAtlasGeneratorTest, RejectsStructurallyBrokenFonts) {
 
     EXPECT_EQ(generateSdfAtlas({}).status.code, ErrorCode::eParseError);
     EXPECT_EQ(generateSdfAtlas(std::vector<std::uint8_t>(11, 0)).status.code, ErrorCode::eParseError);
-    EXPECT_EQ(generateSdfAtlas(std::vector<std::uint8_t>(4096, 0x41)).status.code, ErrorCode::eParseError);  // not a font
+    EXPECT_EQ(generateSdfAtlas(std::vector<std::uint8_t>(4096, 0x41)).status.code,
+              ErrorCode::eParseError);  // not a font
 
     // Cut in the middle: tables now run past the end.
     std::vector<std::uint8_t> half(font.begin(), font.begin() + static_cast<std::ptrdiff_t>(font.size() / 2));

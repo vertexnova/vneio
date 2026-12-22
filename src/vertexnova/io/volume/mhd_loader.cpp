@@ -10,7 +10,8 @@
 
 /**
  * @file mhd_loader.cpp
- * @brief The public MetaImage (.mhd/.mha) functions: each call uses a fresh MhdReader and reports failures through Result.
+ * @brief The public MetaImage (.mhd/.mha) functions: each call uses a fresh MhdReader and reports failures through
+ * Result.
  */
 
 #include "vertexnova/io/volume/mhd_loader.h"
@@ -33,9 +34,9 @@ vne::io::Result<Volume> loadMhd(const std::string& path) {
     Volume value;
     if (!reader.load(path, value)) {
         return vne::io::Result<Volume>::failure(vne::io::Status::create(vne::io::failureCode(reader.getLastErrorCode()),
-                                                                      reader.getLastError(),
-                                                                      path,
-                                                                      "MhdLoader"));
+                                                                        reader.getLastError(),
+                                                                        path,
+                                                                        "MhdLoader"));
     }
     return vne::io::Result<Volume>::success(std::move(value));
 }

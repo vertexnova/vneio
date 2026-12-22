@@ -72,7 +72,6 @@ inline void expectVolumeGeometryNear(const Volume& a, const Volume& b) {
     EXPECT_EQ(0, std::memcmp(a.data.data(), b.data.data(), a.data.size()));
 }
 
-
 inline const std::string kRamp("\x0a\x0b\x0c\x0d\x0e\x0f\x10\x11", 8);
 
 inline const std::string kCheckerNrrd = getTestdataPath("volumes/checkerboard/checkerboard.nrrd");
@@ -111,7 +110,6 @@ inline void appendTarMember(std::string& tar, const std::string& name, const std
     tar.append((512U - data.size() % 512U) % 512U, '\0');
 }
 
-
 inline Volume createVolume(VolumePixelType type, std::size_t voxels, const void* bytes, std::size_t byte_count) {
     Volume v;
     v.dims[0] = static_cast<int>(voxels);
@@ -134,16 +132,14 @@ inline std::string inlineMhaWithGeometry(const std::string& geometry) {
 inline constexpr const char* kIdentityGeometry =
     "TransformMatrix = 1 0 0 0 1 0 0 0 1\nOffset = 0 0 0\nElementSpacing = 1 1 1\n";
 
-
-
 inline constexpr VolumePixelType kAllPixelTypes[] = {VolumePixelType::eUint8,
-                                              VolumePixelType::eInt8,
-                                              VolumePixelType::eUint16,
-                                              VolumePixelType::eInt16,
-                                              VolumePixelType::eUint32,
-                                              VolumePixelType::eInt32,
-                                              VolumePixelType::eFloat32,
-                                              VolumePixelType::eFloat64};
+                                                     VolumePixelType::eInt8,
+                                                     VolumePixelType::eUint16,
+                                                     VolumePixelType::eInt16,
+                                                     VolumePixelType::eUint32,
+                                                     VolumePixelType::eInt32,
+                                                     VolumePixelType::eFloat32,
+                                                     VolumePixelType::eFloat64};
 
 /** A random orthonormal basis (Gram-Schmidt in double), optionally mirrored, in the row-major layout of Volume. */
 inline void fillRandomDirection(Rng& rng, bool mirrored, float out[kVolumeDirectionMatrixElements]) {
@@ -222,11 +218,10 @@ inline void expectSameGeometry(const Volume& want, const Volume& got, const std:
     }
 }
 
-
 /** Reference: what a tar-slice load must produce for the given raw slices (big-endian slices are byte-swapped). */
 inline std::vector<std::uint8_t> expectedFromSlices(const std::vector<std::vector<std::uint8_t>>& slices,
-                                             int bytes_per_voxel,
-                                             bool is_big_endian) {
+                                                    int bytes_per_voxel,
+                                                    bool is_big_endian) {
     std::vector<std::uint8_t> out;
     for (const auto& slice : slices) {
         for (std::size_t i = 0; i < slice.size(); i += static_cast<std::size_t>(bytes_per_voxel)) {

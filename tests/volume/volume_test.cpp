@@ -19,7 +19,6 @@
 #include "vertexnova/io/common/status.h"
 #include "vertexnova/io/volume/volume.h"
 
-
 #include <gtest/gtest.h>
 
 using namespace vne::io::volume;

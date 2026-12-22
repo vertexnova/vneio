@@ -64,9 +64,9 @@ vne::io::Result<Mesh> loadMesh(const std::string& path, const MeshLoadOptions& o
     Mesh mesh;
     if (!reader.loadFile(path, mesh, options)) {
         return vne::io::Result<Mesh>::failure(vne::io::Status::create(vne::io::failureCode(reader.getLastErrorCode()),
-                                                                    reader.getLastError(),
-                                                                    path,
-                                                                    "AssimpLoader"));
+                                                                      reader.getLastError(),
+                                                                      path,
+                                                                      "AssimpLoader"));
     }
     return vne::io::Result<Mesh>::success(std::move(mesh));
 }
