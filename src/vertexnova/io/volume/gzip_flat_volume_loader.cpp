@@ -57,8 +57,11 @@ vne::io::Result<FlatVolumeLayout> detectFlatLayout(const std::string& path, Flat
     const bool exists = std::filesystem::exists(path, ec);
     if (ec) {
         // The file system could not answer (permissions, a broken mount): that is not the same as "missing".
-        return vne::io::Result<FlatVolumeLayout>::failure(vne::io::Status::create(
-            vne::io::ErrorCode::eFileOpenFailed, "cannot check the file: " + ec.message(), path, "GzipFlatVolumeLoader"));
+        return vne::io::Result<FlatVolumeLayout>::failure(
+            vne::io::Status::create(vne::io::ErrorCode::eFileOpenFailed,
+                                    "cannot check the file: " + ec.message(),
+                                    path,
+                                    "GzipFlatVolumeLoader"));
     }
     if (!exists) {
         return vne::io::Result<FlatVolumeLayout>::failure(
