@@ -13,12 +13,12 @@
  * @brief VolumeLoader implementation: routes a path to the matching volume loader.
  */
 
-#include "vertexnova/io/image/volume_loader_dispatch.h"
+#include "vertexnova/io/volume/volume_loader_dispatch.h"
 #include "vertexnova/io/common/paths.h"
 
 #include "vertexnova/io/common/status.h"
-#include "vertexnova/io/image/mhd_loader.h"
-#include "vertexnova/io/image/nrrd_loader.h"
+#include "vertexnova/io/volume/mhd_loader.h"
+#include "vertexnova/io/volume/nrrd_loader.h"
 #include "vertexnova/logging/logging.h"
 
 #include <algorithm>
@@ -28,7 +28,7 @@ namespace {
 
 CREATE_VNE_LOGGER_CATEGORY("vne.io.image.volume_loader_dispatch")
 
-void mergeFlatHints(vne::image::FlatVolumeLayout& layout, const vne::image::FlatVolumeLayout& hints) {
+void mergeFlatHints(vne::io::volume::FlatVolumeLayout& layout, const vne::io::volume::FlatVolumeLayout& hints) {
     if (hints.width > 0) {
         layout.width = hints.width;
     }
@@ -48,7 +48,8 @@ void mergeFlatHints(vne::image::FlatVolumeLayout& layout, const vne::image::Flat
     }
 }
 
-void mergeTarSliceHints(vne::image::TarSliceVolumeLayout& layout, const vne::image::TarSliceVolumeLayout& hints) {
+void mergeTarSliceHints(vne::io::volume::TarSliceVolumeLayout& layout,
+                        const vne::io::volume::TarSliceVolumeLayout& hints) {
     if (hints.width > 0) {
         layout.width = hints.width;
     }
@@ -80,8 +81,7 @@ void mergeTarSliceHints(vne::image::TarSliceVolumeLayout& layout, const vne::ima
 
 }  // namespace
 
-namespace vne {
-namespace image {
+namespace vne::io::volume {
 
 bool VolumeLoader::load(const std::string& path, Volume& out_volume, const VolumeLoadHints& hints) {
     last_error_.clear();
@@ -234,5 +234,4 @@ vne::io::LoadResult<Volume> VolumeLoader::loadVolume(const vne::io::LoadRequest&
     return result;
 }
 
-}  // namespace image
-}  // namespace vne
+}  // namespace vne::io::volume

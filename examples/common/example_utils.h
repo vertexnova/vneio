@@ -19,7 +19,7 @@
  */
 
 #include "vertexnova/io/common/status.h"
-#include "vertexnova/io/image/volume.h"
+#include "vertexnova/io/volume/volume.h"
 #include "vertexnova/io/mesh/mesh.h"
 
 #include <vertexnova/logging/logging.h>
@@ -110,8 +110,8 @@ inline void printStatus(const Status& s) {
 
 // -- Volume info ---------------------------------------------------------------
 
-inline const char* pixelTypeName(vne::image::VolumePixelType t) {
-    using T = vne::image::VolumePixelType;
+inline const char* pixelTypeName(vne::io::volume::VolumePixelType t) {
+    using T = vne::io::volume::VolumePixelType;
     switch (t) {
         case T::eUint8:
             return "uint8";
@@ -135,7 +135,7 @@ inline const char* pixelTypeName(vne::image::VolumePixelType t) {
     return "?";
 }
 
-inline void printVolumeInfo(const vne::image::Volume& v, const char* label = "Volume") {
+inline void printVolumeInfo(const vne::io::volume::Volume& v, const char* label = "Volume") {
     VNE_LOG_INFO << label << ":";
     VNE_LOG_INFO << "  dims:    " << v.dims[0] << " x " << v.dims[1] << " x " << v.dims[2];
     VNE_LOG_INFO << "  spacing: " << v.spacing[0] << ", " << v.spacing[1] << ", " << v.spacing[2];
@@ -152,7 +152,7 @@ inline void printVolumeInfo(const vne::image::Volume& v, const char* label = "Vo
 
 // -- Mesh info -----------------------------------------------------------------
 
-inline void printMeshInfo(const vne::mesh::Mesh& m, const char* label = "Mesh") {
+inline void printMeshInfo(const vne::io::mesh::Mesh& m, const char* label = "Mesh") {
     VNE_LOG_INFO << label << ":";
     VNE_LOG_INFO << "  vertices: " << m.getVertexCount() << "  indices: " << m.getIndexCount()
                  << "  submeshes: " << m.getSubmeshCount() << "  materials: " << m.getMaterialCount();

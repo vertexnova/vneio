@@ -48,7 +48,7 @@ CREATE_VNE_LOGGER_CATEGORY("vne.io.mesh.assimp_loader")
  * @param opts Loading options
  * @return Assimp processing flags
  */
-uint32_t buildAssimpFlags(const vne::mesh::AssimpLoaderOptions& opts) {
+uint32_t buildAssimpFlags(const vne::io::mesh::AssimpLoaderOptions& opts) {
     unsigned int flags = 0;
 
     if (opts.triangulate) {
@@ -114,8 +114,7 @@ const std::vector<std::string>& supportedExtensions() {
 
 }  // namespace
 
-namespace vne {
-namespace mesh {
+namespace vne::io::mesh {
 
 vne::io::LoadResult<Mesh> AssimpLoader::loadMesh(const vne::io::LoadRequest& request) {
     vne::io::LoadResult<Mesh> result;
@@ -534,5 +533,4 @@ bool AssimpLoader::isExtensionSupported(const std::string& path) const {
     return !ext.empty() && std::find(supported.begin(), supported.end(), ext) != supported.end();
 }
 
-}  // namespace mesh
-}  // namespace vne
+}  // namespace vne::io::mesh

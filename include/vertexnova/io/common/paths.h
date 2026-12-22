@@ -19,7 +19,6 @@
 
 #include <algorithm>
 #include <cctype>
-#include <filesystem>
 #include <string>
 #include <string_view>
 
@@ -76,31 +75,6 @@ namespace vne::io {
         return root + relative;
     }
     return root + '/' + relative;
-}
-
-/**
- * @brief Pick the archive that exists on disk when a slice-stack tarball may be stored compressed or not.
- *
- * Returns @p path when that file exists. Otherwise it tries the sibling: "x.tar.gz" falls back to "x.tar"
- * (already decompressed locally) and "x.tar" to "x.tar.gz". When nothing exists, @p path is returned so the
- * loader reports the missing file by the name the caller asked for.
- */
-[[nodiscard]] inline std::string resolveArchive(const std::string& path) {
-    namespace fs = std::filesystem;
-    std::error_code ec;
-    if (fs::is_regular_file(path, ec)) {
-        return path;
-    }
-    std::string sibling;
-    if (endsWithIgnoreCase(path, ".tar.gz")) {
-        sibling = path.substr(0, path.size() - 3U);
-    } else if (endsWithIgnoreCase(path, ".tar")) {
-        sibling = path + ".gz";
-    }
-    if (!sibling.empty() && fs::is_regular_file(sibling, ec)) {
-        return sibling;
-    }
-    return path;
 }
 
 }  // namespace vne::io

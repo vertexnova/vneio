@@ -48,7 +48,7 @@ struct PositionKeyHash {
 
 }  // namespace
 
-namespace vne::mesh {
+namespace vne::io::mesh {
 
 void recomputeBounds(Mesh& mesh) noexcept {
     if (mesh.vertices.empty()) {
@@ -217,4 +217,4 @@ Mesh excludeMaterials(const Mesh& mesh, const std::vector<std::string>& names) {
     return filterByMaterial(mesh, [&](const Material& m) { return excluded.count(io::toLower(m.name)) == 0U; });
 }
 
-}  // namespace vne::mesh
+}  // namespace vne::io::mesh

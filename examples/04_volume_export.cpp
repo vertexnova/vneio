@@ -16,10 +16,10 @@
 
 #include "example_utils.h"
 
-#include "vertexnova/io/image/volume.h"
-#include "vertexnova/io/image/volume_exporter.h"
-#include "vertexnova/io/image/nrrd_loader.h"
-#include "vertexnova/io/image/mhd_loader.h"
+#include "vertexnova/io/volume/volume.h"
+#include "vertexnova/io/volume/volume_exporter.h"
+#include "vertexnova/io/volume/nrrd_loader.h"
+#include "vertexnova/io/volume/mhd_loader.h"
 
 #include <cmath>
 #include <cstdint>
@@ -37,7 +37,9 @@ static bool nearEq(float a, float b) {
 }
 
 // Verify that `loaded` matches `src` geometry and raw voxel bytes.
-static bool verifyRoundTrip(const vne::image::Volume& src, const vne::image::Volume& loaded, const char* label) {
+static bool verifyRoundTrip(const vne::io::volume::Volume& src,
+                            const vne::io::volume::Volume& loaded,
+                            const char* label) {
     bool ok = true;
     ok &= check(loaded.dims[0] == src.dims[0] && loaded.dims[1] == src.dims[1] && loaded.dims[2] == src.dims[2],
                 (std::string(label) + ": dims match").c_str());
@@ -62,7 +64,7 @@ int runVolumeExportExample() {
 
     // -- Build reference volume ------------------------------------------------
     printSection("Build synthetic 4x4x4 uint16 volume");
-    vne::image::Volume src;
+    vne::io::volume::Volume src;
     src.dims[0] = src.dims[1] = src.dims[2] = 4;
     src.spacing[0] = 0.75f;
     src.spacing[1] = 1.25f;
@@ -80,7 +82,7 @@ int runVolumeExportExample() {
     src.direction[6] = 0.0f;
     src.direction[7] = 0.0f;
     src.direction[8] = 1.0f;
-    src.pixel_type = vne::image::VolumePixelType::eUint16;
+    src.pixel_type = vne::io::volume::VolumePixelType::eUint16;
     src.components = 1;
     src.data.resize(src.byteCount());
     for (size_t i = 0; i < src.voxelCount(); ++i) {
@@ -97,13 +99,13 @@ int runVolumeExportExample() {
     {
         const std::string path = tmpPath("vneio_ex04_v1.nrrd");
         std::string err;
-        vne::image::NrrdExportOptions opts;
-        if (!check(vne::image::exportNrrd(path, src, opts, &err), ("exportNrrd: " + path).c_str())) {
+        vne::io::volume::NrrdExportOptions opts;
+        if (!check(vne::io::volume::exportNrrd(path, src, opts, &err), ("exportNrrd: " + path).c_str())) {
             VNE_LOG_ERROR << "error: " << err;
             return 1;
         }
-        vne::image::NrrdLoader loader;
-        vne::image::Volume loaded;
+        vne::io::volume::NrrdLoader loader;
+        vne::io::volume::Volume loaded;
         if (!check(loader.load(path, loaded), ("reload: " + path).c_str())) {
             VNE_LOG_ERROR << "reload error: " << loader.getLastError();
             return 1;
@@ -119,14 +121,14 @@ int runVolumeExportExample() {
     {
         const std::string path = tmpPath("vneio_ex04_v2.nhdr");
         std::string err;
-        vne::image::NrrdExportOptions opts;
+        vne::io::volume::NrrdExportOptions opts;
         opts.detached_data = true;
-        if (!check(vne::image::exportNrrd(path, src, opts, &err), ("exportNrrd detached: " + path).c_str())) {
+        if (!check(vne::io::volume::exportNrrd(path, src, opts, &err), ("exportNrrd detached: " + path).c_str())) {
             VNE_LOG_ERROR << "error: " << err;
             return 1;
         }
-        vne::image::NrrdLoader loader;
-        vne::image::Volume loaded;
+        vne::io::volume::NrrdLoader loader;
+        vne::io::volume::Volume loaded;
         if (!check(loader.load(path, loaded), ("reload: " + path).c_str())) {
             VNE_LOG_ERROR << "reload error: " << loader.getLastError();
             return 1;
@@ -142,13 +144,13 @@ int runVolumeExportExample() {
     {
         const std::string path = tmpPath("vneio_ex04_v3.mhd");
         std::string err;
-        vne::image::MhdExportOptions opts;  // inline_data=false by default
-        if (!check(vne::image::exportMhd(path, src, opts, &err), ("exportMhd: " + path).c_str())) {
+        vne::io::volume::MhdExportOptions opts;  // inline_data=false by default
+        if (!check(vne::io::volume::exportMhd(path, src, opts, &err), ("exportMhd: " + path).c_str())) {
             VNE_LOG_ERROR << "error: " << err;
             return 1;
         }
-        vne::image::MhdLoader loader;
-        vne::image::Volume loaded;
+        vne::io::volume::MhdLoader loader;
+        vne::io::volume::Volume loaded;
         if (!check(loader.load(path, loaded), ("reload: " + path).c_str())) {
             VNE_LOG_ERROR << "reload error: " << loader.getLastError();
             return 1;
@@ -164,14 +166,14 @@ int runVolumeExportExample() {
     {
         const std::string path = tmpPath("vneio_ex04_v4.mha");
         std::string err;
-        vne::image::MhdExportOptions opts;
+        vne::io::volume::MhdExportOptions opts;
         opts.inline_data = true;
-        if (!check(vne::image::exportMhd(path, src, opts, &err), ("exportMhd inline: " + path).c_str())) {
+        if (!check(vne::io::volume::exportMhd(path, src, opts, &err), ("exportMhd inline: " + path).c_str())) {
             VNE_LOG_ERROR << "error: " << err;
             return 1;
         }
-        vne::image::MhdLoader loader;
-        vne::image::Volume loaded;
+        vne::io::volume::MhdLoader loader;
+        vne::io::volume::Volume loaded;
         if (!check(loader.load(path, loaded), ("reload: " + path).c_str())) {
             VNE_LOG_ERROR << "reload error: " << loader.getLastError();
             return 1;

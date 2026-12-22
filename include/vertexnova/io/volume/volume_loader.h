@@ -12,10 +12,9 @@
 #include "vertexnova/io/export.h"
 #include "vertexnova/io/asset_loader.h"
 #include "vertexnova/io/load_request.h"
-#include "vertexnova/io/image/volume.h"
+#include "vertexnova/io/volume/volume.h"
 
-namespace vne {
-namespace image {
+namespace vne::io::volume {
 
 /**
  * @file volume_loader.h
@@ -38,5 +37,4 @@ class VNEIO_API IVolumeLoader : public vne::io::IAssetLoader {
     [[nodiscard]] virtual vne::io::LoadResult<Volume> loadVolume(const vne::io::LoadRequest& request) = 0;
 };
 
-}  // namespace image
-}  // namespace vne
+}  // namespace vne::io::volume

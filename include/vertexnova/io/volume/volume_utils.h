@@ -16,16 +16,16 @@
  */
 
 #include "vertexnova/io/export.h"
-#include "vertexnova/io/image/gzip_flat_volume_loader.h"
-#include "vertexnova/io/image/tar_slice_volume_loader.h"
-#include "vertexnova/io/image/volume.h"
+#include "vertexnova/io/volume/gzip_flat_volume_loader.h"
+#include "vertexnova/io/volume/tar_slice_volume_loader.h"
+#include "vertexnova/io/volume/volume.h"
 
 #include <cstdint>
 #include <optional>
 #include <string>
 #include <vector>
 
-namespace vne::image {
+namespace vne::io::volume {
 
 /** @brief Smallest and largest voxel value of a volume. */
 struct ValueRange {
@@ -73,4 +73,4 @@ namespace volume_presets {
 
 }  // namespace volume_presets
 
-}  // namespace vne::image
+}  // namespace vne::io::volume

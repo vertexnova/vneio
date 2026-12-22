@@ -14,8 +14,8 @@
  */
 
 #include "vertexnova/io/asset_io.h"
-#include "vertexnova/io/image/nrrd_loader.h"
-#include "vertexnova/io/image/mhd_loader.h"
+#include "vertexnova/io/volume/nrrd_loader.h"
+#include "vertexnova/io/volume/mhd_loader.h"
 #include "vertexnova/io/image/stb_image_loader.h"
 #include "vertexnova/io/mesh/assimp_loader.h"
 #include "test_support.h"
@@ -29,8 +29,8 @@ using vne::io::test::getTestdataPath;
 
 TEST(AssetIOTest, LoadVolumeViaRegistry) {
     AssetIO io;
-    io.registerVolumeLoader(std::make_unique<vne::image::NrrdLoader>());
-    io.registerVolumeLoader(std::make_unique<vne::image::MhdLoader>());
+    io.registerVolumeLoader(std::make_unique<vne::io::volume::NrrdLoader>());
+    io.registerVolumeLoader(std::make_unique<vne::io::volume::MhdLoader>());
 
     std::string path = getTestdataPath("volumes/small3d.nrrd");
     if (!std::filesystem::exists(path)) {
@@ -41,7 +41,7 @@ TEST(AssetIOTest, LoadVolumeViaRegistry) {
     request.asset_type = AssetType::eVolume;
     request.uri = path;
 
-    LoadResult<vne::image::Volume> result = io.loadVolume(request);
+    LoadResult<vne::io::volume::Volume> result = io.loadVolume(request);
     ASSERT_TRUE(result.ok()) << result.status.message;
     EXPECT_FALSE(result.value.isEmpty());
     EXPECT_EQ(result.value.width(), 4);
@@ -50,7 +50,7 @@ TEST(AssetIOTest, LoadVolumeViaRegistry) {
 
 TEST(AssetIOTest, LoadImageViaRegistry) {
     AssetIO io;
-    io.registerImageLoader(std::make_unique<vne::image::StbImageLoader>());
+    io.registerImageLoader(std::make_unique<vne::io::image::StbImageLoader>());
 
     std::string path = getTestdataPath("textures/sample.png");
     if (!std::filesystem::exists(path)) {
@@ -61,14 +61,14 @@ TEST(AssetIOTest, LoadImageViaRegistry) {
     request.asset_type = AssetType::eImage;
     request.uri = path;
 
-    LoadResult<vne::image::Image> result = io.loadImage(request);
+    LoadResult<vne::io::image::Image> result = io.loadImage(request);
     ASSERT_TRUE(result.ok()) << result.status.message;
     EXPECT_FALSE(result.value.isEmpty());
 }
 
 TEST(AssetIOTest, LoadMeshViaRegistry) {
     AssetIO io;
-    io.registerMeshLoader(std::make_unique<vne::mesh::AssimpLoader>());
+    io.registerMeshLoader(std::make_unique<vne::io::mesh::AssimpLoader>());
 
     std::string path = getTestdataPath("meshes/minimal.stl");
     if (!std::filesystem::exists(path)) {
@@ -79,13 +79,13 @@ TEST(AssetIOTest, LoadMeshViaRegistry) {
     request.asset_type = AssetType::eMesh;
     request.uri = path;
 
-    LoadResult<vne::mesh::Mesh> result = io.loadMesh(request);
+    LoadResult<vne::io::mesh::Mesh> result = io.loadMesh(request);
     ASSERT_TRUE(result.ok()) << result.status.message;
     EXPECT_FALSE(result.value.isEmpty());
 }
 
 TEST(AssetIOTest, LoadMeshViaRegistryWithOptions) {
-    vne::mesh::AssimpLoaderOptions opts;
+    vne::io::mesh::AssimpLoaderOptions opts;
     opts.triangulate = true;
     opts.calc_normals_if_missing = true;
     opts.pre_transform_vertices = false;
@@ -93,7 +93,7 @@ TEST(AssetIOTest, LoadMeshViaRegistryWithOptions) {
     opts.gen_tangents = false;
 
     AssetIO io;
-    io.registerMeshLoader(std::make_unique<vne::mesh::AssimpLoader>(opts));
+    io.registerMeshLoader(std::make_unique<vne::io::mesh::AssimpLoader>(opts));
 
     std::string path = getTestdataPath("meshes/minimal.stl");
     if (!std::filesystem::exists(path)) {
@@ -104,7 +104,7 @@ TEST(AssetIOTest, LoadMeshViaRegistryWithOptions) {
     request.asset_type = AssetType::eMesh;
     request.uri = path;
 
-    LoadResult<vne::mesh::Mesh> result = io.loadMesh(request);
+    LoadResult<vne::io::mesh::Mesh> result = io.loadMesh(request);
     ASSERT_TRUE(result.ok()) << result.status.message;
     EXPECT_FALSE(result.value.isEmpty());
     EXPECT_GT(result.value.getVertexCount(), 0u);
@@ -116,7 +116,7 @@ TEST(AssetIOTest, NoLoaderReturnsError) {
     request.asset_type = AssetType::eVolume;
     request.uri = "/nonexistent.nrrd";
 
-    LoadResult<vne::image::Volume> result = io.loadVolume(request);
+    LoadResult<vne::io::volume::Volume> result = io.loadVolume(request);
     EXPECT_FALSE(result.ok());
     EXPECT_FALSE(result.status.message.empty());
 }

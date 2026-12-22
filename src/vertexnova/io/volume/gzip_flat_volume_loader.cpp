@@ -13,7 +13,7 @@
  * @brief Gzip-flat (.bin-gz) volume loader implementation.
  */
 
-#include "vertexnova/io/image/gzip_flat_volume_loader.h"
+#include "vertexnova/io/volume/gzip_flat_volume_loader.h"
 #include "vertexnova/io/common/paths.h"
 
 #include "vertexnova/io/common/binary_io.h"
@@ -44,20 +44,20 @@ CREATE_VNE_LOGGER_CATEGORY("vne.io.image.gzip_flat_volume_loader")
     return vne::io::endsWithIgnoreCase(path, ".bin-gz");
 }
 
-[[nodiscard]] std::size_t flatBytesPerVoxel(const vne::image::VolumePixelType type) {
+[[nodiscard]] std::size_t flatBytesPerVoxel(const vne::io::volume::VolumePixelType type) {
     switch (type) {
-        case vne::image::VolumePixelType::eUint8:
+        case vne::io::volume::VolumePixelType::eUint8:
             return 1U;
-        case vne::image::VolumePixelType::eUint16:
+        case vne::io::volume::VolumePixelType::eUint16:
             return 2U;
-        case vne::image::VolumePixelType::eFloat32:
+        case vne::io::volume::VolumePixelType::eFloat32:
             return 4U;
         default:
             return 0U;
     }
 }
 
-[[nodiscard]] bool parseDimensions(const std::string& token, vne::image::FlatVolumeLayout& out_layout) {
+[[nodiscard]] bool parseDimensions(const std::string& token, vne::io::volume::FlatVolumeLayout& out_layout) {
     const std::size_t x1 = token.find('x');
     if (x1 == std::string::npos) {
         return false;
@@ -111,7 +111,7 @@ CREATE_VNE_LOGGER_CATEGORY("vne.io.image.gzip_flat_volume_loader")
     return true;
 }
 
-[[nodiscard]] bool parseDimensionsFromFilename(const std::string& path, vne::image::FlatVolumeLayout& out_layout) {
+[[nodiscard]] bool parseDimensionsFromFilename(const std::string& path, vne::io::volume::FlatVolumeLayout& out_layout) {
     const std::size_t slash = path.find_last_of("/\\");
     const std::string name = (slash == std::string::npos) ? path : path.substr(slash + 1U);
 
@@ -133,7 +133,7 @@ CREATE_VNE_LOGGER_CATEGORY("vne.io.image.gzip_flat_volume_loader")
             ++end;
         }
         const std::string token = name.substr(i, end - i);
-        vne::image::FlatVolumeLayout candidate = out_layout;
+        vne::io::volume::FlatVolumeLayout candidate = out_layout;
         if (parseDimensions(token, candidate)) {
             out_layout.width = candidate.width;
             out_layout.height = candidate.height;
@@ -145,20 +145,20 @@ CREATE_VNE_LOGGER_CATEGORY("vne.io.image.gzip_flat_volume_loader")
 
     const std::string lower_name = vne::io::toLower(name);
     if (lower_name.find("uint8") != std::string::npos || lower_name.find("_u8") != std::string::npos) {
-        out_layout.pixel_type = vne::image::VolumePixelType::eUint8;
+        out_layout.pixel_type = vne::io::volume::VolumePixelType::eUint8;
     } else if (lower_name.find("uint16") != std::string::npos || lower_name.find("_u16") != std::string::npos) {
-        out_layout.pixel_type = vne::image::VolumePixelType::eUint16;
+        out_layout.pixel_type = vne::io::volume::VolumePixelType::eUint16;
     } else if (lower_name.find("float32") != std::string::npos || lower_name.find("_f32") != std::string::npos) {
-        out_layout.pixel_type = vne::image::VolumePixelType::eFloat32;
+        out_layout.pixel_type = vne::io::volume::VolumePixelType::eFloat32;
     }
 
     return has_dims;
 }
 
-[[nodiscard]] bool inferPixelTypeFromSize(const vne::image::FlatVolumeLayout& layout,
+[[nodiscard]] bool inferPixelTypeFromSize(const vne::io::volume::FlatVolumeLayout& layout,
                                           const std::uint64_t uncompressed_bytes,
-                                          vne::image::VolumePixelType& inout_type) {
-    auto matches = [&](const vne::image::VolumePixelType type) {
+                                          vne::io::volume::VolumePixelType& inout_type) {
+    auto matches = [&](const vne::io::volume::VolumePixelType type) {
         const std::size_t bpp = flatBytesPerVoxel(type);
         std::uint64_t bytes = 0U;
         return bpp != 0U
@@ -169,9 +169,9 @@ CREATE_VNE_LOGGER_CATEGORY("vne.io.image.gzip_flat_volume_loader")
                                            bytes)
                && bytes == uncompressed_bytes;
     };
-    for (const auto candidate : {vne::image::VolumePixelType::eUint8,
-                                 vne::image::VolumePixelType::eUint16,
-                                 vne::image::VolumePixelType::eFloat32}) {
+    for (const auto candidate : {vne::io::volume::VolumePixelType::eUint8,
+                                 vne::io::volume::VolumePixelType::eUint16,
+                                 vne::io::volume::VolumePixelType::eFloat32}) {
         if (matches(candidate)) {
             inout_type = candidate;
             return true;
@@ -182,8 +182,7 @@ CREATE_VNE_LOGGER_CATEGORY("vne.io.image.gzip_flat_volume_loader")
 
 }  // namespace
 
-namespace vne {
-namespace image {
+namespace vne::io::volume {
 
 bool GzipFlatVolumeLoader::parseLayoutHint(const std::string& hint_format, FlatVolumeLayout& out_layout) {
     if (hint_format.empty()) {
@@ -396,5 +395,4 @@ bool GzipFlatVolumeLoader::fail(vne::io::ErrorCode code, std::string message) {
     return false;
 }
 
-}  // namespace image
-}  // namespace vne
+}  // namespace vne::io::volume

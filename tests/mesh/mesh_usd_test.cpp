@@ -23,7 +23,7 @@
 
 #include <gtest/gtest.h>
 
-using namespace vne::mesh;
+using namespace vne::io::mesh;
 using vne::io::test::getTestdataPath;
 
 namespace {

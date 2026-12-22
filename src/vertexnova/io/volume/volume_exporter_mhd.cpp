@@ -13,7 +13,7 @@
  * @brief MetaImage exporter (MHD/MHA).
  */
 
-#include "vertexnova/io/image/volume_exporter.h"
+#include "vertexnova/io/volume/volume_exporter.h"
 #include "vertexnova/io/common/binary_io.h"
 #include "vertexnova/logging/logging.h"
 
@@ -29,8 +29,8 @@ CREATE_VNE_LOGGER_CATEGORY("vne.io.image.volume_exporter_mhd")
 
 constexpr int kMetaImageSpatialDims = 3;
 
-using vne::image::Volume;
-using vne::image::VolumePixelType;
+using vne::io::volume::Volume;
+using vne::io::volume::VolumePixelType;
 
 void setError(std::string* out_error, const std::string& msg) {
     if (out_error) {
@@ -69,7 +69,7 @@ std::string dirname(const std::string& p) {
 
 }  // namespace
 
-namespace vne::image {
+namespace vne::io::volume {
 
 bool exportMhd(const std::string& mhd_or_mha_path,
                const Volume& vol,
@@ -161,4 +161,4 @@ bool exportMhd(const std::string& mhd_or_mha_path,
     return true;
 }
 
-}  // namespace vne::image
+}  // namespace vne::io::volume

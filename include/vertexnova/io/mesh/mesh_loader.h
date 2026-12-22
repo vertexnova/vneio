@@ -16,8 +16,7 @@
 
 #include <string>
 
-namespace vne {
-namespace mesh {
+namespace vne::io::mesh {
 
 /**
  * @file mesh_loader.h
@@ -62,5 +61,4 @@ inline bool IMeshLoader::canLoad(const vne::io::LoadRequest& request) const {
     return request.asset_type == vne::io::AssetType::eMesh && isExtensionSupported(request.uri);
 }
 
-}  // namespace mesh
-}  // namespace vne
+}  // namespace vne::io::mesh

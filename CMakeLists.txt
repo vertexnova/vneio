@@ -518,16 +518,16 @@ endif()
 if(VNEIO_BUILD_IMAGE)
     set(_vneio_image_sources
         src/vertexnova/io/image/image.cpp
-        src/vertexnova/io/image/nrrd_loader.cpp
-        src/vertexnova/io/image/mhd_loader.cpp
+        src/vertexnova/io/volume/nrrd_loader.cpp
+        src/vertexnova/io/volume/mhd_loader.cpp
         src/vertexnova/io/image/stb_image_loader.cpp
-        src/vertexnova/io/image/tar_slice_volume_loader.cpp
-        src/vertexnova/io/image/gzip_flat_volume_loader.cpp
-        src/vertexnova/io/image/volume_format.cpp
-        src/vertexnova/io/image/volume_loader_dispatch.cpp
-        src/vertexnova/io/image/volume_utils.cpp
-        src/vertexnova/io/image/volume_exporter_nrrd.cpp
-        src/vertexnova/io/image/volume_exporter_mhd.cpp
+        src/vertexnova/io/volume/tar_slice_volume_loader.cpp
+        src/vertexnova/io/volume/gzip_flat_volume_loader.cpp
+        src/vertexnova/io/volume/volume_format.cpp
+        src/vertexnova/io/volume/volume_loader_dispatch.cpp
+        src/vertexnova/io/volume/volume_utils.cpp
+        src/vertexnova/io/volume/volume_exporter_nrrd.cpp
+        src/vertexnova/io/volume/volume_exporter_mhd.cpp
     )
     # Exactly one compression implementation, chosen by whether zlib is available.
     if(_vneio_zlib_target OR _vneio_zlib_emscripten_port)

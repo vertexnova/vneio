@@ -15,14 +15,13 @@
  */
 
 #include "vertexnova/io/export.h"
-#include "vertexnova/io/image/volume.h"
-#include "vertexnova/io/image/volume_loader.h"
+#include "vertexnova/io/volume/volume.h"
+#include "vertexnova/io/volume/volume_loader.h"
 #include "vertexnova/io/load_request.h"
 
 #include <string>
 
-namespace vne {
-namespace image {
+namespace vne::io::volume {
 
 /** @brief Layout metadata for a dense voxel buffer stored as a single gzip stream. */
 struct FlatVolumeLayout {
@@ -70,5 +69,4 @@ class VNEIO_API GzipFlatVolumeLoader : public IVolumeLoader {
     vne::io::ErrorCode last_error_code_ = vne::io::ErrorCode::eOk;
 };
 
-}  // namespace image
-}  // namespace vne
+}  // namespace vne::io::volume

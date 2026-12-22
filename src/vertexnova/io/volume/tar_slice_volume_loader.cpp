@@ -13,7 +13,7 @@
  * @brief Tar-slice volume loader implementation.
  */
 
-#include "vertexnova/io/image/tar_slice_volume_loader.h"
+#include "vertexnova/io/volume/tar_slice_volume_loader.h"
 #include "vertexnova/io/common/paths.h"
 
 #include "vertexnova/io/common/binary_io.h"
@@ -159,7 +159,7 @@ struct TarArchive {
     return vne::io::Status::okStatus();
 }
 
-[[nodiscard]] std::string sliceMemberName(const vne::image::TarSliceVolumeLayout& layout, const int slice_index) {
+[[nodiscard]] std::string sliceMemberName(const vne::io::volume::TarSliceVolumeLayout& layout, const int slice_index) {
     return layout.member_subdirectory + layout.member_prefix + std::to_string(slice_index);
 }
 
@@ -219,7 +219,7 @@ struct SliceGroup {
 
 /** Fills unset fields of @p inout_layout from the largest complete, contiguous run of equally sized slices. */
 [[nodiscard]] bool detectFromIndex(const std::unordered_map<std::string, TarEntry>& index,
-                                   vne::image::TarSliceVolumeLayout& inout_layout) {
+                                   vne::io::volume::TarSliceVolumeLayout& inout_layout) {
     std::unordered_map<std::string, SliceGroup> groups;
     for (const auto& [name, entry] : index) {
         std::string prefix;
@@ -273,7 +273,7 @@ struct SliceGroup {
     if (inout_layout.depth <= 0) {
         inout_layout.depth = static_cast<int>(best_depth);
     }
-    const auto bpp = static_cast<std::size_t>(vne::image::bytesPerVoxel(inout_layout.pixel_type));
+    const auto bpp = static_cast<std::size_t>(vne::io::volume::bytesPerVoxel(inout_layout.pixel_type));
     if (inout_layout.width <= 0 || inout_layout.height <= 0) {
         if (!inferSquareDimensions(best->slice_bytes, bpp, inout_layout.width, inout_layout.height)) {
             return false;
@@ -282,14 +282,13 @@ struct SliceGroup {
     return inout_layout.width > 0 && inout_layout.height > 0 && inout_layout.depth > 0;
 }
 
-[[nodiscard]] bool layoutIsComplete(const vne::image::TarSliceVolumeLayout& layout) {
+[[nodiscard]] bool layoutIsComplete(const vne::io::volume::TarSliceVolumeLayout& layout) {
     return layout.width > 0 && layout.height > 0 && layout.depth > 0 && layout.first_slice_index >= 0;
 }
 
 }  // namespace
 
-namespace vne {
-namespace image {
+namespace vne::io::volume {
 
 bool TarSliceVolumeLoader::isExtensionSupported(const std::string& path) const {
     return isTarPath(path) || isTarGzPath(path);
@@ -449,5 +448,4 @@ bool TarSliceVolumeLoader::fail(vne::io::ErrorCode code, std::string message) {
     return false;
 }
 
-}  // namespace image
-}  // namespace vne
+}  // namespace vne::io::volume

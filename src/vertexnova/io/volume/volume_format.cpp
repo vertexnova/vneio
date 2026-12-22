@@ -13,7 +13,7 @@
  * @brief Volume path classification (extension and layout detection).
  */
 
-#include "vertexnova/io/image/volume_format.h"
+#include "vertexnova/io/volume/volume_format.h"
 #include "vertexnova/io/common/paths.h"
 
 #include <algorithm>
@@ -28,8 +28,7 @@ namespace {
 
 }  // namespace
 
-namespace vne {
-namespace image {
+namespace vne::io::volume {
 
 bool VolumePathDescriptor::isRoutable() const {
     if (hasSemanticFormat()) {
@@ -163,5 +162,4 @@ const char* volumeLoadRouteName(const VolumeLoadRoute route) {
     }
 }
 
-}  // namespace image
-}  // namespace vne
+}  // namespace vne::io::volume

@@ -16,10 +16,10 @@
 
 #include "example_utils.h"
 
-#include "vertexnova/io/image/nrrd_loader.h"
-#include "vertexnova/io/image/mhd_loader.h"
-#include "vertexnova/io/image/volume.h"
-#include "vertexnova/io/image/volume_exporter.h"
+#include "vertexnova/io/volume/nrrd_loader.h"
+#include "vertexnova/io/volume/mhd_loader.h"
+#include "vertexnova/io/volume/volume.h"
+#include "vertexnova/io/volume/volume_exporter.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -31,7 +31,7 @@ namespace vne::io::examples {
 int runVolumeLoadingExample();
 
 // Helper: compute min/max over a uint8 volume buffer
-static void voxelMinMax(const vne::image::Volume& v, uint8_t& out_min, uint8_t& out_max) {
+static void voxelMinMax(const vne::io::volume::Volume& v, uint8_t& out_min, uint8_t& out_max) {
     const uint8_t* p = v.getData();
     out_min = 255;
     out_max = 0;
@@ -46,7 +46,7 @@ static void voxelMinMax(const vne::image::Volume& v, uint8_t& out_min, uint8_t& 
 }
 
 // Helper: compute min/max over a uint16 volume buffer
-static void voxelMinMaxU16(const vne::image::Volume& v, uint16_t& out_min, uint16_t& out_max) {
+static void voxelMinMaxU16(const vne::io::volume::Volume& v, uint16_t& out_min, uint16_t& out_max) {
     size_t n = v.voxelCount();
     out_min = 65535;
     out_max = 0;
@@ -68,8 +68,8 @@ int runVolumeLoadingExample() {
     printSection("Load small3d.nrrd via NrrdLoader");
     {
         const std::string path = std::string(VNEIO_TESTDATA_DIR) + "/volumes/small3d.nrrd";
-        vne::image::NrrdLoader loader;
-        vne::image::Volume vol;
+        vne::io::volume::NrrdLoader loader;
+        vne::io::volume::Volume vol;
         bool ok = loader.load(path, vol);
         if (!ok) {
             VNE_LOG_WARN << "small3d.nrrd not found: " << loader.getLastError() << " - skipping NRRD tests";
@@ -91,11 +91,11 @@ int runVolumeLoadingExample() {
                 return 1;
             }
 
-            if (vol.pixel_type == vne::image::VolumePixelType::eUint8) {
+            if (vol.pixel_type == vne::io::volume::VolumePixelType::eUint8) {
                 uint8_t mn, mx;
                 voxelMinMax(vol, mn, mx);
                 VNE_LOG_INFO << "  voxel min=" << static_cast<int>(mn) << "  max=" << static_cast<int>(mx);
-            } else if (vol.pixel_type == vne::image::VolumePixelType::eUint16) {
+            } else if (vol.pixel_type == vne::io::volume::VolumePixelType::eUint16) {
                 uint16_t mn, mx;
                 voxelMinMaxU16(vol, mn, mx);
                 VNE_LOG_INFO << "  voxel min=" << mn << "  max=" << mx;
@@ -112,8 +112,8 @@ int runVolumeLoadingExample() {
             VNE_LOG_INFO << "  an-hist.nrrd not present - skipping";
         } else {
             probe.close();
-            vne::image::NrrdLoader loader;
-            vne::image::Volume vol;
+            vne::io::volume::NrrdLoader loader;
+            vne::io::volume::Volume vol;
             bool ok = loader.load(path, vol);
             if (!check(ok, ("load an-hist.nrrd: " + path).c_str())) {
                 return 1;
@@ -137,7 +137,7 @@ int runVolumeLoadingExample() {
             VNE_LOG_INFO << "  small3d.nrrd not present - skipping LoadRequest test";
         } else {
             probe.close();
-            vne::image::NrrdLoader loader;
+            vne::io::volume::NrrdLoader loader;
             vne::io::LoadRequest req;
             req.asset_type = vne::io::AssetType::eVolume;
             req.uri = path;
@@ -156,7 +156,7 @@ int runVolumeLoadingExample() {
     printSection("Synthetic MHD file - write then load via MhdLoader");
     {
         // Build a minimal 3x3x3 uint8 volume
-        vne::image::Volume src;
+        vne::io::volume::Volume src;
         src.dims[0] = src.dims[1] = src.dims[2] = 3;
         src.spacing[0] = 0.5f;
         src.spacing[1] = 0.5f;
@@ -164,7 +164,7 @@ int runVolumeLoadingExample() {
         src.origin[0] = 1.0f;
         src.origin[1] = 2.0f;
         src.origin[2] = 3.0f;
-        src.pixel_type = vne::image::VolumePixelType::eUint8;
+        src.pixel_type = vne::io::volume::VolumePixelType::eUint8;
         src.components = 1;
         src.data.resize(src.byteCount());
         for (size_t i = 0; i < src.data.size(); ++i) {
@@ -173,13 +173,13 @@ int runVolumeLoadingExample() {
 
         const std::string mhd_path = tmpPath("vneio_ex03_synth.mhd");
         std::string err;
-        if (!check(vne::image::exportMhd(mhd_path, src, {}, &err), ("exportMhd to " + mhd_path).c_str())) {
+        if (!check(vne::io::volume::exportMhd(mhd_path, src, {}, &err), ("exportMhd to " + mhd_path).c_str())) {
             VNE_LOG_ERROR << "exportMhd error: " << err;
             return 1;
         }
 
-        vne::image::MhdLoader loader;
-        vne::image::Volume loaded;
+        vne::io::volume::MhdLoader loader;
+        vne::io::volume::Volume loaded;
         bool ok = loader.load(mhd_path, loaded);
         if (!check(ok, ("load MHD: " + mhd_path).c_str())) {
             VNE_LOG_ERROR << "MhdLoader error: " << loader.getLastError();
@@ -209,7 +209,7 @@ int runVolumeLoadingExample() {
             VNE_LOG_INFO << "  synthetic MHD not present - skipping LoadRequest test";
         } else {
             probe.close();
-            vne::image::MhdLoader loader;
+            vne::io::volume::MhdLoader loader;
             vne::io::LoadRequest req;
             req.asset_type = vne::io::AssetType::eVolume;
             req.uri = mhd_path;
@@ -224,8 +224,8 @@ int runVolumeLoadingExample() {
     // -- Error path: non-existent file -----------------------------------------
     printSection("Error path: non-existent volume file");
     {
-        vne::image::NrrdLoader loader;
-        vne::image::Volume vol;
+        vne::io::volume::NrrdLoader loader;
+        vne::io::volume::Volume vol;
         bool ok = loader.load("/nonexistent/path/vol.nrrd", vol);
         if (!check(!ok, "load returns false for missing file")) {
             return 1;

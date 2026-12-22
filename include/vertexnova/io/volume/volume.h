@@ -21,8 +21,7 @@
 #include <utility>
 #include <vector>
 
-namespace vne {
-namespace image {
+namespace vne::io::volume {
 
 /**
  * @file volume.h
@@ -298,5 +297,4 @@ struct VNEIO_API Volume {
 /** @brief Canonical CPU volume type alias (for AssetIO / upload documentation). */
 using VolumeAsset = Volume;
 
-}  // namespace image
-}  // namespace vne
+}  // namespace vne::io::volume

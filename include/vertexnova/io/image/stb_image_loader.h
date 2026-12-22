@@ -16,8 +16,7 @@
 
 #include <string>
 
-namespace vne {
-namespace image {
+namespace vne::io::image {
 
 /**
  * @file stb_image_loader.h
@@ -52,5 +51,4 @@ class VNEIO_API StbImageLoader : public IImageLoader {
     std::string last_error_;
 };
 
-}  // namespace image
-}  // namespace vne
+}  // namespace vne::io::image

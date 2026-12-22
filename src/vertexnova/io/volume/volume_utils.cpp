@@ -13,7 +13,7 @@
  * @brief Value range, windowing, archive variant lookup and dataset presets for volumes.
  */
 
-#include "vertexnova/io/image/volume_utils.h"
+#include "vertexnova/io/volume/volume_utils.h"
 
 #include "vertexnova/io/common/paths.h"
 
@@ -27,8 +27,8 @@
 
 namespace {
 
-using vne::image::TarSliceVolumeLayout;
-using vne::image::Volume;
+using vne::io::volume::TarSliceVolumeLayout;
+using vne::io::volume::Volume;
 
 // Stanford volume rendering datasets and BrainWeb T1 phantom: published, fixed sizes.
 constexpr int kStanfordSliceSide = 256;
@@ -39,7 +39,7 @@ constexpr int kBrainWebWidth = 180;
 constexpr int kBrainWebHeight = 216;
 constexpr int kBrainWebDepth = 180;
 constexpr double kMaxByteValue = 255.0;
-using vne::image::VolumePixelType;
+using vne::io::volume::VolumePixelType;
 
 /** Calls @p fn(static_cast<T>*) for the volume's scalar type; returns false for an unknown type. */
 template<typename Fn>
@@ -101,7 +101,7 @@ TarSliceVolumeLayout stanfordSlices(const char* prefix, int depth) {
 
 }  // namespace
 
-namespace vne::image {
+namespace vne::io::volume {
 
 std::optional<ValueRange> computeValueRange(const Volume& volume) {
     if (!scannable(volume)) {
@@ -200,4 +200,4 @@ FlatVolumeLayout brainWebT1() {
 
 }  // namespace volume_presets
 
-}  // namespace vne::image
+}  // namespace vne::io::volume

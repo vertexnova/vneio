@@ -17,16 +17,16 @@
 
 #include "vertexnova/io/common/compression.h"
 #include "vertexnova/io/common/status.h"
-#include "vertexnova/io/image/gzip_flat_volume_loader.h"
+#include "vertexnova/io/volume/gzip_flat_volume_loader.h"
 #include "vertexnova/io/image/image.h"
-#include "vertexnova/io/image/mhd_loader.h"
-#include "vertexnova/io/image/nrrd_loader.h"
+#include "vertexnova/io/volume/mhd_loader.h"
+#include "vertexnova/io/volume/nrrd_loader.h"
 #include "vertexnova/io/image/stb_image_loader.h"
-#include "vertexnova/io/image/tar_slice_volume_loader.h"
-#include "vertexnova/io/image/volume.h"
-#include "vertexnova/io/image/volume_exporter.h"
-#include "vertexnova/io/image/volume_loader_dispatch.h"
-#include "vertexnova/io/image/volume_utils.h"
+#include "vertexnova/io/volume/tar_slice_volume_loader.h"
+#include "vertexnova/io/volume/volume.h"
+#include "vertexnova/io/volume/volume_exporter.h"
+#include "vertexnova/io/volume/volume_loader_dispatch.h"
+#include "vertexnova/io/volume/volume_utils.h"
 #include "vertexnova/io/load_request.h"
 #include "vertexnova/io/mesh/assimp_loader.h"
 #include "vertexnova/io/mesh/mesh.h"
@@ -52,11 +52,12 @@
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
 
-using namespace vne::image;
+using namespace vne::io::image;
+using namespace vne::io::volume;
 using vne::io::ErrorCode;
 using vne::io::test::getTestdataPath;
 namespace fs = std::filesystem;
-using namespace vne::mesh;
+using namespace vne::io::mesh;
 using vne::io::test::TempDirTest;
 
 namespace {

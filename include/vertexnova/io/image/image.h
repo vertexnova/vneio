@@ -15,8 +15,7 @@
 #include <vector>
 #include <cstdint>
 
-namespace vne {
-namespace image {
+namespace vne::io::image {
 
 /**
  * @file image.h
@@ -192,5 +191,4 @@ VNEIO_API void freeImage(uint8_t* data);
                                        const std::string& format = "png");
 }  // namespace image_utils
 
-}  // namespace image
-}  // namespace vne
+}  // namespace vne::io::image

@@ -25,8 +25,7 @@
 #include <system_error>
 #include <utility>
 
-namespace vne {
-namespace image {
+namespace vne::io::image {
 
 bool StbImageLoader::isExtensionSupported(const std::string& path) {
     std::string ext = vne::io::extensionLower(path);
@@ -74,5 +73,4 @@ vne::io::LoadResult<Image> StbImageLoader::loadImage(const vne::io::LoadRequest&
     return result;
 }
 
-}  // namespace image
-}  // namespace vne
+}  // namespace vne::io::image

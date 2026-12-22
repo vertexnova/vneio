@@ -14,8 +14,7 @@
 #include "vertexnova/io/load_request.h"
 #include "vertexnova/io/image/image.h"
 
-namespace vne {
-namespace image {
+namespace vne::io::image {
 
 /**
  * @file image_loader.h
@@ -38,5 +37,4 @@ class VNEIO_API IImageLoader : public vne::io::IAssetLoader {
     [[nodiscard]] virtual vne::io::LoadResult<Image> loadImage(const vne::io::LoadRequest& request) = 0;
 };
 
-}  // namespace image
-}  // namespace vne
+}  // namespace vne::io::image

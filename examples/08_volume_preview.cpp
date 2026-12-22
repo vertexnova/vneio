@@ -16,9 +16,9 @@
 #include "example_utils.h"
 
 #include "vertexnova/io/image/image.h"
-#include "vertexnova/io/image/tar_slice_volume_loader.h"
-#include "vertexnova/io/image/volume_loader_dispatch.h"
-#include "vertexnova/io/image/volume_utils.h"
+#include "vertexnova/io/volume/tar_slice_volume_loader.h"
+#include "vertexnova/io/volume/volume_loader_dispatch.h"
+#include "vertexnova/io/volume/volume_utils.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -31,7 +31,7 @@ using vne::io::examples::tmpPath;
 
 /** Saves @p gray (w x h, 1 byte per pixel) enlarged by @p scale so small volumes are visible. */
 bool saveGray(const std::string& name, const std::vector<std::uint8_t>& gray, int w, int h, int scale) {
-    vne::image::Image img(gray.data(), w, h, 1);
+    vne::io::image::Image img(gray.data(), w, h, 1);
     if (scale > 1 && !img.resize(w * scale, h * scale)) {
         return false;
     }
@@ -56,14 +56,14 @@ int runVolumePreviewExample() {
     const std::string mhd_path = dir + "checkerboard.mhd";
 
     printSection("Load the same volume from NRRD and from MetaImage");
-    vne::image::VolumeLoader loader;
-    vne::image::Volume volume;
+    vne::io::volume::VolumeLoader loader;
+    vne::io::volume::Volume volume;
     if (!check(loader.load(path, volume), ("VolumeLoader::load: " + path).c_str())) {
         VNE_LOG_ERROR << loader.getLastError();
         return 1;
     }
     printVolumeInfo(volume, "checkerboard.nrrd");
-    vne::image::Volume from_mhd;
+    vne::io::volume::Volume from_mhd;
     if (!check(loader.load(mhd_path, from_mhd), ("VolumeLoader::load: " + mhd_path).c_str())) {
         VNE_LOG_ERROR << loader.getLastError();
         return 1;
@@ -76,12 +76,12 @@ int runVolumePreviewExample() {
     }
 
     printSection("Value range and window");
-    const auto range = vne::image::computeValueRange(volume);
+    const auto range = vne::io::volume::computeValueRange(volume);
     if (!check(range.has_value(), "computeValueRange")) {
         return 1;
     }
     VNE_LOG_INFO << "  range: [" << range->min << ", " << range->max << "]";
-    const std::vector<std::uint8_t> voxels = vne::image::autoWindowToUint8(volume);
+    const std::vector<std::uint8_t> voxels = vne::io::volume::autoWindowToUint8(volume);
     if (!check(voxels.size() == volume.voxelCount(), "autoWindowToUint8 covers every voxel")) {
         return 1;
     }
@@ -128,14 +128,14 @@ int runVolumePreviewExample() {
     }
 
     printSection("Sample dataset layouts and archive lookup");
-    const auto ct = vne::image::volume_presets::stanfordCTHead();
+    const auto ct = vne::io::volume::volume_presets::stanfordCTHead();
     VNE_LOG_INFO << "  stanfordCTHead: " << ct.width << "x" << ct.height << "x" << ct.depth << ", slices named \""
                  << ct.member_prefix << "N\"";
     // Works whether the dataset sits next to us as .tar or .tar.gz.
-    const std::string archive = vne::image::resolveVolumeArchiveVariant(
+    const std::string archive = vne::io::volume::resolveVolumeArchiveVariant(
         std::string(VNEIO_TESTDATA_DIR) + "/volumes/archives/slices_4x4x4_u16be.tar.gz");
     VNE_LOG_INFO << "  resolved archive: " << archive;
-    vne::image::Volume slices;
+    vne::io::volume::Volume slices;
     if (!check(loader.load(archive, slices), "load the slice archive")) {
         return 1;
     }

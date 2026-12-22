@@ -44,7 +44,7 @@ void setError(std::string* out_error, const std::string& msg) {
 
 }  // namespace
 
-namespace vne::mesh {
+namespace vne::io::mesh {
 
 bool exportObj(const std::string& obj_path, const Mesh& mesh, const ObjExportOptions& opts, std::string* out_error) {
     if (mesh.vertices.empty() || mesh.indices.empty()) {
@@ -184,4 +184,4 @@ bool exportObj(const std::string& obj_path, const Mesh& mesh, const ObjExportOpt
     return true;
 }
 
-}  // namespace vne::mesh
+}  // namespace vne::io::mesh

@@ -61,7 +61,7 @@ class MsdfFixture : public TempDirTest {
         const std::vector<std::uint8_t> px(
             static_cast<std::size_t>(w) * static_cast<std::size_t>(h) * static_cast<std::size_t>(channels),
             90);
-        vne::image::Image img(px.data(), w, h, channels);
+        vne::io::image::Image img(px.data(), w, h, channels);
         const std::string p = (dir_ / name).string();
         EXPECT_TRUE(img.saveToFile(p, "png"));
         return p;
@@ -126,7 +126,7 @@ TEST(MsdfRealAtlas, ToImageRoundTrips) {
     const auto r =
         loadMsdfAtlas(getTestdataPath("fonts/noto_sans_regular.json"), getTestdataPath("fonts/noto_sans_regular.png"));
     ASSERT_TRUE(r.ok());
-    const vne::image::Image img = r.value.toImage();
+    const vne::io::image::Image img = r.value.toImage();
     ASSERT_FALSE(img.isEmpty());
     EXPECT_EQ(img.getWidth(), 1024);
     EXPECT_EQ(img.getChannels(), 4);

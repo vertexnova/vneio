@@ -91,7 +91,7 @@ TEST(VideoDecode, DecodesFramesOfTheRightSizeAndFormat) {
 TEST(VideoDecode, FirstFrameMatchesAnIndependentDecode) {
     // The reference PNG was decoded by the FFmpeg command line. Backends use different YUV->RGB matrices, so a small
     // average difference is expected; a swapped red/blue channel or a vertically flipped frame differs by far more.
-    vne::image::Image reference;
+    vne::io::image::Image reference;
     ASSERT_TRUE(reference.loadFromFile(getTestdataPath("videos/tiny_64x64_1s_frame0.png"), false, 4));
     ASSERT_EQ(reference.getWidth(), 64);
     ASSERT_EQ(reference.getHeight(), 64);

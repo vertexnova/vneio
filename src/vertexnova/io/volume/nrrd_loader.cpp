@@ -13,7 +13,7 @@
  * @brief NRRD volume loader implementation (NrrdIO).
  */
 
-#include "vertexnova/io/image/nrrd_loader.h"
+#include "vertexnova/io/volume/nrrd_loader.h"
 #include "vertexnova/io/common/paths.h"
 #include "vertexnova/io/common/referenced_path.h"
 #include "vertexnova/io/common/safe_size.h"
@@ -70,7 +70,7 @@ std::string takeNrrdError() {
     return message;
 }
 
-constexpr int kDirMatElems = vne::image::kVolumeDirectionMatrixElements;
+constexpr int kDirMatElems = vne::io::volume::kVolumeDirectionMatrixElements;
 constexpr float kIdentityDirection3x3[kDirMatElems] = {
     1.0f,
     0.0f,
@@ -85,8 +85,7 @@ constexpr float kIdentityDirection3x3[kDirMatElems] = {
 
 }  // namespace
 
-namespace vne {
-namespace image {
+namespace vne::io::volume {
 
 bool NrrdLoader::canLoad(const vne::io::LoadRequest& request) const {
     if (request.asset_type != vne::io::AssetType::eVolume) {
@@ -95,8 +94,8 @@ bool NrrdLoader::canLoad(const vne::io::LoadRequest& request) const {
     return isExtensionSupported(request.uri);
 }
 
-vne::io::LoadResult<vne::image::Volume> NrrdLoader::loadVolume(const vne::io::LoadRequest& request) {
-    vne::io::LoadResult<vne::image::Volume> result;
+vne::io::LoadResult<vne::io::volume::Volume> NrrdLoader::loadVolume(const vne::io::LoadRequest& request) {
+    vne::io::LoadResult<vne::io::volume::Volume> result;
     if (!load(request.uri, result.value)) {
         result.status =
             vne::io::Status::make(vne::io::failureCode(last_error_code_), getLastError(), request.uri, "NrrdLoader");
@@ -398,5 +397,4 @@ bool NrrdLoader::loadImpl(const std::string& path, Volume& out_volume) {
     return true;
 }
 
-}  // namespace image
-}  // namespace vne
+}  // namespace vne::io::volume

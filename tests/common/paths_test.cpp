@@ -10,10 +10,8 @@
 
 /**
  * @file paths_test.cpp
- * @brief Path and ASCII helpers: extensions, suffix checks, joining, archive fallback.
+ * @brief Path and ASCII helpers: extensions, suffix checks, joining.
  */
-
-#include "test_support.h"
 
 #include "vertexnova/io/common/paths.h"
 
@@ -22,7 +20,6 @@
 #include <gtest/gtest.h>
 
 using namespace vne::io;
-using vne::io::test::TempDirTest;
 
 TEST(Paths, ToLowerIsAsciiOnly) {
     EXPECT_EQ(toLower("MiXeD.PNG"), "mixed.png");
@@ -66,34 +63,4 @@ TEST(Paths, JoinPathHandlesEmptyParts) {
 TEST(Paths, JoinPathKeepsAbsoluteRelative) {
     EXPECT_EQ(joinPath("root", "/abs/file"), "/abs/file");
     EXPECT_EQ(joinPath("root", "C:/abs/file"), "C:/abs/file");
-}
-
-class ResolveArchiveTest : public TempDirTest {};
-
-TEST_F(ResolveArchiveTest, ReturnsGivenPathWhenItExists) {
-    const std::string gz = write("a.tar.gz", "x");
-    write("a.tar", "y");
-    EXPECT_EQ(resolveArchive(gz), gz);
-}
-
-TEST_F(ResolveArchiveTest, FallsBackFromTarGzToTar) {
-    const std::string tar = write("a.tar", "y");
-    EXPECT_EQ(resolveArchive(path("a.tar.gz")), tar);
-}
-
-TEST_F(ResolveArchiveTest, FallsBackFromTarToTarGz) {
-    const std::string gz = write("a.tar.gz", "x");
-    EXPECT_EQ(resolveArchive(path("a.tar")), gz);
-}
-
-TEST_F(ResolveArchiveTest, ReturnsOriginalWhenNothingExists) {
-    EXPECT_EQ(resolveArchive(path("none.tar.gz")), path("none.tar.gz"));
-    EXPECT_EQ(resolveArchive(path("none.bin")), path("none.bin"));
-}
-
-TEST_F(ResolveArchiveTest, DirectoryIsNotAnArchive) {
-    // A directory with the archive's name must not be picked over a real sibling file.
-    std::filesystem::create_directories(path("d.tar.gz"));
-    const std::string tar = write("d.tar", "y");
-    EXPECT_EQ(resolveArchive(path("d.tar.gz")), tar);
 }

@@ -19,10 +19,10 @@
 #include "vertexnova/io/common/referenced_path.h"
 #include "vertexnova/io/common/safe_size.h"
 #include "vertexnova/io/common/status.h"
-#include "vertexnova/io/image/gzip_flat_volume_loader.h"
+#include "vertexnova/io/volume/gzip_flat_volume_loader.h"
 #include "vertexnova/io/image/image.h"
-#include "vertexnova/io/image/tar_slice_volume_loader.h"
-#include "vertexnova/io/image/volume.h"
+#include "vertexnova/io/volume/tar_slice_volume_loader.h"
+#include "vertexnova/io/volume/volume.h"
 #include "vertexnova/io/mesh/mesh.h"
 #include "vertexnova/io/mesh/mesh_exporter.h"
 
@@ -44,7 +44,8 @@ using vne::io::kMaxVolumeBytes;
 using vne::io::resolveReferencedPath;
 using vne::io::volumeByteCount;
 namespace fs = std::filesystem;
-using namespace vne::image;
+using namespace vne::io::image;
+using namespace vne::io::volume;
 using vne::io::test::getTestdataPath;
 using vne::io::test::TempDirTest;
 

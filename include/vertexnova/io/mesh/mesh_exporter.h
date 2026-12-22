@@ -14,7 +14,7 @@
 
 #include <string>
 
-namespace vne::mesh {
+namespace vne::io::mesh {
 
 /**
  * @file mesh_exporter.h
@@ -52,4 +52,4 @@ struct ObjExportOptions {
                                        const ObjExportOptions& opts = {},
                                        std::string* out_error = nullptr);
 
-}  // namespace vne::mesh
+}  // namespace vne::io::mesh

@@ -19,15 +19,15 @@
 #include "vertexnova/io/common/compression.h"
 #include "vertexnova/io/common/safe_size.h"
 #include "vertexnova/io/common/status.h"
-#include "vertexnova/io/image/gzip_flat_volume_loader.h"
-#include "vertexnova/io/image/mhd_loader.h"
-#include "vertexnova/io/image/nrrd_loader.h"
-#include "vertexnova/io/image/tar_slice_volume_loader.h"
-#include "vertexnova/io/image/volume.h"
-#include "vertexnova/io/image/volume_exporter.h"
-#include "vertexnova/io/image/volume_format.h"
-#include "vertexnova/io/image/volume_loader_dispatch.h"
-#include "vertexnova/io/image/volume_utils.h"
+#include "vertexnova/io/volume/gzip_flat_volume_loader.h"
+#include "vertexnova/io/volume/mhd_loader.h"
+#include "vertexnova/io/volume/nrrd_loader.h"
+#include "vertexnova/io/volume/tar_slice_volume_loader.h"
+#include "vertexnova/io/volume/volume.h"
+#include "vertexnova/io/volume/volume_exporter.h"
+#include "vertexnova/io/volume/volume_format.h"
+#include "vertexnova/io/volume/volume_loader_dispatch.h"
+#include "vertexnova/io/volume/volume_utils.h"
 #include "vertexnova/io/load_request.h"
 
 #include <atomic>
@@ -47,7 +47,7 @@
 
 #include <gtest/gtest.h>
 
-using namespace vne::image;
+using namespace vne::io::volume;
 using vne::io::ErrorCode;
 using vne::io::LoadRequest;
 using vne::io::test::getTestdataPath;

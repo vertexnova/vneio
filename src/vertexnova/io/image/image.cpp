@@ -31,8 +31,7 @@ constexpr int kDefaultJpegQuality = 90;
 
 }  // namespace
 
-namespace vne {
-namespace image {
+namespace vne::io::image {
 
 Image::Image() = default;
 
@@ -275,5 +274,4 @@ bool saveImage(
 
 }  // namespace image_utils
 
-}  // namespace image
-}  // namespace vne
+}  // namespace vne::io::image

@@ -18,16 +18,16 @@
 #include "vertexnova/io/asset_io.h"
 #include "vertexnova/io/common/compression.h"
 #include "vertexnova/io/common/status.h"
-#include "vertexnova/io/image/gzip_flat_volume_loader.h"
+#include "vertexnova/io/volume/gzip_flat_volume_loader.h"
 #include "vertexnova/io/image/image.h"
-#include "vertexnova/io/image/mhd_loader.h"
-#include "vertexnova/io/image/nrrd_loader.h"
+#include "vertexnova/io/volume/mhd_loader.h"
+#include "vertexnova/io/volume/nrrd_loader.h"
 #include "vertexnova/io/image/stb_image_loader.h"
-#include "vertexnova/io/image/tar_slice_volume_loader.h"
-#include "vertexnova/io/image/volume.h"
-#include "vertexnova/io/image/volume_exporter.h"
-#include "vertexnova/io/image/volume_loader_dispatch.h"
-#include "vertexnova/io/image/volume_utils.h"
+#include "vertexnova/io/volume/tar_slice_volume_loader.h"
+#include "vertexnova/io/volume/volume.h"
+#include "vertexnova/io/volume/volume_exporter.h"
+#include "vertexnova/io/volume/volume_loader_dispatch.h"
+#include "vertexnova/io/volume/volume_utils.h"
 #include "vertexnova/io/load_request.h"
 #include "vertexnova/io/mesh/assimp_loader.h"
 #include "vertexnova/io/mesh/mesh.h"
@@ -54,11 +54,12 @@
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
 
-using namespace vne::mesh;
+using namespace vne::io::mesh;
 using vne::io::ErrorCode;
 using vne::io::test::getTestdataPath;
 namespace fs = std::filesystem;
-using namespace vne::image;
+using namespace vne::io::image;
+using namespace vne::io::volume;
 using vne::io::test::TempDirTest;
 
 namespace {
@@ -462,7 +463,7 @@ TEST_F(MeshSafetyTest, FileWithOnlyVerticesAndNoFacesIsRejected) {
 }
 
 TEST(AssimpExtensions, CaseInsensitiveAndRejectsUnknown) {
-    vne::mesh::AssimpLoader loader;
+    vne::io::mesh::AssimpLoader loader;
     EXPECT_TRUE(loader.isExtensionSupported("a.stl"));
     EXPECT_TRUE(loader.isExtensionSupported("A.STL"));
     EXPECT_TRUE(loader.isExtensionSupported("dir.with.dots/model.Obj"));
@@ -565,18 +566,18 @@ TEST(MeshSmooth, LoaderOptionSmoothsCubeOnLoad) {
 class MeshExportTest : public TempDirTest {};
 
 TEST_F(MeshExportTest, ObjExportRejectsOutOfRangeSubmeshAndIndices) {
-    vne::mesh::Mesh mesh;
+    vne::io::mesh::Mesh mesh;
     mesh.vertices.resize(3);
     mesh.indices = {0, 1, 2};
-    mesh.parts.push_back(vne::mesh::Submesh{0, 6, 0});  // claims six indices, buffer has three
+    mesh.parts.push_back(vne::io::mesh::Submesh{0, 6, 0});  // claims six indices, buffer has three
     std::string err;
-    EXPECT_FALSE(vne::mesh::exportObj((dir_ / "bad_part.obj").string(), mesh, {}, &err));
+    EXPECT_FALSE(vne::io::mesh::exportObj((dir_ / "bad_part.obj").string(), mesh, {}, &err));
     EXPECT_FALSE(err.empty());
     EXPECT_FALSE(fs::exists(dir_ / "bad_part.obj"));
 
     mesh.parts.clear();
     mesh.indices = {0, 1, 7};  // vertex 7 does not exist
     err.clear();
-    EXPECT_FALSE(vne::mesh::exportObj((dir_ / "bad_index.obj").string(), mesh, {}, &err));
+    EXPECT_FALSE(vne::io::mesh::exportObj((dir_ / "bad_index.obj").string(), mesh, {}, &err));
     EXPECT_FALSE(err.empty());
 }

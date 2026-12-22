@@ -10,11 +10,11 @@
  * ---------------------------------------------------------------------- */
 
 #include "vertexnova/io/export.h"
-#include "vertexnova/io/image/volume.h"
+#include "vertexnova/io/volume/volume.h"
 
 #include <string>
 
-namespace vne::image {
+namespace vne::io::volume {
 
 /**
  * @file volume_exporter.h
@@ -65,4 +65,4 @@ struct VNEIO_API MhdExportOptions {
                                        const MhdExportOptions& opts = {},
                                        std::string* out_error = nullptr);
 
-}  // namespace vne::image
+}  // namespace vne::io::volume

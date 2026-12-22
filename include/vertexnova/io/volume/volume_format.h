@@ -18,8 +18,7 @@
 
 #include <string>
 
-namespace vne {
-namespace image {
+namespace vne::io::volume {
 
 /**
  * @brief Compression wrapper on disk.
@@ -114,5 +113,4 @@ using VolumeContainerFormat = VolumeLoadRoute;
     return volumeLoadRouteName(route);
 }
 
-}  // namespace image
-}  // namespace vne
+}  // namespace vne::io::volume

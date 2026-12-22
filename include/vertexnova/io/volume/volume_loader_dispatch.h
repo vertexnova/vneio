@@ -16,16 +16,15 @@
 
 #include "vertexnova/io/common/status.h"
 #include "vertexnova/io/export.h"
-#include "vertexnova/io/image/gzip_flat_volume_loader.h"
-#include "vertexnova/io/image/tar_slice_volume_loader.h"
-#include "vertexnova/io/image/volume.h"
-#include "vertexnova/io/image/volume_format.h"
+#include "vertexnova/io/volume/gzip_flat_volume_loader.h"
+#include "vertexnova/io/volume/tar_slice_volume_loader.h"
+#include "vertexnova/io/volume/volume.h"
+#include "vertexnova/io/volume/volume_format.h"
 #include "vertexnova/io/load_request.h"
 
 #include <string>
 
-namespace vne {
-namespace image {
+namespace vne::io::volume {
 
 /**
  * @brief Optional overrides merged with auto-detected layout metadata.
@@ -62,5 +61,4 @@ class VNEIO_API VolumeLoader {
     vne::io::ErrorCode last_error_code_ = vne::io::ErrorCode::eOk;
 };
 
-}  // namespace image
-}  // namespace vne
+}  // namespace vne::io::volume

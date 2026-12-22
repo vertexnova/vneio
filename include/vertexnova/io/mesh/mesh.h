@@ -15,7 +15,7 @@
 #include <vector>
 #include <cstdint>
 
-namespace vne::mesh {
+namespace vne::io::mesh {
 
 /**
  * @file mesh.h
@@ -85,4 +85,4 @@ struct VNEIO_API Mesh {
 /** @brief Canonical CPU mesh type alias (for AssetIO / upload documentation). */
 using MeshAsset = Mesh;
 
-}  // namespace vne::mesh
+}  // namespace vne::io::mesh

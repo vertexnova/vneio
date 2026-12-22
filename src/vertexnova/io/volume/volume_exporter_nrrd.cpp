@@ -13,7 +13,7 @@
  * @brief NRRD exporter (raw encoding only).
  */
 
-#include "vertexnova/io/image/volume_exporter.h"
+#include "vertexnova/io/volume/volume_exporter.h"
 #include "vertexnova/io/common/binary_io.h"
 #include "vertexnova/logging/logging.h"
 
@@ -29,8 +29,8 @@ CREATE_VNE_LOGGER_CATEGORY("vne.io.image.volume_exporter_nrrd")
 
 constexpr int kSpatialDimension3 = 3;
 
-using vne::image::Volume;
-using vne::image::VolumePixelType;
+using vne::io::volume::Volume;
+using vne::io::volume::VolumePixelType;
 
 void setError(std::string* out_error, const std::string& msg) {
     if (out_error) {
@@ -69,7 +69,7 @@ std::string dirname(const std::string& p) {
 
 }  // namespace
 
-namespace vne::image {
+namespace vne::io::volume {
 
 bool exportNrrd(const std::string& nrrd_or_nhdr_path,
                 const Volume& vol,
@@ -141,15 +141,15 @@ bool exportNrrd(const std::string& nrrd_or_nhdr_path,
     // Spacing is encoded in the magnitude of each space direction; Teem rejects spacings + space directions together.
     h << "space origin: (" << vol.origin[0] << "," << vol.origin[1] << "," << vol.origin[2] << ")\n";
     // direction cosines (optional)
-    h << "space directions: (" << vol.direction[vne::image::volumeDirectionIndex(0, 0)] * vol.spacing[0] << ","
-      << vol.direction[vne::image::volumeDirectionIndex(0, 1)] * vol.spacing[0] << ","
-      << vol.direction[vne::image::volumeDirectionIndex(0, 2)] * vol.spacing[0] << ") "
-      << "(" << vol.direction[vne::image::volumeDirectionIndex(1, 0)] * vol.spacing[1] << ","
-      << vol.direction[vne::image::volumeDirectionIndex(1, 1)] * vol.spacing[1] << ","
-      << vol.direction[vne::image::volumeDirectionIndex(1, 2)] * vol.spacing[1] << ") "
-      << "(" << vol.direction[vne::image::volumeDirectionIndex(2, 0)] * vol.spacing[2] << ","
-      << vol.direction[vne::image::volumeDirectionIndex(2, 1)] * vol.spacing[2] << ","
-      << vol.direction[vne::image::volumeDirectionIndex(2, 2)] * vol.spacing[2] << ")\n";
+    h << "space directions: (" << vol.direction[vne::io::volume::volumeDirectionIndex(0, 0)] * vol.spacing[0] << ","
+      << vol.direction[vne::io::volume::volumeDirectionIndex(0, 1)] * vol.spacing[0] << ","
+      << vol.direction[vne::io::volume::volumeDirectionIndex(0, 2)] * vol.spacing[0] << ") "
+      << "(" << vol.direction[vne::io::volume::volumeDirectionIndex(1, 0)] * vol.spacing[1] << ","
+      << vol.direction[vne::io::volume::volumeDirectionIndex(1, 1)] * vol.spacing[1] << ","
+      << vol.direction[vne::io::volume::volumeDirectionIndex(1, 2)] * vol.spacing[1] << ") "
+      << "(" << vol.direction[vne::io::volume::volumeDirectionIndex(2, 0)] * vol.spacing[2] << ","
+      << vol.direction[vne::io::volume::volumeDirectionIndex(2, 1)] * vol.spacing[2] << ","
+      << vol.direction[vne::io::volume::volumeDirectionIndex(2, 2)] * vol.spacing[2] << ")\n";
 
     if (is_detached || is_writing_nhdr) {
         h << "data file: " << raw_name << "\n";
@@ -185,4 +185,4 @@ bool exportNrrd(const std::string& nrrd_or_nhdr_path,
     return true;
 }
 
-}  // namespace vne::image
+}  // namespace vne::io::volume

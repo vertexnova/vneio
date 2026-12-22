@@ -13,7 +13,7 @@
  * @brief MetaImage (.mhd/.mha) volume loader implementation.
  */
 
-#include "vertexnova/io/image/mhd_loader.h"
+#include "vertexnova/io/volume/mhd_loader.h"
 #include "vertexnova/io/common/paths.h"
 #include "vertexnova/io/common/binary_io.h"
 #include "vertexnova/io/common/compression.h"
@@ -40,8 +40,8 @@ namespace {
 
 CREATE_VNE_LOGGER_CATEGORY("vne.io.image.mhd_loader")
 
-using vne::image::kVolumeDirectionMatrixElements;
-using vne::image::kVolumeSpatialDim;
+using vne::io::volume::kVolumeDirectionMatrixElements;
+using vne::io::volume::kVolumeSpatialDim;
 
 constexpr int mat3Index(int row, int col) noexcept {
     return row * kVolumeSpatialDim + col;
@@ -140,11 +140,11 @@ bool parseNineFloats(const std::string& value, float m[kVolumeDirectionMatrixEle
     return true;
 }
 
-void byteSwapVolumeData(vne::image::Volume& vol, vne::image::VolumePixelType pixel_type, bool is_msb) {
-    if (!is_msb || vne::image::bytesPerVoxel(pixel_type) <= 1) {
+void byteSwapVolumeData(vne::io::volume::Volume& vol, vne::io::volume::VolumePixelType pixel_type, bool is_msb) {
+    if (!is_msb || vne::io::volume::bytesPerVoxel(pixel_type) <= 1) {
         return;
     }
-    int b = vne::image::bytesPerVoxel(pixel_type);
+    int b = vne::io::volume::bytesPerVoxel(pixel_type);
     size_t n = vol.voxelCount();
     for (size_t i = 0; i < n; ++i) {
         uint8_t* p = vol.data.data() + i * static_cast<size_t>(b);
@@ -179,12 +179,12 @@ bool normalizeDirectionRows(float d[kVolumeDirectionMatrixElements], float min_d
     return std::isfinite(det) && std::fabs(det) >= min_det;
 }
 
-vne::image::VolumePixelType parseElementType(const std::string& t) {
+vne::io::volume::VolumePixelType parseElementType(const std::string& t) {
     std::string upper = t;
     std::transform(upper.begin(), upper.end(), upper.begin(), [](unsigned char c) {
         return static_cast<char>(std::toupper(c));
     });
-    using vne::image::VolumePixelType;
+    using vne::io::volume::VolumePixelType;
     if (upper == "MET_UCHAR") {
         return VolumePixelType::eUint8;
     }
@@ -214,8 +214,7 @@ vne::image::VolumePixelType parseElementType(const std::string& t) {
 
 }  // namespace
 
-namespace vne {
-namespace image {
+namespace vne::io::volume {
 
 bool MhdLoader::canLoad(const vne::io::LoadRequest& request) const {
     if (request.asset_type != vne::io::AssetType::eVolume) {
@@ -224,8 +223,8 @@ bool MhdLoader::canLoad(const vne::io::LoadRequest& request) const {
     return isExtensionSupported(request.uri);
 }
 
-vne::io::LoadResult<vne::image::Volume> MhdLoader::loadVolume(const vne::io::LoadRequest& request) {
-    vne::io::LoadResult<vne::image::Volume> result;
+vne::io::LoadResult<vne::io::volume::Volume> MhdLoader::loadVolume(const vne::io::LoadRequest& request) {
+    vne::io::LoadResult<vne::io::volume::Volume> result;
     if (!load(request.uri, result.value)) {
         result.status =
             vne::io::Status::make(vne::io::failureCode(last_error_code_), getLastError(), request.uri, "MhdLoader");
@@ -570,5 +569,4 @@ bool MhdLoader::loadImpl(const std::string& path, Volume& out_volume) {
     return true;
 }
 
-}  // namespace image
-}  // namespace vne
+}  // namespace vne::io::volume
