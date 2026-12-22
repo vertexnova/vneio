@@ -299,11 +299,21 @@ def main():
     config.with_usd = args.with_usd
     config.extra_cmake_args = [f"-D{d}" for d in args.cmake_defs]
     if args.ffmpeg_root:
-        ffmpeg_root = Path(args.ffmpeg_root).resolve()
+        # A later -D FFMPEG_ROOT=... overrides --ffmpeg-root, so check the root CMake will actually use.
+        effective_root = args.ffmpeg_root
+        for arg in config.extra_cmake_args:
+            match = re.match(r"-DFFMPEG_ROOT(?::\w+)?=(.*)$", arg)
+            if match:
+                effective_root = match.group(1)
+        ffmpeg_root = Path(effective_root).resolve()
         if not (ffmpeg_root / "include" / "libavformat" / "avformat.h").exists():
-            parser.error(f"--ffmpeg-root {ffmpeg_root}: no include/libavformat/avformat.h there")
-        # Before the -D entries, so an explicit -D FFMPEG_ROOT=... still wins.
-        config.extra_cmake_args.insert(0, f"-DFFMPEG_ROOT={ffmpeg_root.as_posix()}")
+            parser.error(f"FFmpeg root {ffmpeg_root}: no include/libavformat/avformat.h there")
+        # Before the -D entries, so an explicit -D still wins. Asking for the ffmpeg backend makes CMake stop with an
+        # error when the install is incomplete, instead of quietly building the null backend.
+        config.extra_cmake_args[:0] = [
+            f"-DFFMPEG_ROOT={Path(args.ffmpeg_root).resolve().as_posix()}",
+            "-DVNEIO_VIDEO_BACKEND=ffmpeg",
+        ]
     config.jobs = args.jobs
     config.clean_build = args.clean
     config.interactive = args.interactive

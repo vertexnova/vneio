@@ -12,9 +12,10 @@
  * @file ffmpeg_camera_dshow.cpp
  * @brief Windows cameras through FFmpeg's dshow input, with DirectShow device enumeration.
  *
- * A camera's id is its DirectShow friendly name ("Integrated Camera"). When two cameras share a name, or the name
- * holds a ':' (which dshow reads as a separator), the id is the moniker's display name with ':' replaced by '_',
- * which is the "alternative name" FFmpeg's dshow input also accepts, so identical cameras can still be told apart.
+ * A camera's id is its DirectShow moniker display name with ':' replaced by '_', the "alternative name" FFmpeg's
+ * dshow input accepts. It is unique per device and does not change when another camera with the same friendly
+ * name is plugged in, so an application can store it. The friendly name ("Integrated Camera") is the display name,
+ * and the id only when a device has no moniker name and its friendly name holds no ':' (dshow's separator).
  *
  * CMake defines WIN32_LEAN_AND_MEAN and NOMINMAX for this file.
  */
@@ -159,16 +160,20 @@ std::vector<CameraInfo> listCameraDevices() {
     std::vector<CameraInfo> cameras;
     cameras.reserve(devices.size());
     for (const DshowDevice& device : devices) {
-        const auto same_name = std::count_if(devices.begin(), devices.end(), [&device](const DshowDevice& other) {
-            return other.friendly_name == device.friendly_name;
-        });
-        const bool friendly_is_usable =
-            !device.friendly_name.empty() && same_name == 1 && device.friendly_name.find(':') == std::string::npos;
-        std::string id = (friendly_is_usable || device.unique_name.empty()) ? device.friendly_name : device.unique_name;
-        if (id.empty()) {
-            continue;
+        std::string id;
+        if (!device.unique_name.empty()) {
+            id = device.unique_name;
+        } else if (!device.friendly_name.empty() && device.friendly_name.find(':') == std::string::npos) {
+            id = device.friendly_name;
+        } else {
+            continue;  // no name dshow could open it by
         }
-        cameras.push_back({std::move(id), device.friendly_name.empty() ? device.unique_name : device.friendly_name});
+        const bool is_duplicate =
+            std::any_of(cameras.begin(), cameras.end(), [&id](const CameraInfo& listed) { return listed.id == id; });
+        if (!is_duplicate) {
+            cameras.push_back(
+                {std::move(id), device.friendly_name.empty() ? device.unique_name : device.friendly_name});
+        }
     }
     return cameras;
 }

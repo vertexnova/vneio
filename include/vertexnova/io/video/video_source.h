@@ -55,8 +55,8 @@ struct VideoFrame {
  * @brief A camera the backend can open, as listed by IVideoSource::listCameras().
  *
  * @c id is what openCameraDevice() takes. It is backend-specific and stable while the device stays plugged in:
- * a device node such as "/dev/video0" on Linux, the DirectShow device name (or its unique moniker name when two
- * cameras share a name) on Windows, and the AVCaptureDevice unique ID on Apple platforms.
+ * a device node such as "/dev/video0" on Linux, the DirectShow device's unique moniker name on Windows, and the
+ * AVCaptureDevice unique ID on Apple platforms. Show CameraInfo::name to users, not the id.
  */
 struct CameraInfo {
     std::string id;    //!< Pass to openCameraDevice().

@@ -71,7 +71,13 @@ int captureFromCamera(const std::string& camera_id) {
     std::optional<std::chrono::steady_clock::time_point> first_frame_at;
     video::VideoFrame newest;
     int frame_count = 0;
-    while (std::chrono::steady_clock::now() - start < std::chrono::seconds(5)) {
+    while (true) {
+        // Up to five seconds for the first frame; once it is here, one more second however late it came.
+        const auto now = std::chrono::steady_clock::now();
+        if (first_frame_at ? now - *first_frame_at >= std::chrono::seconds(1)
+                           : now - start >= std::chrono::seconds(5)) {
+            break;
+        }
         if (auto frame = source->pollFrame()) {
             if (!first_frame_at) {
                 first_frame_at = std::chrono::steady_clock::now();
@@ -80,9 +86,6 @@ int captureFromCamera(const std::string& camera_id) {
             }
             ++frame_count;
             newest = std::move(*frame);
-        }
-        if (first_frame_at && std::chrono::steady_clock::now() - *first_frame_at >= std::chrono::seconds(1)) {
-            break;
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(5));
     }

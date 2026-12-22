@@ -26,12 +26,27 @@
 
 include_guard(GLOBAL)
 
-set(_vneio_ffmpeg_roots "")
+# find_path/find_library cache their results, so a changed FFMPEG_ROOT would otherwise keep the old install.
+# Forget them whenever the requested root differs from the one they were found with.
+set(_vneio_ffmpeg_requested_root "${FFMPEG_ROOT}|$ENV{FFMPEG_ROOT}")
+if(DEFINED VNEIO_FFMPEG_SEARCHED_ROOT AND NOT VNEIO_FFMPEG_SEARCHED_ROOT STREQUAL _vneio_ffmpeg_requested_root)
+    message(STATUS "VneIo FFmpeg: FFMPEG_ROOT changed; searching again")
+    foreach(_vneio_ffmpeg_cached IN ITEMS INCLUDE_DIR AVFORMAT_LIBRARY AVCODEC_LIBRARY AVUTIL_LIBRARY SWSCALE_LIBRARY
+                                          AVDEVICE_LIBRARY)
+        unset(VNEIO_FFMPEG_${_vneio_ffmpeg_cached} CACHE)
+    endforeach()
+endif()
+set(VNEIO_FFMPEG_SEARCHED_ROOT "${_vneio_ffmpeg_requested_root}" CACHE INTERNAL "FFMPEG_ROOT the FFmpeg search used")
+
+# FFMPEG_ROOT goes in HINTS, which are searched before the system directories, so it wins over a system FFmpeg;
+# the usual install locations below are PATHS, searched after them.
+set(_vneio_ffmpeg_hints "")
 foreach(_vneio_ffmpeg_root IN ITEMS "${FFMPEG_ROOT}" "$ENV{FFMPEG_ROOT}")
     if(_vneio_ffmpeg_root AND EXISTS "${_vneio_ffmpeg_root}")
-        list(APPEND _vneio_ffmpeg_roots "${_vneio_ffmpeg_root}")
+        list(APPEND _vneio_ffmpeg_hints "${_vneio_ffmpeg_root}")
     endif()
 endforeach()
+set(_vneio_ffmpeg_roots "")
 if(WIN32)
     foreach(_vneio_ffmpeg_win_root IN ITEMS "C:/ffmpeg" "C:/tools/ffmpeg" "$ENV{ProgramFiles}/ffmpeg")
         if(_vneio_ffmpeg_win_root AND EXISTS "${_vneio_ffmpeg_win_root}")
@@ -44,15 +59,16 @@ else()
     set(_vneio_ffmpeg_lib_suffixes lib lib64)
 endif()
 
-find_path(VNEIO_FFMPEG_INCLUDE_DIR NAMES libavformat/avformat.h PATHS ${_vneio_ffmpeg_roots} PATH_SUFFIXES include)
+find_path(VNEIO_FFMPEG_INCLUDE_DIR NAMES libavformat/avformat.h HINTS ${_vneio_ffmpeg_hints} PATHS ${_vneio_ffmpeg_roots}
+          PATH_SUFFIXES include)
 
 set(VNEIO_FFMPEG_LIBRARIES "")
 set(_vneio_ffmpeg_libs_ok TRUE)
 set(VNEIO_FFMPEG_HAS_AVDEVICE FALSE)
 foreach(_comp IN ITEMS avformat avcodec avutil swscale avdevice)
     string(TOUPPER "${_comp}" _comp_upper)
-    find_library(VNEIO_FFMPEG_${_comp_upper}_LIBRARY NAMES ${_comp} lib${_comp} PATHS ${_vneio_ffmpeg_roots}
-                 PATH_SUFFIXES ${_vneio_ffmpeg_lib_suffixes})
+    find_library(VNEIO_FFMPEG_${_comp_upper}_LIBRARY NAMES ${_comp} lib${_comp} HINTS ${_vneio_ffmpeg_hints}
+                 PATHS ${_vneio_ffmpeg_roots} PATH_SUFFIXES ${_vneio_ffmpeg_lib_suffixes})
     if(VNEIO_FFMPEG_${_comp_upper}_LIBRARY)
         list(APPEND VNEIO_FFMPEG_LIBRARIES "${VNEIO_FFMPEG_${_comp_upper}_LIBRARY}")
         if(_comp STREQUAL "avdevice")

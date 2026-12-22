@@ -217,7 +217,7 @@ CMake compiles exactly one backend:
 
 Without libavdevice the FFmpeg backend still plays files and uses `ffmpeg_camera_none.cpp`.
 
-**Cameras.** `listCameras()` returns `CameraInfo{id, name}` for a picker, and `openCameraDevice(id)` opens one; `openCamera()` opens the first that works, in list order. The id is backend-specific: a device node (`/dev/video0`) on Linux, the DirectShow name on Windows (or its unique moniker name when two cameras share a name), the `AVCaptureDevice` unique ID on Apple platforms. The FFmpeg backend asks for 640x480 at 30 fps (on Windows MJPEG first, which is light on USB bandwidth) and falls back to the device's own mode, so a camera without that mode still opens. Camera opens skip FFmpeg's long stream analysis, so the first frame arrives within a fraction of a second.
+**Cameras.** `listCameras()` returns `CameraInfo{id, name}` for a picker, and `openCameraDevice(id)` opens one; `openCamera()` opens the first that works, in list order. The id is backend-specific: a device node (`/dev/video0`) on Linux, the DirectShow device's unique moniker name on Windows (stable when an identical camera is plugged in; show `name` to users), the `AVCaptureDevice` unique ID on Apple platforms. The FFmpeg backend asks for 640x480 at 30 fps (on Windows MJPEG first, which is light on USB bandwidth) and falls back to the device's own mode, so a camera without that mode still opens. Camera opens skip FFmpeg's long stream analysis, so the first frame arrives within a fraction of a second.
 
 ```cpp
 auto video = vne::io::video::createVideoSource();

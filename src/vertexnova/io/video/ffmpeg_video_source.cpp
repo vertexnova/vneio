@@ -727,6 +727,10 @@ bool FfmpegVideoSource::openCamera() {
     }
     const std::vector<CameraInfo> cameras = vne::io::video::detail::listCameraDevices();
     if (cameras.empty()) {
+        // An input that cannot enumerate still has a system default to try.
+        if (!input.default_device_id.empty() && openCameraIn(input, input_format, input.default_device_id)) {
+            return true;
+        }
         VNE_LOG_WARN << "FfmpegVideoSource::openCamera: no camera found";
         return false;
     }

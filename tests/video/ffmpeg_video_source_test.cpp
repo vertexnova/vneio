@@ -44,6 +44,7 @@ using vne::io::video::createVideoSource;
 
 constexpr int kFrameSide = 16;
 constexpr int kFrameCount = 300;  // 0.3 s at 1000 fps: more than stream analysis needs, played out quickly
+constexpr double kLastFrameTimestamp = (kFrameCount - 1) / 1000.0;  // frame i is presented at i ms
 
 /** YUV4MPEG2 header and frames: 4:2:0, so 1.5 bytes per pixel, each frame preceded by "FRAME\n". */
 [[nodiscard]] std::string y4mStream(const int frame_count) {
@@ -57,13 +58,18 @@ constexpr int kFrameCount = 300;  // 0.3 s at 1000 fps: more than stream analysi
     return bytes;
 }
 
-/**
- * Accepts one connection on 127.0.0.1, sends @p payload, then keeps the connection open and silent until stop().
- */
+/** What the server does with the connection once the payload is sent. */
+enum class AfterSend {
+    eStayConnectedAndSilent,  //!< like a stalled camera or network stream: the client's next read blocks
+    eHangUp,                  //!< the client reads end of stream
+};
+
+/** Accepts one connection on 127.0.0.1 and sends @p payload, then stays connected or hangs up. */
 class StallingServer {
    public:
-    explicit StallingServer(std::string payload)
-        : payload_(std::move(payload)) {
+    StallingServer(std::string payload, const AfterSend after_send)
+        : payload_(std::move(payload))
+        , after_send_(after_send) {
         listen_fd_ = ::socket(AF_INET, SOCK_STREAM, 0);
         sockaddr_in addr{};
         addr.sin_family = AF_INET;
@@ -93,7 +99,6 @@ class StallingServer {
     StallingServer& operator=(const StallingServer&) = delete;
 
     [[nodiscard]] int port() const noexcept { return port_; }
-    [[nodiscard]] bool hasSentEverything() const noexcept { return is_sent_.load(); }
 
     void stop() {
         {
@@ -128,13 +133,15 @@ class StallingServer {
             }
             offset += static_cast<std::size_t>(sent);
         }
-        is_sent_.store(offset == payload_.size());
-        std::unique_lock<std::mutex> lock(mutex_);
-        cv_.wait(lock, [this]() { return should_stop_; });  // stay connected and silent
+        if (after_send_ == AfterSend::eStayConnectedAndSilent) {
+            std::unique_lock<std::mutex> lock(mutex_);
+            cv_.wait(lock, [this]() { return should_stop_; });
+        }
         ::close(client);
     }
 
     std::string payload_;
+    AfterSend after_send_;
     int listen_fd_ = -1;
     int port_ = 0;
     std::thread thread_;
@@ -142,29 +149,29 @@ class StallingServer {
     std::condition_variable cv_;
     bool should_stop_ = false;
     std::atomic<bool> is_accepted_{false};
-    std::atomic<bool> is_sent_{false};
 };
 
 }  // namespace
 
 TEST(FfmpegVideoSourceTest, CloseInterruptsADecodeThreadBlockedOnAStalledStream) {
-    StallingServer server(y4mStream(kFrameCount));
+    StallingServer server(y4mStream(kFrameCount), AfterSend::eStayConnectedAndSilent);
     ASSERT_GT(server.port(), 0) << "could not listen on 127.0.0.1";
 
     const auto source = createVideoSource();
     ASSERT_TRUE(source->openFile("tcp://127.0.0.1:" + std::to_string(server.port())));
 
-    // Play every frame that was sent; after that the decode thread waits on the silent socket.
+    // Wait for the last frame that was sent (by its timestamp). Having handed it over, the decode thread's next step
+    // is av_read_frame on the silent socket, where it blocks: that is the state close() has to get it out of.
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
-    int frames = 0;
-    while (std::chrono::steady_clock::now() < deadline && !(server.hasSentEverything() && frames > 0)) {
-        if (source->pollFrame()) {
-            ++frames;
+    bool has_last_frame = false;
+    while (!has_last_frame && std::chrono::steady_clock::now() < deadline) {
+        if (const auto frame = source->pollFrame()) {
+            has_last_frame = frame->timestamp_s >= kLastFrameTimestamp - 1e-6;
+        } else {
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
         }
-        std::this_thread::sleep_for(std::chrono::milliseconds(2));
     }
-    ASSERT_GT(frames, 0) << "no frame decoded from the stream";
-    std::this_thread::sleep_for(std::chrono::milliseconds(600));  // > 0.3 s of media: the stream has run dry
+    ASSERT_TRUE(has_last_frame) << "the stream's last frame never arrived";
 
     // close() runs on a helper thread so that a regression fails the test instead of hanging it: if close() is
     // still waiting after the bound, the server hangs up, which unblocks the read, and the thread can be joined.
@@ -181,16 +188,11 @@ TEST(FfmpegVideoSourceTest, CloseInterruptsADecodeThreadBlockedOnAStalledStream)
     EXPECT_FALSE(source->isOpen());
 }
 
-TEST(FfmpegVideoSourceTest, ANetworkStreamThatNeverStartsFailsToOpen) {
-    // The server sends nothing and then hangs up: the open fails instead of blocking.
-    StallingServer server("");
+TEST(FfmpegVideoSourceTest, ANetworkStreamThatEndsBeforeItStartsFailsToOpen) {
+    // The server accepts and hangs up without sending a byte: the open fails instead of waiting for data.
+    StallingServer server("", AfterSend::eHangUp);
     ASSERT_GT(server.port(), 0);
-    std::thread hang_up([&server]() {
-        std::this_thread::sleep_for(std::chrono::milliseconds(200));
-        server.stop();
-    });
     const auto source = createVideoSource();
     EXPECT_FALSE(source->openFile("tcp://127.0.0.1:" + std::to_string(server.port())));
     EXPECT_FALSE(source->isOpen());
-    hang_up.join();
 }

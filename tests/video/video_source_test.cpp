@@ -21,6 +21,7 @@
 #include <cstdint>
 #include <set>
 #include <string>
+#include <vector>
 
 #include <gtest/gtest.h>
 
@@ -88,15 +89,19 @@ TEST(VideoSourceTest, FactoryEachCallReturnsAnIndependentSource) {
 
 TEST(VideoSourceTest, ListedCamerasHaveUniqueNonEmptyIdsAndNames) {
     const auto source = createVideoSource();
-    const auto cameras = source->listCameras();  // may be empty: no camera, or a backend that cannot enumerate
-    std::set<std::string> ids;
-    for (const CameraInfo& camera : cameras) {
-        EXPECT_FALSE(camera.id.empty());
-        EXPECT_FALSE(camera.name.empty()) << camera.id;
-        EXPECT_TRUE(ids.insert(camera.id).second) << "duplicate camera id " << camera.id;
-    }
+    // Checked per listing: a camera may be plugged in or out between two calls, so their sizes may differ.
+    const auto expect_well_formed = [](const std::vector<CameraInfo>& cameras, const char* which) {
+        std::set<std::string> ids;
+        for (const CameraInfo& camera : cameras) {
+            EXPECT_FALSE(camera.id.empty()) << which;
+            EXPECT_FALSE(camera.name.empty()) << which << ": " << camera.id;
+            EXPECT_TRUE(ids.insert(camera.id).second) << which << ": duplicate camera id " << camera.id;
+        }
+    };
+    expect_well_formed(source->listCameras(), "first listing");  // may be empty: no camera, or not enumerable
     EXPECT_FALSE(source->isOpen()) << "listing opens nothing";
-    EXPECT_EQ(source->listCameras().size(), cameras.size()) << "listing twice gives the same cameras";
+    expect_well_formed(source->listCameras(), "second listing");
+    EXPECT_FALSE(source->isOpen());
 }
 
 TEST(VideoSourceTest, AnUnknownCameraFailsQuicklyAndLeavesTheSourceClosed) {

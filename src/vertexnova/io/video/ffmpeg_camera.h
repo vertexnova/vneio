@@ -38,6 +38,11 @@ struct CameraInput {
      */
     std::vector<AvOptionList> modes;
     AvOptionList live_options;  //!< Added to every camera open (low-latency and buffer settings).
+    /**
+     * Device openCamera() tries when listCameraDevices() is empty because the input cannot enumerate devices
+     * (FFmpeg's avfoundation input: "0", the system default). Empty for inputs that list their devices.
+     */
+    std::string default_device_id;
 };
 
 /** @brief Registers libavdevice's input devices (a no-op without libavdevice). Call before opening a camera. */
@@ -46,7 +51,10 @@ void registerCameraDevices();
 /** @brief This platform's camera input; input_format is empty when the build has no camera support. */
 [[nodiscard]] CameraInput cameraInput();
 
-/** @brief The cameras present now, in the order openCamera() tries them. Opens nothing for capture. */
+/**
+ * @brief The cameras present now, in the order openCamera() tries them. Opens nothing for capture. Empty when there
+ *        are none, or when the input cannot enumerate (see CameraInput::default_device_id).
+ */
 [[nodiscard]] std::vector<CameraInfo> listCameraDevices();
 
 /** @brief The URL that avformat_open_input takes for the camera @p camera_id (a CameraInfo::id). */

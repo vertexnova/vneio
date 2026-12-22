@@ -122,20 +122,29 @@ using vne::io::video::VideoFrame;
 }
 
 /**
- * Video capture devices, the system default first. Built-in cameras are always found; external ones (USB, Continuity)
- * from macOS 14 / iOS 17. The default device is added if discovery missed it, so older systems still list one.
+ * Video capture devices, the system default first. From macOS 14 / iOS 17 a discovery session finds built-in and
+ * external (USB, Continuity) cameras. Older systems have no external device type usable on every Apple platform
+ * (AVCaptureDeviceTypeExternalUnknown is macOS-only), so there the older device list is used, which includes
+ * external cameras too.
  */
 [[nodiscard]] NSArray<AVCaptureDevice*>* videoCaptureDevices() {
-    NSMutableArray<AVCaptureDeviceType>* types =
-        [NSMutableArray arrayWithObject:AVCaptureDeviceTypeBuiltInWideAngleCamera];
+    NSMutableArray<AVCaptureDevice*>* devices = nil;
     if (@available(macOS 14.0, iOS 17.0, *)) {
-        [types addObject:AVCaptureDeviceTypeExternal];
+        NSArray<AVCaptureDeviceType>* types =
+            @[ AVCaptureDeviceTypeBuiltInWideAngleCamera, AVCaptureDeviceTypeExternal ];
+        AVCaptureDeviceDiscoverySession* discovery =
+            [AVCaptureDeviceDiscoverySession discoverySessionWithDeviceTypes:types
+                                                                   mediaType:AVMediaTypeVideo
+                                                                    position:AVCaptureDevicePositionUnspecified];
+        devices = [NSMutableArray arrayWithArray:discovery.devices];
+    } else {
+        // Deprecated since macOS 10.15 / iOS 10 in favour of the discovery session, but the only call that lists
+        // external cameras on both platforms before macOS 14 / iOS 17.
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+        devices = [NSMutableArray arrayWithArray:[AVCaptureDevice devicesWithMediaType:AVMediaTypeVideo]];
+#pragma clang diagnostic pop
     }
-    AVCaptureDeviceDiscoverySession* discovery =
-        [AVCaptureDeviceDiscoverySession discoverySessionWithDeviceTypes:types
-                                                               mediaType:AVMediaTypeVideo
-                                                                position:AVCaptureDevicePositionUnspecified];
-    NSMutableArray<AVCaptureDevice*>* devices = [NSMutableArray arrayWithArray:discovery.devices];
     AVCaptureDevice* default_device = [AVCaptureDevice defaultDeviceWithMediaType:AVMediaTypeVideo];
     if (default_device != nil) {
         [devices removeObject:default_device];
