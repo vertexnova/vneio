@@ -67,6 +67,7 @@ All bash build scripts share these options:
 | `--library-only` | No tests and no examples |
 | `--no-mesh` | Skip the mesh component (no Assimp) |
 | `--with-video` | Build the video component (backend chosen by CMake) |
+| `--ffmpeg-root DIR` | `build_windows.py` only: FFmpeg install for the video component (implies `--with-video`) |
 | `--with-usd` | USD import (needs mesh and network at first configure) |
 | `-D<var>=<val>` | Any other CMake cache entry, e.g. `-DVNEIO_BUILD_FONT=OFF` or `-DFFMPEG_ROOT=/opt/ffmpeg` |
 | `-h` | Help (exit 0); a bad option prints the help and exits 1 |
@@ -148,7 +149,13 @@ not supported: `--with-tests`, `-a test` and `--dev` without `--no-tests` are re
 ./scripts/build_windows.sh -t Release -a configure_and_build --with-tests
 python scripts/build_windows.py -t Debug --dev
 python scripts/build_windows.py -t Release -D VNEIO_BUILD_FONT=OFF
+# Video (files + DirectShow cameras) with an FFmpeg shared build, e.g. an LGPL "win64-lgpl-shared" zip:
+python scripts/build_windows.py -t Release --dev -l shared --ffmpeg-root C:/ffmpeg/ffmpeg-n8.1-latest-win64-lgpl-shared-8.1
 ```
+
+`--ffmpeg-root DIR` points CMake at an FFmpeg install with `bin/`, `include/` and `lib/` and implies
+`--with-video`. The FFmpeg DLLs are copied next to `TestVneIo.exe` and the examples after each build, and
+installed with vneio, so nothing needs FFmpeg on `PATH`.
 
 Does not hardcode a Visual Studio year: CMake picks the newest installed Visual Studio, and
 a non-VS `CMAKE_GENERATOR` is cleared when passing `-A x64`. The Python script also accepts

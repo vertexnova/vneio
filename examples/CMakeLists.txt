@@ -39,6 +39,9 @@ function(vne_add_example target_name)
         "VNEIO_TEST_OUTPUT_DIR=\"${VNEIO_TEST_OUTPUT_DIR}\""
     )
     set_target_properties(${target_name} PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin/examples")
+    if(TARGET vneio_video AND COMMAND vneio_stage_ffmpeg_runtime)
+        vneio_stage_ffmpeg_runtime(${target_name})  # Windows: the FFmpeg DLLs next to the example
+    endif()
 endfunction()
 
 vne_add_example(01_LibraryInfo 01_library_info.cpp)

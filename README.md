@@ -31,7 +31,7 @@ It is independent of **vnescene**, **vnemath**, and **vneevents**. **vnelogging*
 - **Image** - `loadImage()`, `loadImageRgba8()` and `saveImage()` wrap [stb_image](https://github.com/nothings/stb); PNG, JPG, BMP, TGA, HDR. `Image` provides resize, flip, channel conversion and raw pixel access for GPU upload; `StbImageLoader` adapts loading for `AssetIO`.
 - **Volume** - `loadVolume()` reads NRRD (through [Teem NrrdIO](https://teem.sourceforge.net/nrrd/lib.html)), MetaImage, `.tar`/`.tar.gz` slice stacks and `.bin-gz` dense grids with full spatial metadata (dims, spacing, origin, direction matrix, pixel type); `loadNrrd()`, `loadMhd()`, `loadTarSliceVolume()` and `loadGzipFlatVolume()` read one format each. `exportNrrd()` and `exportMhd()` write volumes; `VolumeFileLoader` adapts loading for `AssetIO`.
 - **Font** - `vne::io::font` (`VNEIO_BUILD_FONT`, on by default): `loadMsdfAtlas` reads the JSON + PNG pair written by [msdf-atlas-gen](https://github.com/Chlumsky/msdf-atlas-gen) (glyph metrics, kerning, bottom- or top-origin atlases, all validated), and `generateSdfAtlas()` rasterizes a TTF/OTF into a signed-distance-field atlas with stb_truetype. **Trusted fonts only** for the generator: stb_truetype does no range checking of the font's internal offsets.
-- **Video** - `vne::io::video` (`VNEIO_BUILD_VIDEO`, **off** by default): `IVideoSource` decodes a file or captures the default camera into RGBA frames. One backend per build, chosen by CMake: AVFoundation (Apple), the HTML video element (Emscripten), or FFmpeg (elsewhere, when found; LGPL, link dynamically).
+- **Video** - `vne::io::video` (`VNEIO_BUILD_VIDEO`: **on** in local dev builds, **off** for consumers and CI): `IVideoSource` decodes a file or captures a camera into RGBA frames, and lists the cameras for a picker (`listCameras()`, `openCameraDevice(id)`). One backend per build, chosen by CMake: AVFoundation (Apple), the HTML video element (Emscripten), or FFmpeg on Linux (V4L2 cameras) and Windows (DirectShow cameras; `FFMPEG_ROOT`, DLLs staged automatically). FFmpeg is LGPL: link it dynamically.
 - **Helpers** - `Image::convertChannels`, `volume_utils.h` (value range, windowing to 8 bits, `.tar`/`.tar.gz` lookup, Stanford CThead / MRbrain / BrainWeb layouts) and `mesh_utils.h` (crease-angle normal smoothing, split by material, bounds), so applications do not each re-implement them.
 - **Hostile input** - Volume headers and archives are checked before anything is allocated (overflow-safe size products, a 4 GiB cap, sidecar files must stay beside the header, decompression is bounded).
 - **Unified registry** - `AssetIO` registers any combination of loaders and routes `LoadRequest` by asset type and file extension.
@@ -142,13 +142,13 @@ Details, the CI helpers and the tools are in [scripts/README.md](scripts/README.
 | `VNEIO_BUILD_MESH` | `ON` | Build mesh component (requires Assimp) |
 | `VNEIO_BUILD_IMAGE` | `ON` | Build image + volume component (stb_image + NrrdIO) |
 | `VNEIO_BUILD_FONT` | `ON` | Build the font component (needs the image component) |
-| `VNEIO_BUILD_VIDEO` | `OFF` | Build the video component (needs a platform backend, see below) |
+| `VNEIO_BUILD_VIDEO` | `ON` in dev builds, else `OFF` | Build the video component (needs a platform backend, see below; falls back to the null backend) |
 | `VNEIO_VIDEO_BACKEND` | `auto` | `auto`, `ffmpeg`, `avfoundation`, `web` or `null`. `auto` = AVFoundation on Apple, web on Emscripten, FFmpeg if found elsewhere, else null. `FFMPEG_ROOT` selects an FFmpeg install |
-| `VNEIO_BUILD_USD` | `OFF` | USD import (`.usd/.usda/.usdc/.usdz`) via Assimp + tinyusdz; needs network at first configure |
+| `VNEIO_BUILD_USD` | `ON` in dev builds, else `OFF` | USD import (`.usd/.usda/.usdc/.usdz`) via Assimp + tinyusdz; needs network at first configure |
 | `VNEIO_SKIP_INSTALL` | `OFF` | Generate no install rules (also for the internal deps vneio adds) |
 | `VNEIO_BUILD_TESTS` | `OFF` | Build unit tests (GoogleTest) |
 | `VNEIO_BUILD_EXAMPLES` | `OFF` | Build headless example programs |
-| `VNEIO_DEV` | `ON` (top-level) | Dev preset: tests and examples ON |
+| `VNEIO_DEV` | `ON` (top-level) | Dev preset: tests and examples ON; with `VNEIO_CI=OFF` it also makes video and USD default to ON (defaults only: an existing cache value or `-D` wins, so either can be switched off) |
 | `VNEIO_CI` | `OFF` | CI preset: tests ON, examples OFF |
 | `VNEIO_LIB_TYPE` | `static` | Library type: `static` or `shared` |
 | `VNEIO_BUILD_DOCS` | `OFF` | Add the `vneio_doc_doxygen` target (API docs; top-level only). `scripts/tools/generate-docs.sh` uses it |
@@ -257,6 +257,10 @@ void update() {
         // frame->width, frame->height, frame->rgba, frame->timestamp_s
     }
 }
+
+// Cameras: list them for a picker, then open one (or openCamera() for the first that works).
+for (const auto& camera : video->listCameras()) { /* camera.name, camera.id */ }
+video->openCameraDevice(chosen_id);
 ```
 
 ### Unified registry

@@ -26,6 +26,7 @@
 #include "vertexnova/io/volume/volume_format.h"
 
 #include <cstdint>
+#include <cstring>
 #include <fstream>
 #include <string>
 #include <string_view>
@@ -45,7 +46,6 @@ using vne::io::test::gzipStored;
 using vne::io::test::kAllPixelTypes;
 using vne::io::test::kFlat;
 using vne::io::test::kTar;
-using vne::io::test::kTarFrom3;
 using vne::io::test::loadInto;
 using vne::io::test::mutateBytes;
 using vne::io::test::Rng;
@@ -89,14 +89,16 @@ TEST_F(VolumeFileLoaderTest, PartialDenseGridHintsMergeWithTheDetectedLayout) {
     if (!vne::io::compression::gzipSupported()) {
         GTEST_SKIP() << "built without zlib";
     }
+    // The payload is 64 bytes, detected as 4 x 4 x 4. Width 2 and depth 8 differ from that, so the result shows the
+    // hints were kept and only the height (64 / (2 * 8) = 4) was derived.
     VolumeLoadHints hints;
-    hints.flat.width = 4;
-    hints.flat.depth = 4;  // height left to detection
+    hints.flat.width = 2;
+    hints.flat.depth = 8;
     Volume v;
     ASSERT_TRUE(loadInto(loadVolume(kFlat, hints), v));
-    EXPECT_EQ(v.dims[0], 4);
+    EXPECT_EQ(v.dims[0], 2);
     EXPECT_EQ(v.dims[1], 4);
-    EXPECT_EQ(v.dims[2], 4);
+    EXPECT_EQ(v.dims[2], 8);
 }
 
 TEST_F(VolumeFileLoaderTest, AFullTarLayoutHintIsUsedAsGiven) {
@@ -130,12 +132,22 @@ TEST_F(VolumeFileLoaderTest, PartialTarHintsAreCompletedFromTheArchive) {
     EXPECT_FLOAT_EQ(v.spacing[0], 0.5f);
     EXPECT_FLOAT_EQ(v.spacing[2], 4.0f);
 
-    // A first slice number that is given wins over the detected one.
+    // A first slice number that is given wins over the detected one (1): slices s3 and s4, whose first voxels are
+    // 200 and 300 (big-endian 16-bit in the archive, native order once loaded).
     VolumeLoadHints from_three;
     from_three.tar_slice.first_slice_index = 3;
+    from_three.tar_slice.depth = 2;
     Volume w;
-    ASSERT_TRUE(loadInto(loadVolume(kTarFrom3, from_three), w));
-    EXPECT_EQ(w.dims[2], 4);
+    ASSERT_TRUE(loadInto(loadVolume(kTar, from_three), w));
+    EXPECT_EQ(w.dims[2], 2);
+    ASSERT_EQ(w.pixel_type, VolumePixelType::eUint16);
+    ASSERT_GE(w.data.size(), 4U * 4U * 2U * 2U);
+    std::uint16_t first_voxel = 0;
+    std::uint16_t second_slice_voxel = 0;
+    std::memcpy(&first_voxel, w.data.data(), sizeof(first_voxel));
+    std::memcpy(&second_slice_voxel, w.data.data() + 4U * 4U * 2U, sizeof(second_slice_voxel));
+    EXPECT_EQ(first_voxel, 200U);
+    EXPECT_EQ(second_slice_voxel, 300U);
 }
 
 TEST_F(VolumeFileLoaderTest, TarHintsThatMatchNothingFailWithTheRightCode) {

@@ -441,15 +441,18 @@ TEST_F(AssimpLoaderTest, NormalizeToUnitSphereCentresAndScalesToTheTargetRadius)
     Mesh mesh;
     ASSERT_TRUE(loadInto(loadMesh(file, options), mesh));
     const Extent e = measure(mesh);
-    EXPECT_NEAR(e.half_diagonal, 2.0f * 0.5f, 1e-3f) << "bounding-sphere radius = target radius x fill";
+    constexpr float kExpectedRadius = 1.0f;  // target radius 2 x fill 0.5
+    EXPECT_NEAR(e.half_diagonal, kExpectedRadius, 1e-3f) << "bounding-sphere radius = target radius x fill";
     for (const float c : e.centre) {
         EXPECT_NEAR(c, 0.0f, 1e-3f);
     }
     // The cached bounds follow the scaled vertices.
-    EXPECT_NEAR(0.5f * (mesh.aabb_min[0] + mesh.aabb_max[0]), 0.0f, 1e-3f);
-    EXPECT_NEAR(mesh.aabb_max[0] - mesh.aabb_min[0],
-                e.half_diagonal * 2.0f * (20.0f / std::sqrt(20.0f * 20.0f + 30.0f * 30.0f)),
-                1e-2f);
+    // The triangle is 20 wide in x and 30 in y, so x takes 20 / |(20, 30)| of the bounding-sphere diameter.
+    const float bounds_centre_x = 0.5f * (mesh.aabb_min[0] + mesh.aabb_max[0]);
+    const float bounds_width_x = mesh.aabb_max[0] - mesh.aabb_min[0];
+    const float expected_width_x = 2.0f * e.half_diagonal * (20.0f / std::sqrt(20.0f * 20.0f + 30.0f * 30.0f));
+    EXPECT_NEAR(bounds_centre_x, 0.0f, 1e-3f);
+    EXPECT_NEAR(bounds_width_x, expected_width_x, 1e-2f);
 }
 
 TEST_F(AssimpLoaderTest, ANormalizeFillOutsideZeroToOneFallsBackToTheDefault) {
@@ -465,16 +468,17 @@ TEST_F(AssimpLoaderTest, ANormalizeFillOutsideZeroToOneFallsBackToTheDefault) {
 }
 
 TEST_F(AssimpLoaderTest, ADegenerateMeshIsLeftAloneByNormalisation) {
-    // Three identical points have no extent to scale; the mesh still loads, unscaled.
+    // Three identical points have no extent to scale: the mesh loads, and its vertices are not moved or scaled.
     const std::string file = write("point.obj", "v 5 5 5\nv 5 5 5\nv 5 5 5\nf 1 2 3\n");
     MeshLoadOptions options;
     options.normalize_to_unit_sphere = true;
-    const auto result = loadMesh(file, options);
-    if (result.ok()) {
-        EXPECT_NEAR(measure(result.value).half_diagonal, 0.0f, 1e-6f);
-        EXPECT_NEAR(result->vertices[0].position[0], 5.0f, 1e-4f);
-    } else {
-        EXPECT_EQ(result.status.code, ErrorCode::eDataCorrupt) << "or Assimp refused the degenerate triangle";
+    Mesh mesh;
+    ASSERT_TRUE(loadInto(loadMesh(file, options), mesh));
+    ASSERT_FALSE(mesh.vertices.empty());
+    for (const auto& v : mesh.vertices) {
+        EXPECT_FLOAT_EQ(v.position[0], 5.0f);
+        EXPECT_FLOAT_EQ(v.position[1], 5.0f);
+        EXPECT_FLOAT_EQ(v.position[2], 5.0f);
     }
 }
 

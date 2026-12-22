@@ -14,7 +14,8 @@
  * @brief Video files and cameras as RGBA frames: VideoFrame, IVideoSource and the factory for this build's backend.
  *
  * The backend is chosen by CMake (VNEIO_VIDEO_BACKEND): AVFoundation on Apple platforms, the HTML video element
- * under Emscripten, FFmpeg elsewhere when it is found, otherwise a source that always fails to open.
+ * under Emscripten, FFmpeg elsewhere when it is found (cameras through V4L2 on Linux and DirectShow on Windows),
+ * otherwise a source that always fails to open.
  */
 
 #include "vertexnova/io/export.h"
@@ -51,6 +52,18 @@ struct VideoFrame {
 };
 
 /**
+ * @brief A camera the backend can open, as listed by IVideoSource::listCameras().
+ *
+ * @c id is what openCameraDevice() takes. It is backend-specific and stable while the device stays plugged in:
+ * a device node such as "/dev/video0" on Linux, the DirectShow device's unique moniker name on Windows, and the
+ * AVCaptureDevice unique ID on Apple platforms. Show CameraInfo::name to users, not the id.
+ */
+struct CameraInfo {
+    std::string id;    //!< Pass to openCameraDevice().
+    std::string name;  //!< Human-readable name for a picker, e.g. "Integrated Camera".
+};
+
+/**
  * @class IVideoSource
  * @brief Decodes a local video file or captures the default camera, and hands out the newest frame on request.
  *
@@ -66,8 +79,22 @@ class VNEIO_API IVideoSource {
 
     /** @brief Opens a local video file and starts playing. @return false on failure (the reason is logged). */
     [[nodiscard]] virtual bool openFile(const std::string& path) = 0;
-    /** @brief Opens the default camera and starts capturing. @return false if denied or unavailable. */
+    /**
+     * @brief Opens the first camera that works, in listCameras() order, and starts capturing.
+     * @return false if no camera is present, access is denied, or none of them opens.
+     */
     [[nodiscard]] virtual bool openCamera() = 0;
+    /**
+     * @brief Opens the camera @p camera_id (a CameraInfo::id) and starts capturing.
+     * @return false if the id is unknown, access is denied, or the device cannot be opened.
+     */
+    [[nodiscard]] virtual bool openCameraDevice(const std::string& camera_id) = 0;
+    /**
+     * @brief The cameras this backend can open, in the order openCamera() tries them. Empty when there are none
+     *        or the backend cannot enumerate (the web backend asks the browser for its default camera instead).
+     * @note Does not open anything and needs no open source; may take a moment while the OS enumerates devices.
+     */
+    [[nodiscard]] virtual std::vector<CameraInfo> listCameras() = 0;
     /** @brief Stops decoding or capture and releases all resources. Safe to call when nothing is open. */
     virtual void close() = 0;
 

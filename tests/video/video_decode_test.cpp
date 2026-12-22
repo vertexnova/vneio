@@ -198,6 +198,23 @@ TEST(VideoDecodeTest, CloseThenReopenWorks) {
     source->close();  // again: harmless
 }
 
+TEST(VideoDecodeTest, CloseWhilePlayingOrPausedReturnsPromptly) {
+    for (const bool is_paused : {false, true}) {
+        const auto source = createVideoSource();
+        ASSERT_TRUE(source->openFile(kClip));
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));  // let decoding get under way
+        if (is_paused) {
+            source->pause();
+        }
+        const auto start = std::chrono::steady_clock::now();
+        source->close();
+        EXPECT_LT(std::chrono::steady_clock::now() - start, std::chrono::milliseconds(500))
+            << (is_paused ? "paused" : "playing");
+        EXPECT_FALSE(source->isOpen());
+        EXPECT_FALSE(source->isPlaying());
+    }
+}
+
 TEST(VideoDecodeTest, OpeningAnotherFileReplacesTheFirst) {
     const auto source = createVideoSource();
     ASSERT_TRUE(source->openFile(kClip));

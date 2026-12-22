@@ -232,6 +232,24 @@ jobs:
       warnings_as_errors: true
     secrets: inherit
 
+  build-windows-video:
+    name: "Build+Test / Windows (video via FFmpeg, shared)"
+    needs: [detect-release, pre-checks-gate]
+    if: needs.pre-checks-gate.result == 'success' && needs.detect-release.outputs.is_release != 'true'
+    uses: ./.github/workflows/build-reusable.yml
+    with:
+      runner:             windows-latest
+      c_compiler:         ""
+      cpp_compiler:       ""
+      platform:           windows-video
+      build_type:         Release
+      lib_type:           shared
+      enable_coverage:    false
+      warnings_as_errors: true
+      install_ffmpeg:     true
+      extra_cmake_flags:  "-DENABLE_IPO=OFF -DVNEIO_BUILD_VIDEO=ON -DVNEIO_VIDEO_BACKEND=ffmpeg"
+    secrets: inherit
+
   build-web:
     name: "Build / Web (Emscripten)"
     needs: [detect-release, pre-checks-gate]
@@ -523,6 +541,7 @@ jobs:
       - build-linux-asan
       - build-macos
       - build-windows
+      - build-windows-video
       - build-web
       - build-ios
       - build-android
@@ -543,6 +562,7 @@ jobs:
             "build-linux-asan=${{ needs.build-linux-asan.result }}"
             "build-macos=${{ needs.build-macos.result }}"
             "build-windows=${{ needs.build-windows.result }}"
+            "build-windows-video=${{ needs.build-windows-video.result }}"
             "build-web=${{ needs.build-web.result }}"
             "build-ios=${{ needs.build-ios.result }}"
             "build-android=${{ needs.build-android.result }}"
@@ -579,6 +599,7 @@ jobs:
           echo "| build-linux-asan | ${{ needs.build-linux-asan.result }} |" >> "$GITHUB_STEP_SUMMARY"
           echo "| build-macos | ${{ needs.build-macos.result }} |" >> "$GITHUB_STEP_SUMMARY"
           echo "| build-windows | ${{ needs.build-windows.result }} |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| build-windows-video | ${{ needs.build-windows-video.result }} |" >> "$GITHUB_STEP_SUMMARY"
           echo "| build-web | ${{ needs.build-web.result }} |" >> "$GITHUB_STEP_SUMMARY"
           echo "| build-ios | ${{ needs.build-ios.result }} |" >> "$GITHUB_STEP_SUMMARY"
           echo "| build-android | ${{ needs.build-android.result }} |" >> "$GITHUB_STEP_SUMMARY"

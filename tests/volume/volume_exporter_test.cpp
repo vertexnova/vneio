@@ -334,8 +334,11 @@ TEST_F(VolumeExporterTest, EveryPixelTypeAndExportModeRoundTripsRandomGeometry) 
 // ---- Failure paths ----------------------------------------------------------------------------------------------
 
 TEST_F(VolumeExporterTest, VolumesThatCannotBeWrittenAreRejectedBeforeAnyFileExists) {
+    // A well-formed three-component volume, so only the component count can be what is refused.
     Volume vector_voxels = smallVolume();
     vector_voxels.components = 3;
+    vector_voxels.data.resize(vector_voxels.byteCount());
+    ASSERT_FALSE(vector_voxels.isEmpty());
     Volume unknown_type = smallVolume();
     unknown_type.pixel_type = VolumePixelType::eUnknown;
     unknown_type.data.clear();

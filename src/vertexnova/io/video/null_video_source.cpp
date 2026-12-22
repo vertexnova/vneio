@@ -35,6 +35,12 @@ class NullVideoSource final : public IVideoSource {
         VNE_LOG_WARN << "NullVideoSource::openCamera: this build of VneIo has no video backend";
         return false;
     }
+    [[nodiscard]] bool openCameraDevice(const std::string& camera_id) override {
+        VNE_LOG_WARN << "NullVideoSource::openCameraDevice: this build of VneIo has no video backend ('" << camera_id
+                     << "')";
+        return false;
+    }
+    [[nodiscard]] std::vector<vne::io::video::CameraInfo> listCameras() override { return {}; }
     void close() override {}
     void play() override {}
     void pause() override {}

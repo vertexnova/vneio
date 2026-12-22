@@ -48,7 +48,7 @@ Executables are written to **`build/bin/examples/`** (the exact path depends on 
 | 07 | [`07_volume_windowing.cpp`](07_volume_windowing.cpp) | `07_VolumeWindowing` | `computeValueRange`, `autoWindowToUint8`; mid-slices and a maximum-intensity projection as PNG |
 | 08 | [`08_mesh_processing.cpp`](08_mesh_processing.cpp) | `08_MeshProcessing` | Crease-angle `smoothNormals`, `extractMaterial` / `excludeMaterials`, `exportObj`, smoothing on load |
 | 09 | [`09_font_atlas.cpp`](09_font_atlas.cpp) | `09_FontAtlas` | `generateSdfAtlasFromFile` (trusted fonts only) and `loadMsdfAtlas`; glyph and kerning lookup |
-| 10 | [`10_video_frames.cpp`](10_video_frames.cpp) | `10_VideoFrames` | `createVideoSource`, polling frames, saving the first one as PNG |
+| 10 | [`10_video_frames.cpp`](10_video_frames.cpp) | `10_VideoFrames` | `createVideoSource`, polling frames, saving the first one as PNG; `--list-cameras` prints the cameras, `--camera [id]` saves a camera frame |
 
 ## Common helpers (`common/`)
 

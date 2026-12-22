@@ -277,6 +277,8 @@ def main():
     parser.add_argument("--library-only", action="store_true", help="Library only (no tests or examples)")
     parser.add_argument("--no-mesh", action="store_true", help="Skip the mesh component (no Assimp)")
     parser.add_argument("--with-video", action="store_true", help="Build the video component")
+    parser.add_argument("--ffmpeg-root", metavar="DIR",
+                        help="FFmpeg shared build (bin/, include/, lib/) for the video component; implies --with-video")
     parser.add_argument("--with-usd", action="store_true", help="Enable USD import (needs mesh)")
     parser.add_argument("-D", dest="cmake_defs", action="append", default=[], metavar="VAR=VALUE",
                         help="Extra CMake cache entry, e.g. -D VNEIO_BUILD_FONT=OFF (repeatable)")
@@ -293,9 +295,27 @@ def main():
     config.with_tests = args.with_tests
     config.with_examples = args.with_examples
     config.with_mesh = not args.no_mesh
-    config.with_video = args.with_video
+    config.with_video = args.with_video or bool(args.ffmpeg_root)
     config.with_usd = args.with_usd
     config.extra_cmake_args = [f"-D{d}" for d in args.cmake_defs]
+    if args.ffmpeg_root:
+        # A later -D FFMPEG_ROOT=... overrides --ffmpeg-root, so check the root CMake will actually use.
+        effective_root = args.ffmpeg_root
+        root_source = "--ffmpeg-root"
+        for arg in config.extra_cmake_args:
+            match = re.match(r"-DFFMPEG_ROOT(?::\w+)?=(.*)$", arg)
+            if match:
+                effective_root = match.group(1)
+                root_source = "-D FFMPEG_ROOT"
+        ffmpeg_root = Path(effective_root).resolve()
+        if not (ffmpeg_root / "include" / "libavformat" / "avformat.h").exists():
+            parser.error(f"FFmpeg root {ffmpeg_root} (from {root_source}): no include/libavformat/avformat.h there")
+        # Before the -D entries, so an explicit -D still wins. Asking for the ffmpeg backend makes CMake stop with an
+        # error when the install is incomplete, instead of quietly building the null backend.
+        config.extra_cmake_args[:0] = [
+            f"-DFFMPEG_ROOT={Path(args.ffmpeg_root).resolve().as_posix()}",
+            "-DVNEIO_VIDEO_BACKEND=ffmpeg",
+        ]
     config.jobs = args.jobs
     config.clean_build = args.clean
     config.interactive = args.interactive

@@ -203,7 +203,37 @@ Offline MSDF generation and text layout are not part of vneio.
 
 ### Video component (`vne::io::video`, `VNEIO_BUILD_VIDEO`)
 
-`IVideoSource` opens a file or the default camera and delivers RGBA8 `VideoFrame`s (top row first, with `timestamp_s`) through a non-blocking `pollFrame()`. `createVideoSource()` returns this build's backend, named by `videoBackendName()`. CMake compiles exactly one backend: AVFoundation (Apple), the HTML video element (Emscripten), FFmpeg (elsewhere, when found; camera capture through DirectShow or V4L2 where libavdevice exists) or a null source that fails every open. Frames are capped at 16384 per side, the decode thread is joined by `close()` and the destructor, and no exception leaves the API. FFmpeg is LGPL: link it dynamically.
+`IVideoSource` opens a file or a camera and delivers RGBA8 `VideoFrame`s (top row first, with `timestamp_s`) through a non-blocking `pollFrame()`. `createVideoSource()` returns this build's backend, named by `videoBackendName()`. Frames are capped at 16384 per side, the decode thread is joined by `close()` and the destructor, and no exception leaves the API.
+
+CMake compiles exactly one backend:
+
+| Platform | Backend | Files | Cameras |
+|----------|---------|-------|---------|
+| Linux | FFmpeg | `ffmpeg_video_source.cpp` + `ffmpeg_camera_v4l2.cpp` | V4L2: every `/dev/videoN` that captures video (metadata and IR nodes are skipped) |
+| Windows | FFmpeg | `ffmpeg_video_source.cpp` + `ffmpeg_camera_dshow.cpp` | DirectShow video inputs |
+| macOS, iOS | AVFoundation | `avfoundation_video_source.mm` | Built-in cameras; USB and Continuity cameras from macOS 14 / iOS 17 |
+| Web (Emscripten) | HTML video element | `web_video_source.cpp` | The browser's default camera (`getUserMedia`); no listing |
+| Anything else, or FFmpeg not found | null | `null_video_backend.cpp` | None |
+
+Without libavdevice the FFmpeg backend still plays files and uses `ffmpeg_camera_none.cpp`.
+
+**Cameras.** `listCameras()` returns `CameraInfo{id, name}` for a picker, and `openCameraDevice(id)` opens one; `openCamera()` opens the first that works, in list order. The one exception is the FFmpeg backend on Apple platforms, whose avfoundation input cannot enumerate devices: `listCameras()` is empty there, yet `openCamera()` still tries device index `0`, so an empty list does not mean opening a camera is impossible. The id is backend-specific: a device node (`/dev/video0`) on Linux; on Windows the DirectShow device's moniker name with each `:` replaced by `_` (stable when an identical camera is plugged in), or, when a device has no usable moniker, its friendly name (identical cameras without a moniker then share one list entry); the `AVCaptureDevice` unique ID on Apple platforms. Show `name` to users, not the id. The FFmpeg backend asks for 640x480 at 30 fps (on Windows MJPEG first, which is light on USB bandwidth) and falls back to the device's own mode, so a camera without that mode still opens. Camera opens skip FFmpeg's long stream analysis to start capturing sooner; no first-frame latency is guaranteed.
+
+```cpp
+auto video = vne::io::video::createVideoSource();
+for (const auto& camera : video->listCameras()) {
+    std::cout << camera.name << " (" << camera.id << ")\n";
+}
+if (!video->openCameraDevice(chosen_id)) { /* fall back to video->openCamera() or a file */ }
+```
+
+**Shutdown.** `close()` returns promptly even when the input has stalled (an unplugged camera, a network stream that stopped sending): the FFmpeg backend's I/O is interruptible, and `close()` raises the interrupt before it joins the decode thread.
+
+**FFmpeg on Windows.** Point CMake at an FFmpeg shared build with `FFMPEG_ROOT` (or `scripts/build_windows.py --ffmpeg-root DIR`), for example FFmpeg's `win64-lgpl-shared` zip, which CI uses. The import libraries in `lib/` are linked, and the DLLs in `bin/` are copied next to `TestVneIo.exe` and the examples after every build (`vneio_stage_ffmpeg_runtime(<target>)`, from `cmake/VneIoFFmpeg.cmake`) and installed with vneio, so nothing needs FFmpeg on `PATH`.
+
+**Logging.** The FFmpeg backend sends FFmpeg's own messages to vnelogging (category `vne.io.video.ffmpeg`, prefixed `FFmpeg:`) instead of stderr: FFmpeg errors are logged as errors, warnings as warnings, and its information as debug; verbose output is dropped. While the camera code tries capture modes, the errors for a mode the device rejects are logged as debug, and the source reports the outcome itself. FFmpeg has a single, process-wide log callback, which the first video source installs.
+
+**Licence.** FFmpeg is LGPL (or GPL, depending on how it was configured). vneio links it dynamically, so an application can replace the FFmpeg DLLs or shared libraries; keep it that way, and ship the FFmpeg licence with your binaries.
 
 ### Unified registry (`AssetIO`)
 
@@ -237,7 +267,7 @@ auto volume = io.loadVolume(LoadRequest{AssetType::eVolume, "ct.nrrd"});
 | `font/font_atlas.h` | Font atlas data model (`FontAtlas`, `FontGlyph`, `FontMetrics`, `KerningPair`). |
 | `font/msdf_atlas_loader.h` | msdf-atlas-gen JSON + PNG loader (`loadMsdfAtlas`, `parseMsdfAtlasJson`, `findMsdfAtlas`). |
 | `font/sdf_atlas_generator.h` | TTF SDF atlas generator (`generateSdfAtlas`, `generateSdfAtlasFromFile`, `SdfAtlasOptions`). |
-| `video/video_source.h` | Video file and camera source producing RGBA frames. |
+| `video/video_source.h` | Video file and camera source producing RGBA frames; camera listing and selection (`CameraInfo`). |
 | `version.h` | Generated: `VNEIO_VERSION_STRING`, `kVersionMajor/Minor/Patch`. |
 
 ## Quick start
@@ -313,9 +343,9 @@ vneio is intentionally **independent of vnescene, vnemath, and vneevents** - it 
 | `VNEIO_BUILD_MESH` | ON | Build mesh component (requires Assimp). |
 | `VNEIO_BUILD_IMAGE` | ON | Build image + volume component (stb_image and NrrdIO are vendored under `deps/external`; zlib is used when found). |
 | `VNEIO_BUILD_FONT` | ON | Build the font component (msdf-atlas-gen loader, TTF SDF atlas generator); needs the image component. |
-| `VNEIO_BUILD_VIDEO` | OFF | Build the video component. |
+| `VNEIO_BUILD_VIDEO` | ON in dev builds (top-level, `VNEIO_DEV=ON`, `VNEIO_CI=OFF`), else OFF | Build the video component. |
 | `VNEIO_VIDEO_BACKEND` | `auto` | `auto`, `ffmpeg`, `avfoundation`, `web`, `null`. CMake compiles exactly one backend; set `FFMPEG_ROOT` to pick an FFmpeg install. |
-| `VNEIO_BUILD_USD` | OFF | USD import via Assimp + tinyusdz (network needed at first configure). |
+| `VNEIO_BUILD_USD` | ON in dev builds, else OFF | USD import via Assimp + tinyusdz (network needed at first configure). |
 | `VNEIO_SKIP_INSTALL` | OFF | Emit no install rules, also for the internal deps vneio adds. |
 | `VNEIO_BUILD_TESTS` | OFF | Build GoogleTest unit tests. |
 | `VNEIO_BUILD_EXAMPLES` | OFF | Build headless example programs. |

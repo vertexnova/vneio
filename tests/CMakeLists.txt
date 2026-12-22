@@ -96,6 +96,10 @@ if(TARGET vneio_video)
     if(VNEIO_VIDEO_BACKEND_SELECTED STREQUAL "ffmpeg" OR VNEIO_VIDEO_BACKEND_SELECTED STREQUAL "avfoundation")
         list(APPEND TEST_SOURCES video/video_decode_test.cpp)
     endif()
+    # FFmpeg-only behaviour (close() interrupting blocked I/O); the test serves a stream over BSD sockets.
+    if(VNEIO_VIDEO_BACKEND_SELECTED STREQUAL "ffmpeg" AND UNIX)
+        list(APPEND TEST_SOURCES video/ffmpeg_video_source_test.cpp)
+    endif()
 endif()
 # USD tests only when the in-tree Assimp was built with its USD importer.
 if(VNEIO_BUILD_USD AND TARGET assimp AND ASSIMP_BUILD_USD_IMPORTER)
@@ -111,6 +115,9 @@ if(TARGET vneio_font)
 endif()
 if(TARGET vneio_video)
     target_link_libraries(TestVneIo PRIVATE vne::io::video)
+    if(COMMAND vneio_stage_ffmpeg_runtime)
+        vneio_stage_ffmpeg_runtime(TestVneIo)  # Windows: the FFmpeg DLLs next to the test binary
+    endif()
 endif()
 target_compile_definitions(TestVneIo PRIVATE
     "VNEIO_TESTDATA_DIR=\"${VNEIO_TESTDATA_DIR}\""

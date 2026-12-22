@@ -100,12 +100,23 @@ option(VNEIO_DEV "Dev build: tests + examples ON for local development" ${_VNEIO
 option(VNEIO_CI "CI/release-style build: examples OFF" OFF)
 option(VNEIO_BUILD_TESTS "Build VneIo tests" OFF)
 option(VNEIO_BUILD_EXAMPLES "Build VneIo headless examples (ON when VNEIO_DEV=ON)" OFF)
+# Local development builds (top-level, VNEIO_DEV=ON, not CI) build everything, so an IDE such as Qt Creator shows the
+# video and USD examples and tests from the first configure. These are defaults only: a value already in the cache,
+# or given with -D, is kept, and either can still be switched off. Consumers (vneio as a subproject) and CI keep
+# them opt-in.
+set(_vneio_dev_default OFF)
+if(VNEIO_DEV AND NOT VNEIO_CI)
+    set(_vneio_dev_default ON)
+endif()
 option(VNEIO_BUILD_MESH "Build mesh component (Assimp)" ON)
 # tinyusdz is FetchContent-cloned at a pinned tag and patched at configure time, so this needs network
 # access on first configure and adds noticeably to build time.
-option(VNEIO_BUILD_USD "Enable USD import (.usd/.usda/.usdc/.usdz) via Assimp + tinyusdz" OFF)
+option(VNEIO_BUILD_USD "Enable USD import (.usd/.usda/.usdc/.usdz) via Assimp + tinyusdz (ON in dev builds)"
+       ${_vneio_dev_default})
 option(VNEIO_BUILD_IMAGE "Build image and volume component" ON)
-option(VNEIO_BUILD_VIDEO "Build video component (files and camera); opt-in because it needs a platform backend" OFF)
+option(VNEIO_BUILD_VIDEO
+       "Build video component (files and camera); ON in dev builds, where a missing backend falls back to null"
+       ${_vneio_dev_default})
 set(VNEIO_VIDEO_BACKEND "auto" CACHE STRING "Video backend: auto, ffmpeg, avfoundation, web or null")
 set_property(CACHE VNEIO_VIDEO_BACKEND PROPERTY STRINGS auto ffmpeg avfoundation web null)
 option(VNEIO_BUILD_FONT "Build font component (msdf-atlas-gen loader, TTF SDF atlas generator); needs the image component" ON)
@@ -652,35 +663,28 @@ if(VNEIO_BUILD_VIDEO)
         enable_language(OBJCXX)
     endif()
     if(_vneio_video_backend STREQUAL "ffmpeg")
-        # Camera support: the libavdevice input depends on the platform; without libavdevice there is none.
+        # Cameras go through a libavdevice input, one file per platform; without libavdevice there are none.
         set(_vneio_camera_file ffmpeg_camera_none.cpp)
-        set(_vneio_camera_format "")
-        set(_vneio_camera_url "")
         if(VNEIO_FFMPEG_HAS_AVDEVICE)
             if(WIN32)
                 set(_vneio_camera_file ffmpeg_camera_dshow.cpp)
             elseif(_vneio_apple)
-                set(_vneio_camera_file ffmpeg_camera_avdevice.cpp)
-                set(_vneio_camera_format "avfoundation")
-                set(_vneio_camera_url "0")
+                set(_vneio_camera_file ffmpeg_camera_avfoundation.cpp)
             elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-                set(_vneio_camera_file ffmpeg_camera_avdevice.cpp)
-                set(_vneio_camera_format "v4l2")
-                set(_vneio_camera_url "/dev/video0")
+                set(_vneio_camera_file ffmpeg_camera_v4l2.cpp)
             endif()
         endif()
+        message(STATUS "VneIo video: FFmpeg cameras via ${_vneio_camera_file}")
         list(APPEND _vneio_video_sources src/vertexnova/io/video/${_vneio_camera_file})
     endif()
 
     add_library(vneio_video ${_VNEIO_LIB_KIND} ${_vneio_video_sources})
     vneio_configure_component(vneio_video io::video)
     if(_vneio_video_backend STREQUAL "ffmpeg")
+        # SYSTEM: FFmpeg's headers are not ours to fix, so -Werror and MSVC's /W4 /WX (via /external:I) skip them.
+        # A static vneio_video exports the libraries by full path for the final link.
         target_include_directories(vneio_video SYSTEM PRIVATE "${VNEIO_FFMPEG_INCLUDE_DIR}")
         target_link_libraries(vneio_video PRIVATE ${VNEIO_FFMPEG_LIBRARIES})
-        if(_vneio_camera_file STREQUAL "ffmpeg_camera_avdevice.cpp")
-            set_source_files_properties(src/vertexnova/io/video/ffmpeg_camera_avdevice.cpp PROPERTIES
-                COMPILE_DEFINITIONS "VNEIO_FFMPEG_CAMERA_FORMAT=\"${_vneio_camera_format}\";VNEIO_FFMPEG_CAMERA_URL=\"${_vneio_camera_url}\"")
-        endif()
         if(WIN32)
             set_source_files_properties(src/vertexnova/io/video/ffmpeg_camera_dshow.cpp PROPERTIES
                 COMPILE_DEFINITIONS "WIN32_LEAN_AND_MEAN;NOMINMAX")
@@ -773,6 +777,10 @@ install(TARGETS ${VNEIO_INSTALL_TARGETS}
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
     INCLUDES DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
 )
+# Windows + FFmpeg: ship the FFmpeg DLLs with vneio so installed applications start without FFmpeg on PATH.
+if(WIN32 AND VNEIO_VIDEO_BACKEND_SELECTED STREQUAL "ffmpeg" AND VNEIO_FFMPEG_RUNTIME_DLLS)
+    install(FILES ${VNEIO_FFMPEG_RUNTIME_DLLS} DESTINATION ${CMAKE_INSTALL_BINDIR})
+endif()
 install(DIRECTORY include/vertexnova/io/
     DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/vertexnova/io
     FILES_MATCHING PATTERN "*.h"
