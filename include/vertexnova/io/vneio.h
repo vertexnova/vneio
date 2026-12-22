@@ -17,7 +17,6 @@
 // Common (Status, BinaryIO)
 #include "vertexnova/io/common/status.h"
 #include "vertexnova/io/common/binary_io.h"
-#include "vertexnova/io/common/compression.h"
 
 // Asset io (LoadRequest, registry, loader interfaces)
 #include "vertexnova/io/load_request.h"

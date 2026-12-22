@@ -16,7 +16,7 @@
 #include "test_support.h"
 #include "volume_test_support.h"
 
-#include "vertexnova/io/common/compression.h"
+#include "vertexnova/io/archive/gzip.h"
 #include "vertexnova/io/common/status.h"
 #include "vertexnova/io/volume/tar_slice_volume_loader.h"
 #include "vertexnova/io/volume/volume.h"
@@ -66,7 +66,7 @@ TEST_F(TarSliceVolumeLoaderTest, LoadsTarWithBigEndianSwapAndSliceOrder) {
 }
 
 TEST_F(TarSliceVolumeLoaderTest, GzMatchesTar) {
-    if (!vne::io::compression::gzipSupported()) {
+    if (!vne::io::archive::gzipSupported()) {
         GTEST_SKIP() << "built without zlib";
     }
     Volume plain;
@@ -328,7 +328,7 @@ TEST_F(TarSliceVolumeLoaderTest, SliceLoadingMatchesAnIndependentConstruction) {
 
         const std::vector<std::uint8_t> want = expectedFromSlices(slices, bpv, layout.big_endian);
         for (const std::string& file : {plain, zipped}) {
-            if (file == zipped && !vne::io::compression::gzipSupported()) {
+            if (file == zipped && !vne::io::archive::gzipSupported()) {
                 continue;
             }
             Volume got;
@@ -339,4 +339,42 @@ TEST_F(TarSliceVolumeLoaderTest, SliceLoadingMatchesAnIndependentConstruction) {
             ASSERT_EQ(got.spacing[2], layout.spacing[2]);
         }
     }
+}
+
+TEST_F(TarSliceVolumeLoaderTest, ACompleteLayoutReportsAMissingSlice) {
+    std::string tar;
+    for (const int z : {1, 2, 4}) {  // s3 is missing
+        appendTarMember(tar, "s" + std::to_string(z), std::string(8, static_cast<char>(z)));
+    }
+    tar.append(1024, '\0');
+    TarSliceVolumeLayout layout;
+    layout.member_prefix = "s";
+    layout.first_slice_index = 1;
+    layout.width = 2;
+    layout.height = 2;
+    layout.depth = 3;
+    layout.pixel_type = VolumePixelType::eUint16;
+    const auto r = loadTarSliceVolume(write("gap.tar", tar), layout);
+    EXPECT_FALSE(r.ok());
+    EXPECT_EQ(r.status.code, ErrorCode::eDataTruncated);
+}
+
+TEST_F(TarSliceVolumeLoaderTest, ACompleteLayoutReportsASliceThatIsTooSmall) {
+    // kTar's slices are 32 bytes; an 8 x 4 uint16 layout needs 64.
+    TarSliceVolumeLayout layout;
+    layout.member_prefix = "s";
+    layout.member_subdirectory = "slices/";
+    layout.first_slice_index = 1;
+    layout.width = 8;
+    layout.height = 4;
+    layout.depth = 4;
+    layout.pixel_type = VolumePixelType::eUint16;
+    const auto r = loadTarSliceVolume(kTar, layout);
+    EXPECT_FALSE(r.ok());
+    EXPECT_EQ(r.status.code, ErrorCode::eDataTruncated);
+}
+
+TEST_F(TarSliceVolumeLoaderTest, RejectsAPathThatIsNotATar) {
+    EXPECT_EQ(detectTarSliceLayout(path("volume.nrrd")).status.code, ErrorCode::eUnsupportedFormat);
+    EXPECT_EQ(loadTarSliceVolume(path("volume.bin-gz")).status.code, ErrorCode::eUnsupportedFormat);
 }

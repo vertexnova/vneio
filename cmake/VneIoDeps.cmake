@@ -131,7 +131,7 @@ endif()
 # =============================================================================
 # External: zlib (image) - system ZLIB, then Assimp's zlibstatic, then the Emscripten port
 # =============================================================================
-# Selects which compression implementation is compiled: compression_zlib.cpp or compression_none.cpp.
+# Selects which gzip backend is compiled: src/vertexnova/io/archive/gzip_zlib.cpp or gzip_null.cpp.
 set(_vneio_zlib_target "")
 set(_vneio_zlib_emscripten_port FALSE)
 if(VNEIO_BUILD_IMAGE)

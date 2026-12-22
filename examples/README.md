@@ -41,7 +41,7 @@ Executables are written to **`build/bin/examples/`** (the exact path depends on 
 |---|--------|------------|---------------|
 | 01 | [`01_library_info.cpp`](01_library_info.cpp) | `01_LibraryInfo` | Library version, which module accepts which path, the error codes. Touches no files |
 | 02 | [`02_load_image.cpp`](02_load_image.cpp) | `02_LoadImage` | `loadImageRgba8`, `loadImage` with options, resize and channel conversion, `saveImage` in every format |
-| 03 | [`03_load_volume.cpp`](03_load_volume.cpp) | `03_LoadVolume` | `loadVolume` for NRRD, MetaImage, tar slice stacks and gzip dense grids; layout hints; value range |
+| 03 | [`03_load_volume.cpp`](03_load_volume.cpp) | `03_LoadVolume` | `loadVolume` for NRRD, MetaImage, tar slice stacks and gzip dense grids; layout hints (also for the sample datasets); value range |
 | 04 | [`04_export_volume.cpp`](04_export_volume.cpp) | `04_ExportVolume` | `exportNrrd` / `exportMhd` (attached, detached, inline) and a reload check of every file |
 | 05 | [`05_load_mesh.cpp`](05_load_mesh.cpp) | `05_LoadMesh` | `loadMesh` with default and tuned `MeshLoadOptions`; submeshes and materials |
 | 06 | [`06_asset_io.cpp`](06_asset_io.cpp) | `06_AssetIO` | One `AssetIO` registry for images, meshes and volumes, driven by `LoadRequest` |
@@ -55,3 +55,4 @@ Executables are written to **`build/bin/examples/`** (the exact path depends on 
 | File | Purpose |
 |------|---------|
 | [`example_utils.h`](common/example_utils.h) | `LoggingGuard` (RAII logging setup), `inputPath` / `testdataPath` / `outputPath`, `succeeded` (log a `Status`), `check`, printers for `Volume` and `Mesh` |
+| [`sample_volume_datasets.h`](common/sample_volume_datasets.h) | Layouts of the Stanford CThead and MRbrain slice stacks and the BrainWeb T1 grid, and `sampleDatasetHints` (used by `03_LoadVolume <volume> <dataset>`) |

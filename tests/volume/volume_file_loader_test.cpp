@@ -16,7 +16,7 @@
 #include "test_support.h"
 #include "volume_test_support.h"
 
-#include "vertexnova/io/common/compression.h"
+#include "vertexnova/io/archive/gzip.h"
 #include "vertexnova/io/common/safe_size.h"
 #include "vertexnova/io/common/status.h"
 #include "vertexnova/io/load_request.h"
@@ -70,7 +70,7 @@ TEST_F(VolumeFileLoaderTest, ExplicitHintMustAgreeWithThePath) {
 }
 
 TEST_F(VolumeFileLoaderTest, SpacingHintsOverrideWhatIsDetectedForADenseGrid) {
-    if (!vne::io::compression::gzipSupported()) {
+    if (!vne::io::archive::gzipSupported()) {
         GTEST_SKIP() << "built without zlib";
     }
     VolumeLoadHints hints;
@@ -86,7 +86,7 @@ TEST_F(VolumeFileLoaderTest, SpacingHintsOverrideWhatIsDetectedForADenseGrid) {
 }
 
 TEST_F(VolumeFileLoaderTest, PartialDenseGridHintsMergeWithTheDetectedLayout) {
-    if (!vne::io::compression::gzipSupported()) {
+    if (!vne::io::archive::gzipSupported()) {
         GTEST_SKIP() << "built without zlib";
     }
     // The payload is 64 bytes, detected as 4 x 4 x 4. Width 2 and depth 8 differ from that, so the result shows the
@@ -168,7 +168,7 @@ TEST_F(VolumeFileLoaderTest, TarHintsThatMatchNothingFailWithTheRightCode) {
 }
 
 TEST_F(VolumeFileLoaderTest, ADenseGridThatCannotBeLaidOutFailsWithInvalidDimensions) {
-    if (!vne::io::compression::gzipSupported()) {
+    if (!vne::io::archive::gzipSupported()) {
         GTEST_SKIP() << "built without zlib";
     }
     // 5 bytes: not a cube of any supported voxel size, and the name has no dimensions.
@@ -210,7 +210,7 @@ TEST_F(VolumeFileLoaderTest, EveryRouteLoadsItsFixture) {
                           Case{"volumes/archives/slices_4x4x4_u16be.tar", 4},
                           Case{"volumes/archives/slices_4x4x4_u16be.tar.gz", 4},
                           Case{"volumes/archives/flat_4x4x4_uint8.bin-gz", 4}}) {
-        if (!vne::io::compression::gzipSupported() && std::string_view(c.path).find("gz") != std::string_view::npos) {
+        if (!vne::io::archive::gzipSupported() && std::string_view(c.path).find("gz") != std::string_view::npos) {
             continue;  // built without zlib: the compressed fixtures cannot load
         }
         Volume v;
@@ -224,7 +224,7 @@ TEST_F(VolumeFileLoaderTest, EveryRouteLoadsItsFixture) {
 }
 
 TEST_F(VolumeFileLoaderTest, LoadRequestHintsSelectTheRoute) {
-    if (!vne::io::compression::gzipSupported()) {
+    if (!vne::io::archive::gzipSupported()) {
         GTEST_SKIP() << "built without zlib";
     }
     VolumeFileLoader loader;

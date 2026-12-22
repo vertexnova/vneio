@@ -89,21 +89,29 @@ if(VNEIO_BUILD_IMAGE)
         vertexnova/io/volume/volume_exporter_nrrd.cpp
         vertexnova/io/volume/volume_exporter_mhd.cpp
     )
-    # Shared helpers. Exactly one compression implementation, chosen by whether zlib is available.
+    # Archive reading (gzip, tar), internal to vneio: today only the volume readers use it. Exactly one gzip
+    # backend, chosen by whether zlib is available.
+    set(_vneio_archive_sources
+        vertexnova/io/archive/gzip.h
+        vertexnova/io/archive/gzip.cpp
+        vertexnova/io/archive/tar_reader.h
+        vertexnova/io/archive/tar_reader.cpp
+    )
+    if(_vneio_zlib_target OR _vneio_zlib_emscripten_port)
+        list(APPEND _vneio_archive_sources vertexnova/io/archive/gzip_zlib.cpp)
+    else()
+        list(APPEND _vneio_archive_sources vertexnova/io/archive/gzip_null.cpp)
+    endif()
+    # Shared helpers (headers only).
     set(_vneio_common_sources
         ${_vneio_inc}/common/binary_io.h
-        ${_vneio_inc}/common/compression.h
         ${_vneio_inc}/common/paths.h
         ${_vneio_inc}/common/referenced_path.h
         ${_vneio_inc}/common/safe_size.h
         ${_vneio_inc}/common/status.h
     )
-    if(_vneio_zlib_target OR _vneio_zlib_emscripten_port)
-        list(APPEND _vneio_common_sources vertexnova/io/common/compression_zlib.cpp)
-    else()
-        list(APPEND _vneio_common_sources vertexnova/io/common/compression_null.cpp)
-    endif()
-    add_library(vneio_image ${_VNEIO_LIB_KIND} ${_vneio_image_sources} ${_vneio_volume_sources} ${_vneio_common_sources})
+    add_library(vneio_image ${_VNEIO_LIB_KIND}
+        ${_vneio_image_sources} ${_vneio_volume_sources} ${_vneio_archive_sources} ${_vneio_common_sources})
     vneio_configure_component(vneio_image io::image)
     target_include_directories(vneio_image PRIVATE "${VNEIO_EXTERNAL_DIR}/stb_image/src")
     _vneio_link_or_merge(vneio_image ${VNEIO_STB_TARGET})

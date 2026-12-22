@@ -30,7 +30,7 @@ using vne::io::volume::Volume;
 using vne::io::volume::volumeDirectionIndex;
 using vne::io::volume::VolumePixelType;
 
-CREATE_VNE_LOGGER_CATEGORY("vne.io.image.volume_exporter_mhd")
+CREATE_VNE_LOGGER_CATEGORY("vne.io.volume.volume_exporter_mhd")
 
 constexpr int kMetaImageSpatialDims = 3;
 

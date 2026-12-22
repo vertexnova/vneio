@@ -83,7 +83,7 @@ Other inputs: `FFMPEG_ROOT` (an FFmpeg install), `VNEIO_DEPS_INTERNAL_DIR` (wher
 | macOS, iOS, visionOS | AVFoundation | system ZLIB or Assimp's `zlibstatic` |
 | Web (Emscripten) | web (HTML video element) | Emscripten port (`-sUSE_ZLIB=1`) |
 
-Without zlib, `compression_null.cpp` is compiled and gzip volumes are reported as unsupported. Sources never use `#if` for these choices: CMake compiles a different file.
+Without zlib, `src/vertexnova/io/archive/gzip_null.cpp` is compiled and gzip volumes are reported as unsupported. Sources never use `#if` for these choices: CMake compiles a different file.
 
 ## Stable names
 

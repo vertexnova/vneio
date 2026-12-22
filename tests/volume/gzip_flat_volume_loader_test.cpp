@@ -16,7 +16,7 @@
 #include "test_support.h"
 #include "volume_test_support.h"
 
-#include "vertexnova/io/common/compression.h"
+#include "vertexnova/io/archive/gzip.h"
 #include "vertexnova/io/common/status.h"
 #include "vertexnova/io/volume/gzip_flat_volume_loader.h"
 #include "vertexnova/io/volume/volume.h"
@@ -49,7 +49,7 @@ class GzipFlatVolumeLoaderTest : public TempDirTest {};
 }  // namespace
 
 TEST_F(GzipFlatVolumeLoaderTest, LoadsFlatGrid) {
-    if (!vne::io::compression::gzipSupported()) {
+    if (!vne::io::archive::gzipSupported()) {
         GTEST_SKIP() << "built without zlib";
     }
     Volume v;
@@ -75,7 +75,7 @@ TEST_F(GzipFlatVolumeLoaderTest, HugeFileNameDimensionsAreRefused) {
 
 TEST_F(GzipFlatVolumeLoaderTest, BombIsRefusedWithoutInflatingIt) {
     vne::io::Status last;
-    if (!vne::io::compression::gzipSupported()) {
+    if (!vne::io::archive::gzipSupported()) {
         GTEST_SKIP() << "built without zlib";
     }
     // Declares 64 bytes, inflates to 1 MiB.
@@ -90,7 +90,7 @@ TEST_F(GzipFlatVolumeLoaderTest, BombIsRefusedWithoutInflatingIt) {
 
 TEST_F(GzipFlatVolumeLoaderTest, MissingTrailerIsTruncated) {
     vne::io::Status last;
-    if (!vne::io::compression::gzipSupported()) {
+    if (!vne::io::archive::gzipSupported()) {
         GTEST_SKIP() << "built without zlib";
     }
     std::vector<std::uint8_t> bytes = readAll(kFlat);
@@ -149,7 +149,7 @@ TEST_F(GzipFlatVolumeLoaderTest, RejectsBadSpacingFromTheCaller) {
 }
 
 TEST_F(GzipFlatVolumeLoaderTest, LoadingMatchesAnIndependentConstruction) {
-    if (!vne::io::compression::gzipSupported()) {
+    if (!vne::io::archive::gzipSupported()) {
         GTEST_SKIP() << "built without zlib";
     }
     Rng rng(0xF1A7);

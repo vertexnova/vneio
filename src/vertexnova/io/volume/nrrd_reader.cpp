@@ -40,7 +40,7 @@
 
 namespace {
 
-CREATE_VNE_LOGGER_CATEGORY("vne.io.image.nrrd_loader")
+CREATE_VNE_LOGGER_CATEGORY("vne.io.volume.nrrd_loader")
 
 constexpr float kSpaceDirectionMinLength = 1e-20f;
 /** Relative tolerance when comparing NRRD axis spacing to |space direction|. */

@@ -17,10 +17,11 @@
 #include "tar_slice_volume_reader.h"
 
 #include "vertexnova/io/volume/tar_slice_volume_loader.h"
-#include "vertexnova/io/common/paths.h"
+#include "vertexnova/io/volume/volume_format.h"
 
+#include "vertexnova/io/archive/gzip.h"
+#include "vertexnova/io/archive/tar_reader.h"
 #include "vertexnova/io/common/binary_io.h"
-#include "vertexnova/io/common/compression.h"
 #include "vertexnova/io/common/safe_size.h"
 #include "vertexnova/io/common/status.h"
 #include "vertexnova/logging/logging.h"
@@ -41,123 +42,59 @@
 
 namespace {
 
-CREATE_VNE_LOGGER_CATEGORY("vne.io.image.tar_slice_volume_loader")
+CREATE_VNE_LOGGER_CATEGORY("vne.io.volume.tar_slice_volume_loader")
 
-constexpr std::size_t kTarBlock = 512U;
-constexpr std::size_t kTarNameLen = 100U;
 // A tar of slices is the voxel data plus one 512-byte header and up to 511 bytes of padding per member.
 constexpr std::uint64_t kMaxTarOverheadBytes = 64ULL * 1024ULL * 1024ULL;
 
-[[nodiscard]] std::uint64_t parseOctalField(const char* field, const std::size_t len) {
-    std::string s(field, len);
-    const auto end = s.find('\0');
-    if (end != std::string::npos) {
-        s.resize(end);
-    }
-    while (!s.empty() && (s.back() == ' ' || s.back() == '\0')) {
-        s.pop_back();
-    }
-    if (s.empty()) {
-        return 0;
-    }
-    char* endptr = nullptr;
-    const unsigned long long v = std::strtoull(s.c_str(), &endptr, 8);
-    if (endptr == s.c_str()) {
-        return 0;
-    }
-    return static_cast<std::uint64_t>(v);
-}
+using vne::io::archive::TarEntry;
 
-[[nodiscard]] bool isTarGzPath(const std::string& path) {
-    return vne::io::endsWithIgnoreCase(path, ".tar.gz") || vne::io::endsWithIgnoreCase(path, ".tgz");
-}
-
-[[nodiscard]] bool isTarPath(const std::string& path) {
-    return vne::io::endsWithIgnoreCase(path, ".tar") && !vne::io::endsWithIgnoreCase(path, ".tar.gz");
-}
-
-struct TarEntry {
-    std::uint64_t offset = 0;
-    std::uint64_t size = 0;
-};
-
+/**
+ * The archive and a by-name index (into reader.entries()) of the members that can be slices: non-empty regular
+ * files. A name stored twice maps to its last non-empty member.
+ */
 struct TarArchive {
-    std::vector<std::uint8_t> bytes;
-    std::unordered_map<std::string, TarEntry> index;
+    vne::io::archive::TarReader reader;
+    std::unordered_map<std::string, std::size_t> index;
+
+    [[nodiscard]] const TarEntry& entry(const std::size_t i) const { return reader.entries()[i]; }
 };
 
-[[nodiscard]] bool buildTarIndex(const std::uint8_t* data,
-                                 const std::size_t size,
-                                 std::unordered_map<std::string, TarEntry>& out_index) {
-    out_index.clear();
-    std::size_t offset = 0;
-    while (offset + kTarBlock <= size) {
-        const std::uint8_t* hdr = data + offset;
-        bool is_all_zero = true;
-        for (std::size_t i = 0; i < kTarBlock; ++i) {
-            if (hdr[i] != 0) {
-                is_all_zero = false;
-                break;
-            }
-        }
-        if (is_all_zero) {
-            break;
-        }
-
-        char name[kTarNameLen + 1U];
-        std::memcpy(name, hdr, kTarNameLen);
-        name[kTarNameLen] = '\0';
-        const std::string entry_name(name);
-
-        const char typeflag = static_cast<char>(hdr[156]);
-        const std::uint64_t file_size = parseOctalField(reinterpret_cast<const char*>(hdr + 124), 12);
-        offset += kTarBlock;
-
-        const std::size_t remaining = size - offset;
-        const std::uint64_t data_blocks = (file_size + kTarBlock - 1U) / kTarBlock;
-        if (file_size > static_cast<std::uint64_t>(remaining) || data_blocks > remaining / kTarBlock + 1U) {
-            return false;
-        }
-        const std::uint64_t data_bytes = std::min<std::uint64_t>(data_blocks * kTarBlock, remaining);
-
-        if ((typeflag == '0' || typeflag == '\0') && file_size > 0) {
-            out_index[entry_name] = TarEntry{offset, file_size};
-        }
-        std::size_t data_size = 0;
-        if (!vne::io::toSizeT(data_bytes, data_size)) {
-            return false;
-        }
-        offset += data_size;
-    }
-    return true;
-}
-
-/** Reads (and for .tar.gz decompresses, once) the archive and indexes its members. */
+/** Reads (and for .tar.gz / .tgz decompresses, once) the archive and indexes its members. */
 [[nodiscard]] vne::io::Status readTarArchive(const std::string& path, TarArchive& out) {
     out = TarArchive{};
-    if (isTarGzPath(path)) {
-        vne::io::LoadResult<std::vector<std::uint8_t>> gz =
-            vne::io::compression::decompressGzipFile(path, vne::io::kMaxVolumeBytes + kMaxTarOverheadBytes);
-        if (!gz.ok()) {
-            return gz.status;
-        }
-        out.bytes = std::move(gz.value);
-    } else if (isTarPath(path)) {
-        const vne::io::Status st = vne::io::binaryio::readFile(path, out.bytes);
-        if (!st.ok()) {
-            return st;
-        }
-    } else {
+    const vne::io::volume::VolumePathDescriptor desc = vne::io::volume::parseVolumePath(path);
+    if (desc.archive != vne::io::volume::VolumeArchive::eTar) {
         return vne::io::Status::create(vne::io::ErrorCode::eUnsupportedFormat,
                                        "expected a .tar, .tar.gz or .tgz archive",
                                        path,
                                        "TarSliceVolumeLoader");
     }
-    if (!buildTarIndex(out.bytes.data(), out.bytes.size(), out.index)) {
-        return vne::io::Status::create(vne::io::ErrorCode::eDataCorrupt,
-                                       "tar member runs past the end of the archive",
-                                       path,
-                                       "TarSliceVolumeLoader");
+    std::vector<std::uint8_t> bytes;
+    if (desc.compression == vne::io::volume::VolumeCompression::eGzip) {
+        vne::io::Result<std::vector<std::uint8_t>> gz =
+            vne::io::archive::decompressGzipFile(path, vne::io::kMaxVolumeBytes + kMaxTarOverheadBytes);
+        if (!gz.ok()) {
+            return gz.status;
+        }
+        bytes = std::move(gz.value);
+    } else {
+        const vne::io::Status st = vne::io::binaryio::readFile(path, bytes);
+        if (!st.ok()) {
+            return st;
+        }
+    }
+    vne::io::Result<vne::io::archive::TarReader> tar = vne::io::archive::TarReader::fromBytes(std::move(bytes));
+    if (!tar.ok()) {
+        tar.status.path = path;
+        return tar.status;
+    }
+    out.reader = std::move(tar.value);
+    const std::vector<TarEntry>& entries = out.reader.entries();
+    for (std::size_t i = 0; i < entries.size(); ++i) {
+        if (entries[i].size > 0U) {
+            out.index[entries[i].name] = i;
+        }
     }
     return vne::io::Status::okStatus();
 }
@@ -255,10 +192,10 @@ struct SliceGroup {
 }
 
 /** Fills unset fields of @p inout_layout from the largest complete, contiguous run of equally sized slices. */
-[[nodiscard]] bool detectFromIndex(const std::unordered_map<std::string, TarEntry>& index,
-                                   vne::io::volume::TarSliceVolumeLayout& inout_layout) {
+[[nodiscard]] bool detectFromIndex(const TarArchive& archive, vne::io::volume::TarSliceVolumeLayout& inout_layout) {
     std::unordered_map<std::string, SliceGroup> groups;
-    for (const auto& [name, entry] : index) {
+    for (const auto& [name, entry_index] : archive.index) {
+        const TarEntry& entry = archive.entry(entry_index);
         std::string prefix;
         std::string subdir;
         int index_num = 0;
@@ -333,7 +270,7 @@ struct SliceGroup {
 namespace vne::io::volume {
 
 bool TarSliceVolumeReader::isExtensionSupported(const std::string& path) const {
-    return isTarPath(path) || isTarGzPath(path);
+    return parseVolumePath(path).archive == VolumeArchive::eTar;
 }
 
 bool TarSliceVolumeReader::detectLayout(const std::string& path, TarSliceVolumeLayout& inout_layout) {
@@ -345,7 +282,7 @@ bool TarSliceVolumeReader::detectLayout(const std::string& path, TarSliceVolumeL
             // Keep the read failure (missing file, bad gzip, truncated tar) instead of calling it a dimension problem.
             return fail(st.code, "TarSliceVolumeLoader: " + st.message);
         }
-        if (!detectFromIndex(archive.index, inout_layout)) {
+        if (!detectFromIndex(archive, inout_layout)) {
             return fail(vne::io::ErrorCode::eInvalidDimensions,
                         "TarSliceVolumeLoader: no complete run of equally sized slices matches the layout");
         }
@@ -395,7 +332,7 @@ bool TarSliceVolumeReader::loadImpl(const std::string& path,
     }
 
     TarSliceVolumeLayout layout = layout_in;
-    if (!layoutIsComplete(layout) && !detectFromIndex(archive.index, layout)) {
+    if (!layoutIsComplete(layout) && !detectFromIndex(archive, layout)) {
         return fail(vne::io::ErrorCode::eInvalidDimensions,
                     "TarSliceVolumeLoader: incomplete layout and no complete run of equally sized slices found");
     }
@@ -419,21 +356,20 @@ bool TarSliceVolumeReader::loadImpl(const std::string& path,
     const std::size_t slice_bytes =
         static_cast<std::size_t>(layout.width) * static_cast<std::size_t>(layout.height) * bytes_per_voxel;
 
-    // Check every slice before allocating the volume.
-    std::vector<std::uint64_t> slice_offsets(static_cast<std::size_t>(layout.depth));
+    // Check every slice before allocating the volume. TarReader has already checked that each member's data lies
+    // inside the archive.
+    std::vector<const std::uint8_t*> slice_data(static_cast<std::size_t>(layout.depth));
     for (int z = 0; z < layout.depth; ++z) {
         const std::string member = sliceMemberName(layout, layout.first_slice_index + z);
         const auto it = archive.index.find(member);
         if (it == archive.index.end()) {
             return fail(vne::io::ErrorCode::eDataTruncated, "TarSliceVolumeLoader: missing slice '" + member + "'");
         }
-        if (it->second.size < slice_bytes) {
+        const TarEntry& entry = archive.entry(it->second);
+        if (entry.size < slice_bytes) {
             return fail(vne::io::ErrorCode::eDataTruncated, "TarSliceVolumeLoader: slice '" + member + "' too small");
         }
-        if (it->second.offset + slice_bytes > archive.bytes.size()) {
-            return fail(vne::io::ErrorCode::eDataCorrupt, "TarSliceVolumeLoader: slice '" + member + "' out of range");
-        }
-        slice_offsets[static_cast<std::size_t>(z)] = it->second.offset;
+        slice_data[static_cast<std::size_t>(z)] = archive.reader.entryBytes(entry).data();
     }
 
     std::size_t volume_bytes = 0;
@@ -441,9 +377,9 @@ bool TarSliceVolumeReader::loadImpl(const std::string& path,
         return fail(vne::io::ErrorCode::eInvalidDimensions, "TarSliceVolumeLoader: invalid or too large layout");
     }
     std::vector<std::uint8_t> volume_data(volume_bytes);
-    for (std::size_t z = 0; z < slice_offsets.size(); ++z) {
+    for (std::size_t z = 0; z < slice_data.size(); ++z) {
         std::uint8_t* dst = volume_data.data() + z * slice_bytes;
-        std::memcpy(dst, archive.bytes.data() + slice_offsets[z], slice_bytes);
+        std::memcpy(dst, slice_data[z], slice_bytes);
         if (layout.big_endian && bytes_per_voxel > 1U) {
             for (std::size_t i = 0; i < slice_bytes; i += bytes_per_voxel) {
                 vne::io::binaryio::byteSwapInPlace(dst + i, bytes_per_voxel_i);

@@ -64,7 +64,8 @@ endforeach()
 set(TEST_SOURCES
     main.cpp
     asset_io_test.cpp
-    common/compression_test.cpp
+    archive/gzip_test.cpp
+    archive/tar_reader_test.cpp
     common/paths_test.cpp
     common/referenced_path_test.cpp
     common/safe_size_test.cpp

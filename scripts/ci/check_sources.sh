@@ -13,7 +13,7 @@
 #
 #   1. No preprocessor conditionals (#if, #ifdef, #ifndef, #elif) in include/, src/, tests/ or examples/.
 #      Build options and platforms are handled by CMake compiling different files (for example
-#      compression_zlib.cpp or compression_null.cpp). The one exception is include/vertexnova/io/export.h,
+#      gzip_zlib.cpp or gzip_null.cpp). The one exception is include/vertexnova/io/export.h,
 #      which picks the DLL linkage attribute.
 #   2. Every C++ file has the standard banner (copyright, license, Author, Created, Autodoc, single-line
 #      close) and a @file doc block. Same format as vnegfx.
