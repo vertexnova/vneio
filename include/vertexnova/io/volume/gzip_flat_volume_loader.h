@@ -52,7 +52,8 @@ struct FlatVolumeLayout {
  * What the file says wins: dimensions found in the file name, and the voxel type implied by the trailer's size,
  * replace the matching fields of @p layout. Fields the file says nothing about (the spacing, and the dimensions when
  * the name has none and the size is not a cube) are kept from @p layout.
- * @return The completed layout, or eInvalidDimensions when the dimensions cannot be determined.
+ * @return The completed layout; eFileNotFound when @p path does not exist, eInvalidDimensions when the
+ *         dimensions cannot be determined.
  */
 [[nodiscard]] VNEIO_API vne::io::Result<FlatVolumeLayout> detectFlatLayout(const std::string& path,
                                                                            FlatVolumeLayout layout = {});
