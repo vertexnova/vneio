@@ -235,7 +235,7 @@ vne::io::Result<Volume> loadVolume(const std::string& path, const VolumeLoadHint
     Volume value;
     if (!dispatcher.load(path, value, hints)) {
         return vne::io::Result<Volume>::failure(
-            vne::io::Status::make(vne::io::failureCode(dispatcher.getLastErrorCode()),
+            vne::io::Status::create(vne::io::failureCode(dispatcher.getLastErrorCode()),
                                   dispatcher.getLastError(),
                                   path,
                                   "VolumeLoader"));

@@ -21,7 +21,7 @@ The **VertexNova I/O** library (`vneio`) provides modular, production-ready asse
 | C++ Application | Your renderer, viewer, tool, or pipeline: calls `loadMesh` / `loadImage` / `loadVolume` / `loadDicomSeries` via direct loaders or the `AssetIO` registry. |
 | vneio | This library: loader interfaces, concrete loaders, registries, data structs, exporters, font atlas loading and baking, and video frame sources. |
 | Assimp | Third-party 3D model import library; consumed by `AssimpLoader`. The vendored build enables OBJ, STL and PLY (USD optional); other importers need different Assimp flags. |
-| stb_image, stb_truetype | Vendored single-header libraries: image decode/encode for `StbImageLoader` and `Image` (PNG, JPG, BMP, TGA, HDR), and TTF rasterising for `bakeSdfAtlas`. |
+| stb_image, stb_truetype | Vendored single-header libraries: image decode/encode for `StbImageLoader` and `Image` (PNG, JPG, BMP, TGA, HDR), and TTF rasterising for `generateSdfAtlas`. |
 | RapidJSON | Vendored; parses the msdf-atlas-gen JSON in `loadMsdfAtlas`. |
 | FFmpeg / AVFoundation | Video backends for `IVideoSource` (one per build, chosen by CMake). FFmpeg is optional. |
 | NrrdIO | Teem's NRRD I/O library; consumed by `NrrdLoader` and `MhdLoader` for 3D volume data with optional gzip compression. |
@@ -84,7 +84,7 @@ The design is **layered**: the application constructs a `LoadRequest` and calls 
 | Swimlane | Contents |
 |----------|----------|
 | Public API | `vneio.h` (umbrella), `common/` (status, binary_io, safe_size, referenced_path, compression), `mesh/`, `image/`, `font/`, `video/` and `dicom/` headers, `asset_io.h`, `export.h`. |
-| Implementation | Per-component `.cpp` files: `assimp_loader.cpp`, `stb_image_loader.cpp`, `nrrd_loader.cpp`, `mhd_loader.cpp`, exporters, `tar_slice_volume_loader.cpp`, `gzip_flat_volume_loader.cpp`, `font_atlas.cpp`, `ttf_sdf_baker.cpp`, one `video_backend_<name>.cpp`, `asset_io.cpp`. CMake picks optional files (for example `compression_zlib.cpp` or `compression_none.cpp`). |
+| Implementation | Per-component `.cpp` files: `assimp_loader.cpp`, `stb_image_loader.cpp`, `nrrd_loader.cpp`, `mhd_loader.cpp`, exporters, `tar_slice_volume_loader.cpp`, `gzip_flat_volume_loader.cpp`, `font_atlas.cpp`, `msdf_atlas_loader.cpp`, `sdf_atlas_generator.cpp`, one `video_backend_<name>.cpp`, `asset_io.cpp`. CMake picks optional files (for example `compression_zlib.cpp` or `compression_none.cpp`). |
 | External | Assimp, stb_image, stb_truetype, RapidJSON, NrrdIO, zlib, FFmpeg or AVFoundation (DICOM decode is external to this repo). |
 
 Export `diagrams/component.drawio` -> `diagrams/component.png`.
@@ -191,7 +191,7 @@ Besides `NrrdLoader` and `MhdLoader`, `VolumeLoader` (in `volume_loader_dispatch
 `FontAtlas` holds a glyph atlas (type, distance range, pixels with the top row first, `FontMetrics`, glyphs sorted by codepoint, kerning). Two ways to get one:
 
 - `loadMsdfAtlas(json, png)` reads the JSON and PNG written by msdf-atlas-gen. The JSON is parsed with RapidJSON under size and depth limits; the PNG size must match the JSON, bounds must lie inside the atlas, numbers must be finite, and `yOrigin: bottom` atlases are normalised to a top-left origin. `findMsdfAtlas(dir, basename)` locates the pair.
-- `bakeSdfAtlas(ttf, options)` / `loadTtfSdfAtlas(path, options)` rasterise a TrueType font into a single-channel SDF atlas with stb_truetype (shelf packing, printable ASCII at 44 px per em by default; `SdfBakeOptions` changes the ranges, size and padding). **Trusted fonts only**: stb_truetype does not range-check a font's internal offsets, so the wrapper validates the table directory but cannot make a hostile font safe.
+- `generateSdfAtlas(ttf, options)` / `generateSdfAtlasFromFile(path, options)` rasterise a TrueType font into a single-channel SDF atlas with stb_truetype (shelf packing, printable ASCII at 44 px per em by default; `SdfAtlasOptions` changes the ranges, size and padding). **Trusted fonts only**: stb_truetype does not range-check a font's internal offsets, so the wrapper validates the table directory but cannot make a hostile font safe.
 
 Offline MSDF generation and text layout are not part of vneio.
 
@@ -228,7 +228,7 @@ auto volume = io.loadVolume(LoadRequest{AssetType::eVolume, "ct.nrrd"});
 | `dicom/dicom_series.h` | `DicomSeries` struct. |
 | `image/volume_utils.h` | `computeValueRange`, `windowToUint8`, `resolveVolumeArchiveVariant`, `volume_presets` (Stanford CThead / MRbrain, BrainWeb). |
 | `mesh/mesh_utils.h` | `smoothNormals`, `filterByMaterial` / `extractMaterial` / `excludeMaterials`, `recomputeBounds`. |
-| `font/font_atlas.h` | Font atlas data model, msdf-atlas-gen loader, TTF SDF baker. |
+| `font/font_atlas.h` | Font atlas data model, msdf-atlas-gen loader, TTF SDF atlas generator. |
 | `video/video_source.h` | Video file and camera source producing RGBA frames. |
 | `version.h` | Generated: `VNEIO_VERSION_STRING`, `kVersionMajor/Minor/Patch`. |
 
@@ -300,7 +300,7 @@ vneio is intentionally **independent of vnescene, vnemath, and vneevents** - it 
 |--------|---------|-------------|
 | `VNEIO_BUILD_MESH` | ON | Build mesh component (requires Assimp). |
 | `VNEIO_BUILD_IMAGE` | ON | Build image + volume component (stb_image and NrrdIO are vendored under `deps/external`; zlib is used when found). |
-| `VNEIO_BUILD_FONT` | ON | Build the font component (msdf-atlas-gen loader, TTF SDF baker); needs the image component. |
+| `VNEIO_BUILD_FONT` | ON | Build the font component (msdf-atlas-gen loader, TTF SDF atlas generator); needs the image component. |
 | `VNEIO_BUILD_VIDEO` | OFF | Build the video component. |
 | `VNEIO_VIDEO_BACKEND` | `auto` | `auto`, `ffmpeg`, `avfoundation`, `web`, `null`. CMake compiles exactly one backend; set `FFMPEG_ROOT` to pick an FFmpeg install. |
 | `VNEIO_BUILD_USD` | OFF | USD import via Assimp + tinyusdz (network needed at first configure). |

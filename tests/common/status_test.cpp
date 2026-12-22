@@ -37,7 +37,7 @@ TEST(Status, DefaultIsOk) {
 }
 
 TEST(Status, MakeKeepsAllFields) {
-    const Status s = Status::make(ErrorCode::eFileNotFound, "missing", "a/b.png", "ImageLoader");
+    const Status s = Status::create(ErrorCode::eFileNotFound, "missing", "a/b.png", "ImageLoader");
     EXPECT_FALSE(s.ok());
     EXPECT_EQ(s.code, ErrorCode::eFileNotFound);
     EXPECT_EQ(s.message, "missing");
@@ -46,13 +46,13 @@ TEST(Status, MakeKeepsAllFields) {
 }
 
 TEST(Status, ToStringNamesSubsystemMessagePathAndCode) {
-    const Status s = Status::make(ErrorCode::eParseError, "bad header", "vol.nrrd", "NrrdLoader");
+    const Status s = Status::create(ErrorCode::eParseError, "bad header", "vol.nrrd", "NrrdLoader");
     EXPECT_EQ(s.toString(), "[NrrdLoader] bad header (vol.nrrd) [ParseError]");
 }
 
 TEST(Status, ToStringOmitsEmptyParts) {
-    EXPECT_EQ(Status::make(ErrorCode::eUnknown, "boom").toString(), "boom [Unknown]");
-    EXPECT_EQ(Status::make(ErrorCode::eDataCorrupt, "").toString(), "failed [DataCorrupt]");
+    EXPECT_EQ(Status::create(ErrorCode::eUnknown, "boom").toString(), "boom [Unknown]");
+    EXPECT_EQ(Status::create(ErrorCode::eDataCorrupt, "").toString(), "failed [DataCorrupt]");
 }
 
 TEST(Status, EveryErrorCodeHasADistinctName) {
@@ -104,7 +104,7 @@ TEST(Result, SuccessHoldsValue) {
 }
 
 TEST(Result, FailureCarriesStatusAndDefaultValue) {
-    const auto r = Result<int>::failure(Status::make(ErrorCode::eFileNotFound, "nope"));
+    const auto r = Result<int>::failure(Status::create(ErrorCode::eFileNotFound, "nope"));
     EXPECT_FALSE(r.ok());
     EXPECT_EQ(r.status.code, ErrorCode::eFileNotFound);
     EXPECT_EQ(r.value, 0);

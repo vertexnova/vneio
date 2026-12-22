@@ -560,7 +560,7 @@ vne::io::Result<Volume> loadMhd(const std::string& path) {
     MhdReader reader;
     Volume value;
     if (!reader.load(path, value)) {
-        return vne::io::Result<Volume>::failure(vne::io::Status::make(vne::io::failureCode(reader.getLastErrorCode()),
+        return vne::io::Result<Volume>::failure(vne::io::Status::create(vne::io::failureCode(reader.getLastErrorCode()),
                                                                       reader.getLastError(),
                                                                       path,
                                                                       "MhdLoader"));

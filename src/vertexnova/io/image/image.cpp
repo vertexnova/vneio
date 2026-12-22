@@ -196,7 +196,7 @@ namespace {
 constexpr const char* kSubsystem = "ImageLoader";
 
 [[nodiscard]] vne::io::Result<Image> failLoad(vne::io::ErrorCode code, std::string message, const std::string& path) {
-    return vne::io::Result<Image>::failure(vne::io::Status::make(code, std::move(message), path, kSubsystem));
+    return vne::io::Result<Image>::failure(vne::io::Status::create(code, std::move(message), path, kSubsystem));
 }
 
 }  // namespace
@@ -243,12 +243,12 @@ vne::io::Result<Image> loadImageRgba8(const std::string& path, bool flip_vertica
 vne::io::Status saveImage(const std::string& path, const Image& image, ImageFormat format) {
     constexpr const char* kSaver = "ImageWriter";
     if (image.isEmpty()) {
-        return vne::io::Status::make(vne::io::ErrorCode::eInvalidArgument, "cannot save an empty image", path, kSaver);
+        return vne::io::Status::create(vne::io::ErrorCode::eInvalidArgument, "cannot save an empty image", path, kSaver);
     }
     const int width = image.getWidth();
     const int channels = image.getChannels();
     if (channels < 1 || channels > 4 || width > INT_MAX / channels) {
-        return vne::io::Status::make(vne::io::ErrorCode::eInvalidDimensions,
+        return vne::io::Status::create(vne::io::ErrorCode::eInvalidDimensions,
                                      "image is too wide to write",
                                      path,
                                      kSaver);
@@ -271,7 +271,7 @@ vne::io::Status saveImage(const std::string& path, const Image& image, ImageForm
             break;
     }
     if (written == 0) {
-        return vne::io::Status::make(vne::io::ErrorCode::eFileWriteFailed, "cannot write the image file", path, kSaver);
+        return vne::io::Status::create(vne::io::ErrorCode::eFileWriteFailed, "cannot write the image file", path, kSaver);
     }
     return vne::io::Status::okStatus();
 }

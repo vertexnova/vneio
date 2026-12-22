@@ -10,12 +10,14 @@
 
 /**
  * @file font_test.cpp
- * @brief Font atlases: msdf-atlas-gen loading (a real atlas and hostile ones) and the TTF SDF baker.
+ * @brief Font atlases: msdf-atlas-gen loading (a real atlas and hostile ones) and the TTF SDF atlas generator.
  */
 
 #include "test_support.h"
 
 #include "vertexnova/io/font/font_atlas.h"
+#include "vertexnova/io/font/msdf_atlas_loader.h"
+#include "vertexnova/io/font/sdf_atlas_generator.h"
 #include "vertexnova/io/image/image.h"
 
 #include <algorithm>
@@ -367,7 +369,7 @@ TEST(MsdfJson, OversizedTextIsRefused) {
 }
 
 TEST(TtfBaker, BakesPrintableAsciiFromKarla) {
-    const auto r = loadTtfSdfAtlas(getTestdataPath("fonts/Karla-Regular.ttf"));
+    const auto r = generateSdfAtlasFromFile(getTestdataPath("fonts/Karla-Regular.ttf"));
     ASSERT_TRUE(r.ok()) << r.status.message;
     const FontAtlas& a = r.value;
     EXPECT_TRUE(a.isValid());
@@ -401,7 +403,7 @@ TEST(TtfBaker, BakesPrintableAsciiFromKarla) {
 }
 
 TEST(TtfBaker, DistanceFieldHasInsideAndOutsideValues) {
-    const auto r = loadTtfSdfAtlas(getTestdataPath("fonts/Karla-Regular.ttf"));
+    const auto r = generateSdfAtlasFromFile(getTestdataPath("fonts/Karla-Regular.ttf"));
     ASSERT_TRUE(r.ok());
     const FontAtlas& a = r.value;
     const FontGlyph* g = a.findGlyph('I');
@@ -424,7 +426,7 @@ TEST(TtfBaker, DistanceFieldHasInsideAndOutsideValues) {
 }
 
 TEST(TtfBaker, GlyphRectanglesDoNotOverlap) {
-    const auto r = loadTtfSdfAtlas(getTestdataPath("fonts/Karla-Regular.ttf"));
+    const auto r = generateSdfAtlasFromFile(getTestdataPath("fonts/Karla-Regular.ttf"));
     ASSERT_TRUE(r.ok());
     const auto& g = r.value.glyphs;
     for (std::size_t i = 0; i < g.size(); ++i) {
@@ -440,7 +442,7 @@ TEST(TtfBaker, GlyphRectanglesDoNotOverlap) {
 }
 
 TEST(TtfBaker, KerningIsSortedAndQueryable) {
-    const auto r = loadTtfSdfAtlas(getTestdataPath("fonts/Karla-Regular.ttf"));
+    const auto r = generateSdfAtlasFromFile(getTestdataPath("fonts/Karla-Regular.ttf"));
     ASSERT_TRUE(r.ok());
     const auto& k = r.value.kerning;
     EXPECT_TRUE(std::is_sorted(k.begin(), k.end(), [](const KerningPair& a, const KerningPair& b) {
@@ -449,20 +451,20 @@ TEST(TtfBaker, KerningIsSortedAndQueryable) {
     for (const KerningPair& pair : k) {
         EXPECT_EQ(r.value.kerningBetween(pair.first, pair.second), pair.advance);
     }
-    SdfBakeOptions off;
+    SdfAtlasOptions off;
     off.should_include_kerning = false;
-    const auto none = loadTtfSdfAtlas(getTestdataPath("fonts/Karla-Regular.ttf"), off);
+    const auto none = generateSdfAtlasFromFile(getTestdataPath("fonts/Karla-Regular.ttf"), off);
     ASSERT_TRUE(none.ok());
     EXPECT_TRUE(none.value.kerning.empty());
 }
 
 TEST(TtfBaker, OptionsAreHonoured) {
-    SdfBakeOptions o;
+    SdfAtlasOptions o;
     o.em_pixels = 24.0f;
     o.padding = 3;
     o.ranges = {{'A', 'Z'}, {'0', '9'}, {'A', 'C'}};  // overlapping ranges collapse
     o.atlas_width = 256;
-    const auto r = loadTtfSdfAtlas(getTestdataPath("fonts/Karla-Regular.ttf"), o);
+    const auto r = generateSdfAtlasFromFile(getTestdataPath("fonts/Karla-Regular.ttf"), o);
     ASSERT_TRUE(r.ok()) << r.status.message;
     EXPECT_EQ(r.value.glyphs.size(), 36U);
     EXPECT_EQ(r.value.width, 256);
@@ -472,9 +474,9 @@ TEST(TtfBaker, OptionsAreHonoured) {
 }
 
 TEST(TtfBaker, CodepointsTheFontLacksStillAdvanceButDrawNothing) {
-    SdfBakeOptions o;
+    SdfAtlasOptions o;
     o.ranges = {{'A', 'A'}, {0x4E2D, 0x4E2D}};  // a CJK ideograph Karla does not contain
-    const auto r = loadTtfSdfAtlas(getTestdataPath("fonts/Karla-Regular.ttf"), o);
+    const auto r = generateSdfAtlasFromFile(getTestdataPath("fonts/Karla-Regular.ttf"), o);
     ASSERT_TRUE(r.ok()) << r.status.message;
     const FontGlyph* cjk = r.value.findGlyph(0x4E2D);
     ASSERT_NE(cjk, nullptr);
@@ -486,29 +488,29 @@ TEST(TtfBaker, RejectsBadOptions) {
     const std::vector<std::uint8_t> font = readFont();
     ASSERT_GT(font.size(), 1000U);
     auto code = [&](auto&& edit) {
-        SdfBakeOptions o;
+        SdfAtlasOptions o;
         edit(o);
-        return bakeSdfAtlas(font, o).status.code;
+        return generateSdfAtlas(font, o).status.code;
     };
-    EXPECT_EQ(code([](SdfBakeOptions& o) { o.em_pixels = 0.0f; }), ErrorCode::eInvalidArgument);
-    EXPECT_EQ(code([](SdfBakeOptions& o) { o.em_pixels = 100000.0f; }), ErrorCode::eInvalidArgument);
-    EXPECT_EQ(code([](SdfBakeOptions& o) { o.em_pixels = std::numeric_limits<float>::quiet_NaN(); }),
+    EXPECT_EQ(code([](SdfAtlasOptions& o) { o.em_pixels = 0.0f; }), ErrorCode::eInvalidArgument);
+    EXPECT_EQ(code([](SdfAtlasOptions& o) { o.em_pixels = 100000.0f; }), ErrorCode::eInvalidArgument);
+    EXPECT_EQ(code([](SdfAtlasOptions& o) { o.em_pixels = std::numeric_limits<float>::quiet_NaN(); }),
               ErrorCode::eInvalidArgument);
-    EXPECT_EQ(code([](SdfBakeOptions& o) { o.padding = 0; }), ErrorCode::eInvalidArgument);
-    EXPECT_EQ(code([](SdfBakeOptions& o) { o.padding = 1000; }), ErrorCode::eInvalidArgument);
-    EXPECT_EQ(code([](SdfBakeOptions& o) { o.atlas_width = 8; }), ErrorCode::eInvalidArgument);
-    EXPECT_EQ(code([](SdfBakeOptions& o) { o.ranges.clear(); }), ErrorCode::eInvalidArgument);
-    EXPECT_EQ(code([](SdfBakeOptions& o) { o.ranges = {{10, 5}}; }), ErrorCode::eInvalidArgument);
-    EXPECT_EQ(code([](SdfBakeOptions& o) { o.ranges = {{0, 0x110000}}; }), ErrorCode::eInvalidArgument);
+    EXPECT_EQ(code([](SdfAtlasOptions& o) { o.padding = 0; }), ErrorCode::eInvalidArgument);
+    EXPECT_EQ(code([](SdfAtlasOptions& o) { o.padding = 1000; }), ErrorCode::eInvalidArgument);
+    EXPECT_EQ(code([](SdfAtlasOptions& o) { o.atlas_width = 8; }), ErrorCode::eInvalidArgument);
+    EXPECT_EQ(code([](SdfAtlasOptions& o) { o.ranges.clear(); }), ErrorCode::eInvalidArgument);
+    EXPECT_EQ(code([](SdfAtlasOptions& o) { o.ranges = {{10, 5}}; }), ErrorCode::eInvalidArgument);
+    EXPECT_EQ(code([](SdfAtlasOptions& o) { o.ranges = {{0, 0x110000}}; }), ErrorCode::eInvalidArgument);
     // More than 20000 codepoints.
-    EXPECT_EQ(code([](SdfBakeOptions& o) { o.ranges = {{0, 30000}}; }), ErrorCode::eInvalidArgument);
+    EXPECT_EQ(code([](SdfAtlasOptions& o) { o.ranges = {{0, 30000}}; }), ErrorCode::eInvalidArgument);
 }
 
 TEST(TtfBaker, AtlasTooSmallForTheGlyphsIsReported) {
-    SdfBakeOptions o;
+    SdfAtlasOptions o;
     o.atlas_width = 64;
     o.max_atlas_height = 64;
-    const auto r = loadTtfSdfAtlas(getTestdataPath("fonts/Karla-Regular.ttf"), o);
+    const auto r = generateSdfAtlasFromFile(getTestdataPath("fonts/Karla-Regular.ttf"), o);
     EXPECT_FALSE(r.ok());
     EXPECT_EQ(r.status.code, ErrorCode::eInvalidDimensions);
     EXPECT_TRUE(r.value.glyphs.empty());
@@ -518,36 +520,36 @@ TEST(TtfBaker, RejectsStructurallyBrokenFonts) {
     const std::vector<std::uint8_t> font = readFont();
     ASSERT_GT(font.size(), 1000U);
 
-    EXPECT_EQ(bakeSdfAtlas({}).status.code, ErrorCode::eParseError);
-    EXPECT_EQ(bakeSdfAtlas(std::vector<std::uint8_t>(11, 0)).status.code, ErrorCode::eParseError);
-    EXPECT_EQ(bakeSdfAtlas(std::vector<std::uint8_t>(4096, 0x41)).status.code, ErrorCode::eParseError);  // not a font
+    EXPECT_EQ(generateSdfAtlas({}).status.code, ErrorCode::eParseError);
+    EXPECT_EQ(generateSdfAtlas(std::vector<std::uint8_t>(11, 0)).status.code, ErrorCode::eParseError);
+    EXPECT_EQ(generateSdfAtlas(std::vector<std::uint8_t>(4096, 0x41)).status.code, ErrorCode::eParseError);  // not a font
 
     // Cut in the middle: tables now run past the end.
     std::vector<std::uint8_t> half(font.begin(), font.begin() + static_cast<std::ptrdiff_t>(font.size() / 2));
-    EXPECT_EQ(bakeSdfAtlas(half).status.code, ErrorCode::eDataTruncated);
+    EXPECT_EQ(generateSdfAtlas(half).status.code, ErrorCode::eDataTruncated);
 
     // Header only: directory past the end.
     std::vector<std::uint8_t> header_only(font.begin(), font.begin() + 20);
-    EXPECT_EQ(bakeSdfAtlas(header_only).status.code, ErrorCode::eDataTruncated);
+    EXPECT_EQ(generateSdfAtlas(header_only).status.code, ErrorCode::eDataTruncated);
 
     // Absurd table count.
     std::vector<std::uint8_t> many = font;
     many[4] = 0xFF;
     many[5] = 0xFF;
-    EXPECT_EQ(bakeSdfAtlas(many).status.code, ErrorCode::eParseError);
+    EXPECT_EQ(generateSdfAtlas(many).status.code, ErrorCode::eParseError);
 
     // First table points far past the end of the file.
     std::vector<std::uint8_t> far = font;
     putBe32(far, 12 + 8, 0x7FFFFFF0U);
-    EXPECT_EQ(bakeSdfAtlas(far).status.code, ErrorCode::eDataTruncated);
+    EXPECT_EQ(generateSdfAtlas(far).status.code, ErrorCode::eDataTruncated);
 
     // Font collection whose first entry points outside the file.
     std::vector<std::uint8_t> ttc(32, 0);
     putBe32(ttc, 0, 0x74746366U);  // 'ttcf'
     putBe32(ttc, 12, 0x00FFFFFFU);
-    EXPECT_EQ(bakeSdfAtlas(ttc).status.code, ErrorCode::eDataTruncated);
+    EXPECT_EQ(generateSdfAtlas(ttc).status.code, ErrorCode::eDataTruncated);
 }
 
 TEST(TtfBaker, MissingFileAndOversizeAreReported) {
-    EXPECT_EQ(loadTtfSdfAtlas(getTestdataPath("fonts/nope.ttf")).status.code, ErrorCode::eFileNotFound);
+    EXPECT_EQ(generateSdfAtlasFromFile(getTestdataPath("fonts/nope.ttf")).status.code, ErrorCode::eFileNotFound);
 }

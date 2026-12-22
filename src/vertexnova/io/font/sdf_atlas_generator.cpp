@@ -9,14 +9,14 @@
  * ---------------------------------------------------------------------- */
 
 /**
- * @file ttf_sdf_baker.cpp
+ * @file sdf_atlas_generator.cpp
  * @brief TTF/OTF to signed distance field atlas, using stb_truetype.
  *
  * STBTT_STATIC gives every stbtt_* function internal linkage in this translation unit, so VneIo's copy cannot
  * clash with another copy of stb_truetype in the same program.
  */
 
-#include "vertexnova/io/font/font_atlas.h"
+#include "vertexnova/io/font/sdf_atlas_generator.h"
 
 #include "vertexnova/io/common/binary_io.h"
 #include "vertexnova/io/common/status.h"
@@ -39,7 +39,7 @@
 namespace {
 
 using vne::io::font::FontGlyph;
-using vne::io::font::SdfBakeOptions;
+using vne::io::font::SdfAtlasOptions;
 
 constexpr std::size_t kMaxFontBytes = 64U * 1024U * 1024U;
 constexpr std::size_t kMaxCodepoints = 20000U;
@@ -75,7 +75,7 @@ constexpr int kMaxAtlasHeight = 16384;
 using vne::io::ErrorCode;
 
 [[nodiscard]] vne::io::Status fail(ErrorCode code, std::string message) {
-    return vne::io::Status::make(code, std::move(message), {}, "TtfSdfBaker");
+    return vne::io::Status::create(code, std::move(message), {}, "SdfAtlasGenerator");
 }
 
 [[nodiscard]] std::uint32_t be16(const std::uint8_t* p) noexcept {
@@ -170,7 +170,7 @@ struct Table {
     return vne::io::Status::okStatus();
 }
 
-[[nodiscard]] vne::io::Status validateOptions(const SdfBakeOptions& o) {
+[[nodiscard]] vne::io::Status validateOptions(const SdfAtlasOptions& o) {
     if (!(o.em_pixels >= kMinEmPixels && o.em_pixels <= kMaxEmPixels)) {
         return fail(ErrorCode::eInvalidArgument, "em_pixels must be between 4 and 512");
     }
@@ -187,7 +187,7 @@ struct Table {
     return vne::io::Status::okStatus();
 }
 
-struct BakedGlyph {
+struct RasterizedGlyph {
     FontGlyph glyph;
     int glyph_index = 0;
     std::vector<std::uint8_t> field;
@@ -209,7 +209,7 @@ struct BakedGlyph {
 
 namespace vne::io::font {
 
-vne::io::Result<FontAtlas> bakeSdfAtlas(std::span<const std::uint8_t> ttf, const SdfBakeOptions& options) {
+vne::io::Result<FontAtlas> generateSdfAtlas(std::span<const std::uint8_t> ttf, const SdfAtlasOptions& options) {
     vne::io::Result<FontAtlas> result;
     try {
         if (vne::io::Status st = validateOptions(options); !st.ok()) {
@@ -254,10 +254,10 @@ vne::io::Result<FontAtlas> bakeSdfAtlas(std::span<const std::uint8_t> ttf, const
         // The field spans 0..255 across 2 * padding pixels, with kOnEdgeValue on the outline.
         const float field_per_pixel = static_cast<float>(kOnEdgeValue) / static_cast<float>(options.padding);
 
-        std::vector<BakedGlyph> baked;
-        baked.reserve(codepoints.size());
+        std::vector<RasterizedGlyph> rasterized_glyphs;
+        rasterized_glyphs.reserve(codepoints.size());
         for (const std::uint32_t cp : codepoints) {
-            BakedGlyph entry;
+            RasterizedGlyph entry;
             entry.glyph.codepoint = cp;
             entry.glyph_index = stbtt_FindGlyphIndex(&info, static_cast<int>(cp));
             int advance = 0;
@@ -293,14 +293,14 @@ vne::io::Result<FontAtlas> bakeSdfAtlas(std::span<const std::uint8_t> ttf, const
                     stbtt_FreeSDF(field, nullptr);
                 }
             }
-            baked.push_back(std::move(entry));
+            rasterized_glyphs.push_back(std::move(entry));
         }
 
         // Shelf packing with a 1 pixel gap, left to right, top to bottom.
         int pen_x = 0;
         int pen_y = 0;
         int row_height = 0;
-        for (BakedGlyph& entry : baked) {
+        for (RasterizedGlyph& entry : rasterized_glyphs) {
             if (entry.width == 0) {
                 continue;
             }
@@ -332,7 +332,7 @@ vne::io::Result<FontAtlas> bakeSdfAtlas(std::span<const std::uint8_t> ttf, const
         atlas.metrics.em_size_px = em;
         atlas.distance_range = static_cast<float>(2 * options.padding);
         atlas.pixels.assign(static_cast<std::size_t>(atlas.width) * static_cast<std::size_t>(atlas.height), 0);
-        for (BakedGlyph& entry : baked) {
+        for (RasterizedGlyph& entry : rasterized_glyphs) {
             if (entry.width > 0) {
                 for (int row = 0; row < entry.height; ++row) {
                     std::memcpy(
@@ -365,12 +365,12 @@ vne::io::Result<FontAtlas> bakeSdfAtlas(std::span<const std::uint8_t> ttf, const
             atlas.metrics.cap_height = static_cast<float>(y1) * scale / em;
         }
 
-        if (options.should_include_kerning && baked.size() <= kMaxKerningGlyphs) {
-            for (const BakedGlyph& a : baked) {
+        if (options.should_include_kerning && rasterized_glyphs.size() <= kMaxKerningGlyphs) {
+            for (const RasterizedGlyph& a : rasterized_glyphs) {
                 if (a.glyph_index == 0) {
                     continue;
                 }
-                for (const BakedGlyph& b : baked) {
+                for (const RasterizedGlyph& b : rasterized_glyphs) {
                     if (b.glyph_index == 0) {
                         continue;
                     }
@@ -397,14 +397,14 @@ vne::io::Result<FontAtlas> bakeSdfAtlas(std::span<const std::uint8_t> ttf, const
     }
 }
 
-vne::io::Result<FontAtlas> loadTtfSdfAtlas(const std::string& path, const SdfBakeOptions& options) {
+vne::io::Result<FontAtlas> generateSdfAtlasFromFile(const std::string& path, const SdfAtlasOptions& options) {
     vne::io::Result<FontAtlas> result;
     try {
         std::error_code ec;
         const std::uintmax_t size = std::filesystem::file_size(path, ec);
         if (!ec && size > kMaxFontBytes) {
             result.status =
-                vne::io::Status::make(ErrorCode::eDataCorrupt, "font larger than 64 MiB", path, "TtfSdfBaker");
+                vne::io::Status::create(ErrorCode::eDataCorrupt, "font larger than 64 MiB", path, "SdfAtlasGenerator");
             return result;
         }
         std::vector<std::uint8_t> bytes;
@@ -413,14 +413,14 @@ vne::io::Result<FontAtlas> loadTtfSdfAtlas(const std::string& path, const SdfBak
             result.status = read;
             return result;
         }
-        result = bakeSdfAtlas(bytes, options);
+        result = generateSdfAtlas(bytes, options);
         if (!result.ok()) {
             result.status.path = path;
         }
         return result;
     } catch (const std::bad_alloc&) {
         result.value = FontAtlas{};
-        result.status = vne::io::Status::make(ErrorCode::eOutOfMemory, "out of memory", path, "TtfSdfBaker");
+        result.status = vne::io::Status::create(ErrorCode::eOutOfMemory, "out of memory", path, "SdfAtlasGenerator");
         return result;
     }
 }

@@ -181,7 +181,7 @@ vne::io::Status exportMhd(const std::string& path, const Volume& vol, const MhdE
     if (exportMhdImpl(path, vol, opts, &error)) {
         return vne::io::Status::okStatus();
     }
-    return vne::io::Status::make(volumeExportFailureCode(vol),
+    return vne::io::Status::create(volumeExportFailureCode(vol),
                                  error.empty() ? "export failed" : std::move(error),
                                  path,
                                  "MhdExporter");

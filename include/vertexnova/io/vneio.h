@@ -46,4 +46,6 @@
 #include "vertexnova/io/volume/volume_exporter.h"
 #include "vertexnova/io/volume/volume_utils.h"
 #include "vertexnova/io/font/font_atlas.h"
+#include "vertexnova/io/font/msdf_atlas_loader.h"
+#include "vertexnova/io/font/sdf_atlas_generator.h"
 #include "vertexnova/io/video/video_source.h"

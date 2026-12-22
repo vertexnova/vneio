@@ -388,7 +388,7 @@ vne::io::Result<Volume> loadNrrd(const std::string& path) {
     NrrdReader reader;
     Volume value;
     if (!reader.load(path, value)) {
-        return vne::io::Result<Volume>::failure(vne::io::Status::make(vne::io::failureCode(reader.getLastErrorCode()),
+        return vne::io::Result<Volume>::failure(vne::io::Status::create(vne::io::failureCode(reader.getLastErrorCode()),
                                                                       reader.getLastError(),
                                                                       path,
                                                                       "NrrdLoader"));

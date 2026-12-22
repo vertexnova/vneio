@@ -50,7 +50,7 @@ LoadResult<vne::io::image::Image> AssetIO::loadImage(const LoadRequest& request)
     if (!result.status.ok()) {
         return result;
     }
-    result.status = Status::make(ErrorCode::eUnsupportedFormat,
+    result.status = Status::create(ErrorCode::eUnsupportedFormat,
                                  "No image loader could load: " + request.uri,
                                  request.uri,
                                  "AssetIO");
@@ -70,7 +70,7 @@ LoadResult<vne::io::mesh::Mesh> AssetIO::loadMesh(const LoadRequest& request) {
     if (!result.status.ok()) {
         return result;
     }
-    result.status = Status::make(ErrorCode::eUnsupportedFormat,
+    result.status = Status::create(ErrorCode::eUnsupportedFormat,
                                  "No mesh loader could load: " + request.uri,
                                  request.uri,
                                  "AssetIO");
@@ -90,7 +90,7 @@ LoadResult<vne::io::volume::Volume> AssetIO::loadVolume(const LoadRequest& reque
     if (!result.status.ok()) {
         return result;
     }
-    result.status = Status::make(ErrorCode::eUnsupportedFormat,
+    result.status = Status::create(ErrorCode::eUnsupportedFormat,
                                  "No volume loader could load: " + request.uri,
                                  request.uri,
                                  "AssetIO");

@@ -9,185 +9,102 @@
  * ---------------------------------------------------------------------- */
 
 /**
- * @file 06_asset_registry.cpp
- * @brief Example 06: Unified AssetIO registry - register all loaders and load all three asset types through a single
- * interface. Demonstrates the LoadResult<T> pattern and error code handling.
+ * @file 06_asset_io.cpp
+ * @brief Example 06: one AssetIO registry that loads images, meshes and volumes from a LoadRequest.
+ *
+ * Usage: 06_AssetIO [path...]   (default: one file of each kind from testdata)
  */
 
 #include "example_utils.h"
 
 #include "vertexnova/io/asset_io.h"
-#include "vertexnova/io/load_request.h"
+#include "vertexnova/io/image/image.h"
 #include "vertexnova/io/image/stb_image_loader.h"
-#include "vertexnova/io/volume/nrrd_loader.h"
-#include "vertexnova/io/volume/mhd_loader.h"
 #include "vertexnova/io/mesh/assimp_loader.h"
+#include "vertexnova/io/volume/volume_format.h"
+#include "vertexnova/io/volume/volume_loader_dispatch.h"
 
 #include <memory>
 #include <string>
+#include <vector>
 
-namespace vne::io::examples {
+namespace {
 
-int runAssetRegistryExample();
-
-int runAssetRegistryExample() {
-    LoggingGuard logging_guard;
-
-    // -- Build registry --------------------------------------------------------
-    printSection("Build AssetIO registry");
-    vne::io::AssetIO registry;
-    registry.registerImageLoader(std::make_unique<vne::io::image::StbImageLoader>());
-    registry.registerVolumeLoader(std::make_unique<vne::io::volume::NrrdLoader>());
-    registry.registerVolumeLoader(std::make_unique<vne::io::volume::MhdLoader>());
-    registry.registerMeshLoader(std::make_unique<vne::io::mesh::AssimpLoader>());
-
-    // -- Load image ------------------------------------------------------------
-    printSection("Load image via registry");
-    {
-        vne::io::LoadRequest req;
-        req.asset_type = vne::io::AssetType::eImage;
-        req.uri = std::string(VNEIO_TESTDATA_DIR) + "/textures/sample.png";
-
-        auto result = registry.loadImage(req);
-        printStatus(result.status);
-        if (result.ok()) {
-            if (!check(!result.value.isEmpty(), "image is not empty")) {
-                return 1;
-            }
-            VNE_LOG_INFO << "  image: " << result.value.getWidth() << "x" << result.value.getHeight()
-                         << " ch=" << result.value.getChannels();
-        } else if (result.status.code == vne::io::ErrorCode::eFileNotFound) {
-            VNE_LOG_WARN << "testdata not found - continuing with remaining sections";
-        } else {
-            VNE_LOG_ERROR << "unexpected error loading image";
-            return 1;
-        }
+/** Picks the asset type from the extension: the registry needs it to know which loaders to ask. */
+vne::io::AssetType assetTypeFor(const std::string& path) {
+    if (vne::io::image::isSupportedImagePath(path)) {
+        return vne::io::AssetType::eImage;
     }
-
-    // -- Load volume -----------------------------------------------------------
-    printSection("Load volume via registry");
-    {
-        vne::io::LoadRequest req;
-        req.asset_type = vne::io::AssetType::eVolume;
-        req.uri = std::string(VNEIO_TESTDATA_DIR) + "/volumes/small3d.nrrd";
-
-        auto result = registry.loadVolume(req);
-        printStatus(result.status);
-        if (result.ok()) {
-            if (!check(!result.value.isEmpty(), "volume is not empty")) {
-                return 1;
-            }
-            if (!check(result.value.isMetadataValid(), "isMetadataValid()==true")) {
-                return 1;
-            }
-            printVolumeInfo(result.value);
-        } else if (result.status.code == vne::io::ErrorCode::eFileNotFound) {
-            VNE_LOG_WARN << "testdata not found - continuing";
-        } else {
-            VNE_LOG_ERROR << "unexpected error loading volume";
-            return 1;
-        }
+    if (vne::io::volume::volumeLoadRouteFromPath(path) != vne::io::volume::VolumeLoadRoute::eUnknown) {
+        return vne::io::AssetType::eVolume;
     }
-
-    // -- Load mesh -------------------------------------------------------------
-    printSection("Load mesh via registry");
-    {
-        vne::io::LoadRequest req;
-        req.asset_type = vne::io::AssetType::eMesh;
-        req.uri = std::string(VNEIO_TESTDATA_DIR) + "/meshes/minimal.stl";
-
-        auto result = registry.loadMesh(req);
-        printStatus(result.status);
-        if (result.ok()) {
-            if (!check(!result.value.isEmpty(), "mesh is not empty")) {
-                return 1;
-            }
-            printMeshInfo(result.value);
-        } else if (result.status.code == vne::io::ErrorCode::eFileNotFound) {
-            VNE_LOG_WARN << "testdata not found - continuing";
-        } else {
-            VNE_LOG_ERROR << "unexpected error loading mesh";
-            return 1;
-        }
-    }
-
-    // -- LoadResult<T> pattern demo --------------------------------------------
-    printSection("LoadResult<T> pattern: ok() gate before value access");
-    {
-        vne::io::LoadRequest req;
-        req.asset_type = vne::io::AssetType::eVolume;
-        req.uri = "/nonexistent/path/vol.nrrd";
-
-        auto result = registry.loadVolume(req);
-        // Always gate on ok() before accessing .value
-        if (result.ok()) {
-            VNE_LOG_ERROR << "expected failure but got ok - something is wrong";
-            return 1;
-        }
-        if (!check(!result.ok(), "result.ok()==false for missing file")) {
-            return 1;
-        }
-        VNE_LOG_INFO << "  code=" << errorCodeName(result.status.code) << "  subsystem=" << result.status.subsystem
-                     << "  msg=" << result.status.message;
-    }
-
-    // -- Negative: file not found ----------------------------------------------
-    printSection("Negative: eFileNotFound for missing image");
-    {
-        vne::io::LoadRequest req;
-        req.asset_type = vne::io::AssetType::eImage;
-        req.uri = "/nonexistent/path/image.png";
-
-        auto result = registry.loadImage(req);
-        if (!check(!result.ok(), "result not ok")) {
-            return 1;
-        }
-        VNE_LOG_INFO << "  code=" << errorCodeName(result.status.code);
-    }
-
-    // -- Negative: unsupported format ------------------------------------------
-    printSection("Negative: eUnsupportedFormat when no loader matches");
-    {
-        // Build a registry with no loaders
-        vne::io::AssetIO empty_registry;
-
-        vne::io::LoadRequest req;
-        req.asset_type = vne::io::AssetType::eImage;
-        req.uri = "something.png";
-
-        auto result = empty_registry.loadImage(req);
-        if (!check(!result.ok(), "empty registry result not ok")) {
-            return 1;
-        }
-        if (!check(result.status.code == vne::io::ErrorCode::eUnsupportedFormat, "code == eUnsupportedFormat")) {
-            return 1;
-        }
-        VNE_LOG_INFO << "  code=" << errorCodeName(result.status.code);
-    }
-
-    // -- Negative: unsupported format for mesh ---------------------------------
-    printSection("Negative: eUnsupportedFormat for mesh in empty registry");
-    {
-        vne::io::AssetIO empty_registry;
-        vne::io::LoadRequest req;
-        req.asset_type = vne::io::AssetType::eMesh;
-        req.uri = "mesh.stl";
-        auto result = empty_registry.loadMesh(req);
-        if (!check(!result.ok(), "empty registry mesh result not ok")) {
-            return 1;
-        }
-        if (!check(result.status.code == vne::io::ErrorCode::eUnsupportedFormat, "code == eUnsupportedFormat")) {
-            return 1;
-        }
-        VNE_LOG_INFO << "  code=" << errorCodeName(result.status.code);
-    }
-
-    VNE_LOG_INFO << "06_asset_registry: done.";
-    return 0;
+    return vne::io::AssetType::eMesh;
 }
 
-}  // namespace vne::io::examples
+bool loadOne(vne::io::AssetIO& io, const std::string& path) {
+    using namespace vne::io;
+    LoadRequest request;
+    request.uri = path;
+    request.asset_type = assetTypeFor(path);
+    switch (request.asset_type) {
+        case AssetType::eImage: {
+            const auto r = io.loadImage(request);
+            if (r.ok()) {
+                VNE_LOG_INFO << "image " << path << ": " << r->getWidth() << " x " << r->getHeight() << " x "
+                             << r->getChannels();
+            }
+            return examples::succeeded(r.status, "  loadImage");
+        }
+        case AssetType::eVolume: {
+            const auto r = io.loadVolume(request);
+            if (r.ok()) {
+                examples::printVolumeInfo(*r, "volume " + path);
+            }
+            return examples::succeeded(r.status, "  loadVolume");
+        }
+        case AssetType::eMesh: {
+            const auto r = io.loadMesh(request);
+            if (r.ok()) {
+                examples::printMeshInfo(*r, "mesh " + path);
+            }
+            return examples::succeeded(r.status, "  loadMesh");
+        }
+    }
+    return false;
+}
 
-int main() {
-    return vne::io::examples::runAssetRegistryExample();
+}  // namespace
+
+int main(int argc, char** argv) {
+    using namespace vne::io;
+    examples::LoggingGuard logging;
+
+    // Register during setup; afterwards loads may run from several threads (the bundled loaders are stateless).
+    AssetIO io;
+    io.registerImageLoader(std::make_unique<image::StbImageLoader>());
+    io.registerVolumeLoader(std::make_unique<volume::VolumeFileLoader>());
+    io.registerMeshLoader(std::make_unique<mesh::AssimpLoader>());
+
+    std::vector<std::string> paths;
+    if (argc > 1) {
+        paths.assign(argv + 1, argv + argc);
+    } else {
+        paths = {examples::testdataPath("textures/sample.jpg"), examples::testdataPath("meshes/minimal.stl"),
+                 examples::testdataPath("volumes/small3d.nrrd")};
+    }
+
+    examples::printSection("Load through the registry");
+    bool ok = true;
+    for (const std::string& path : paths) {
+        ok = loadOne(io, path) && ok;
+    }
+
+    examples::printSection("A type with no registered loader is reported, not guessed");
+    AssetIO empty;
+    LoadRequest request;
+    request.uri = paths.front();
+    request.asset_type = AssetType::eImage;
+    const auto none = empty.loadImage(request);
+    VNE_LOG_INFO << "  " << none.status.toString();
+    return ok && !none.ok() ? 0 : 1;
 }

@@ -205,7 +205,7 @@ vne::io::Status exportNrrd(const std::string& path, const Volume& vol, const Nrr
     if (exportNrrdImpl(path, vol, opts, &error)) {
         return vne::io::Status::okStatus();
     }
-    return vne::io::Status::make(volumeExportFailureCode(vol),
+    return vne::io::Status::create(volumeExportFailureCode(vol),
                                  error.empty() ? "export failed" : std::move(error),
                                  path,
                                  "NrrdExporter");

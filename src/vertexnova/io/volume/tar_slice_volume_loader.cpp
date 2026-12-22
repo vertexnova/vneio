@@ -146,13 +146,13 @@ struct TarArchive {
             return st;
         }
     } else {
-        return vne::io::Status::make(vne::io::ErrorCode::eUnsupportedFormat,
+        return vne::io::Status::create(vne::io::ErrorCode::eUnsupportedFormat,
                                      "expected a .tar, .tar.gz or .tgz archive",
                                      path,
                                      "TarSliceVolumeLoader");
     }
     if (!buildTarIndex(out.bytes.data(), out.bytes.size(), out.index)) {
-        return vne::io::Status::make(vne::io::ErrorCode::eDataCorrupt,
+        return vne::io::Status::create(vne::io::ErrorCode::eDataCorrupt,
                                      "tar member runs past the end of the archive",
                                      path,
                                      "TarSliceVolumeLoader");
@@ -432,7 +432,7 @@ vne::io::Result<Volume> loadTarSliceVolume(const std::string& path) {
     TarSliceVolumeReader reader;
     Volume value;
     if (!reader.load(path, value)) {
-        return vne::io::Result<Volume>::failure(vne::io::Status::make(vne::io::failureCode(reader.getLastErrorCode()),
+        return vne::io::Result<Volume>::failure(vne::io::Status::create(vne::io::failureCode(reader.getLastErrorCode()),
                                                                       reader.getLastError(),
                                                                       path,
                                                                       "TarSliceVolumeLoader"));
@@ -444,7 +444,7 @@ vne::io::Result<Volume> loadTarSliceVolume(const std::string& path, const TarSli
     TarSliceVolumeReader reader;
     Volume value;
     if (!reader.load(path, layout, value)) {
-        return vne::io::Result<Volume>::failure(vne::io::Status::make(vne::io::failureCode(reader.getLastErrorCode()),
+        return vne::io::Result<Volume>::failure(vne::io::Status::create(vne::io::failureCode(reader.getLastErrorCode()),
                                                                       reader.getLastError(),
                                                                       path,
                                                                       "TarSliceVolumeLoader"));
@@ -456,7 +456,7 @@ vne::io::Result<TarSliceVolumeLayout> detectTarSliceLayout(const std::string& pa
     const TarSliceVolumeReader reader;
     if (!reader.detectLayout(path, layout)) {
         return vne::io::Result<TarSliceVolumeLayout>::failure(
-            vne::io::Status::make(vne::io::ErrorCode::eInvalidDimensions,
+            vne::io::Status::create(vne::io::ErrorCode::eInvalidDimensions,
                                   "cannot detect a slice-stack layout from the archive",
                                   path,
                                   "TarSliceVolumeLoader"));

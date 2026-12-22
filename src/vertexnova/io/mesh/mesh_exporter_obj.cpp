@@ -195,7 +195,7 @@ vne::io::Status exportObj(const std::string& obj_path, const Mesh& mesh, const O
     // Everything checked before the file is opened (empty mesh, ranges) is the caller's mistake; the rest is I/O.
     const bool bad_input = mesh.vertices.empty() || mesh.indices.empty() || error.find("range") != std::string::npos
                            || error.find("past the vertex buffer") != std::string::npos;
-    return vne::io::Status::make(
+    return vne::io::Status::create(
         bad_input ? vne::io::ErrorCode::eInvalidArgument : vne::io::ErrorCode::eFileWriteFailed,
         error.empty() ? "export failed" : std::move(error),
         obj_path,

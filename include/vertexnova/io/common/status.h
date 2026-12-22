@@ -71,20 +71,22 @@ struct VNEIO_API Status {
     [[nodiscard]] static Status okStatus() { return {}; }
 
     /**
-     * @brief Build a status with the given code, message, and optional path/subsystem.
-     * @param c Error code.
-     * @param msg Message string.
-     * @param p Optional path.
-     * @param sub Optional subsystem name.
-     * @return Constructed Status.
+     * @brief Creates a status with the given code, message, and optional path and subsystem.
+     * @param error_code Error code.
+     * @param error_message What went wrong.
+     * @param file_path Path the error refers to, if any.
+     * @param subsystem_name Component that reports the error, if any.
      */
-    [[nodiscard]] static Status make(ErrorCode c, std::string msg, std::string p = {}, std::string sub = {}) {
-        Status s;
-        s.code = c;
-        s.message = std::move(msg);
-        s.path = std::move(p);
-        s.subsystem = std::move(sub);
-        return s;
+    [[nodiscard]] static Status create(ErrorCode error_code,
+                                       std::string error_message,
+                                       std::string file_path = {},
+                                       std::string subsystem_name = {}) {
+        Status status;
+        status.code = error_code;
+        status.message = std::move(error_message);
+        status.path = std::move(file_path);
+        status.subsystem = std::move(subsystem_name);
+        return status;
     }
 
     /**

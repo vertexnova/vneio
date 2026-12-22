@@ -533,7 +533,7 @@ vne::io::Result<Mesh> loadMesh(const std::string& path, const MeshLoadOptions& o
     detail::AssimpReader reader;
     Mesh mesh;
     if (!reader.loadFile(path, mesh, options)) {
-        return vne::io::Result<Mesh>::failure(vne::io::Status::make(vne::io::failureCode(reader.getLastErrorCode()),
+        return vne::io::Result<Mesh>::failure(vne::io::Status::create(vne::io::failureCode(reader.getLastErrorCode()),
                                                                     reader.getLastError(),
                                                                     path,
                                                                     "AssimpLoader"));

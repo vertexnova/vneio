@@ -108,7 +108,7 @@ option(VNEIO_BUILD_IMAGE "Build image and volume component" ON)
 option(VNEIO_BUILD_VIDEO "Build video component (files and camera); opt-in because it needs a platform backend" OFF)
 set(VNEIO_VIDEO_BACKEND "auto" CACHE STRING "Video backend: auto, ffmpeg, avfoundation, web or null")
 set_property(CACHE VNEIO_VIDEO_BACKEND PROPERTY STRINGS auto ffmpeg avfoundation web null)
-option(VNEIO_BUILD_FONT "Build font component (msdf-atlas-gen loader, TTF SDF baker); needs the image component" ON)
+option(VNEIO_BUILD_FONT "Build font component (msdf-atlas-gen loader, TTF SDF atlas generator); needs the image component" ON)
 option(VNEIO_SKIP_INSTALL "Do not generate install rules for VneIo (and the internal deps it adds)" OFF)
 option(ENABLE_COVERAGE "Top-level VneIo: code coverage (gcov/lcov)" OFF)
 option(ENABLE_ASAN "Top-level VneIo: AddressSanitizer + UndefinedBehaviorSanitizer (Clang/GCC, not Windows)" OFF)
@@ -565,7 +565,8 @@ endif()
 if(VNEIO_BUILD_FONT AND TARGET vneio_image)
     add_library(vneio_font ${_VNEIO_LIB_KIND}
         src/vertexnova/io/font/font_atlas.cpp
-        src/vertexnova/io/font/ttf_sdf_baker.cpp
+        src/vertexnova/io/font/msdf_atlas_loader.cpp
+        src/vertexnova/io/font/sdf_atlas_generator.cpp
     )
     vneio_configure_component(vneio_font io::font)
     target_link_libraries(vneio_font PUBLIC vneio_image)

@@ -42,7 +42,7 @@ namespace io {
     if (name.empty() || name.find('\0') != std::string::npos || ref.has_root_name() || ref.has_root_directory()
         || has_parent_part) {
         result.status =
-            Status::make(ErrorCode::ePathInvalid,
+            Status::create(ErrorCode::ePathInvalid,
                          "referenced file must be in the same folder as the file that names it (no absolute "
                          "path, no '..')",
                          name,

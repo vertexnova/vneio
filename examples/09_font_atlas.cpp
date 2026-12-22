@@ -16,6 +16,8 @@
 #include "example_utils.h"
 
 #include "vertexnova/io/font/font_atlas.h"
+#include "vertexnova/io/font/msdf_atlas_loader.h"
+#include "vertexnova/io/font/sdf_atlas_generator.h"
 
 #include <string>
 
@@ -28,10 +30,10 @@ int runFontAtlasExample() {
     const std::string fonts = std::string(VNEIO_TESTDATA_DIR) + "/fonts";
 
     printSection("Bake a signed distance field atlas from a TTF (trusted fonts only)");
-    font::SdfBakeOptions options;
+    font::SdfAtlasOptions options;
     options.em_pixels = 40.0f;
     options.padding = 5;
-    const auto baked = font::loadTtfSdfAtlas(fonts + "/Karla-Regular.ttf", options);
+    const auto baked = font::generateSdfAtlasFromFile(fonts + "/Karla-Regular.ttf", options);
     if (!check(baked.ok(), "bake Karla-Regular.ttf")) {
         printStatus(baked.status);
         return 1;

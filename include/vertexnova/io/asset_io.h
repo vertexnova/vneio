@@ -35,9 +35,8 @@ namespace io {
  *
  * Decode on CPU only; upload to GPU lives in a separate module (e.g. engine).
  *
- * @warning Not thread-safe: register loaders during setup, before loading. Load calls reach the registered loader
- *       instances, which are not thread-safe (see their documentation), so give each thread its own AssetIO or
- *       serialise the calls.
+ * @warning Registration is not thread-safe: register every loader during setup. After that, load calls only read
+ *          the registry and the bundled loaders are stateless, so several threads may load through one AssetIO.
  */
 class VNEIO_API AssetIO {
    public:

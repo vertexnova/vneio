@@ -16,11 +16,13 @@
 #include "probes.h"
 
 #include "vertexnova/io/font/font_atlas.h"
+#include "vertexnova/io/font/msdf_atlas_loader.h"
+#include "vertexnova/io/font/sdf_atlas_generator.h"
 
 #include <string>
 
 bool probeFont(const std::string& testdata, std::string& report) {
-    const auto atlas = vne::io::font::loadTtfSdfAtlas(testdata + "/fonts/Karla-Regular.ttf");
+    const auto atlas = vne::io::font::generateSdfAtlasFromFile(testdata + "/fonts/Karla-Regular.ttf");
     const auto loaded = vne::io::font::loadMsdfAtlas(testdata + "/fonts/noto_sans_regular.json",
                                                      testdata + "/fonts/noto_sans_regular.png");
     report = "font: baked " + std::to_string(atlas.value.glyphs.size()) + " glyphs, loaded "
