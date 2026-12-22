@@ -338,11 +338,23 @@ TEST_F(ImageTest, RawConstructorWithNullDataStaysEmpty) {
     EXPECT_EQ(img.getData(), nullptr);
 }
 
-TEST_F(ImageTest, SaveImageRejectsUnknownFormat) {
+TEST_F(ImageTest, ImageFormatFromNameKnowsOnlyTheWritableFormats) {
+    EXPECT_EQ(imageFormatFromName("png"), ImageFormat::ePng);
+    EXPECT_EQ(imageFormatFromName("JPG"), ImageFormat::eJpg);
+    EXPECT_EQ(imageFormatFromName("jpeg"), ImageFormat::eJpg);
+    EXPECT_EQ(imageFormatFromName("bmp"), ImageFormat::eBmp);
+    EXPECT_EQ(imageFormatFromName("tga"), ImageFormat::eTga);
+    EXPECT_FALSE(imageFormatFromName("xyz").has_value());
+    EXPECT_FALSE(imageFormatFromName("hdr").has_value());  // decodable, but vneio cannot write it
+    EXPECT_FALSE(imageFormatFromName("").has_value());
+}
+
+TEST_F(ImageTest, SaveImageRejectsAFormatOutsideTheEnum) {
     const std::vector<std::uint8_t> px(4 * 4 * 3, 128);
-    Image img(px.data(), 4, 4, 3);
-    EXPECT_FALSE(saveImage((dir_ / "out.xyz").string(), img, *imageFormatFromName("xyz")).ok());
-    EXPECT_FALSE(fs::exists(dir_ / "out.xyz"));
+    const Image img(px.data(), 4, 4, 3);
+    const vne::io::Status status = saveImage(path("out.xyz"), img, static_cast<ImageFormat>(99));
+    EXPECT_EQ(status.code, ErrorCode::eInvalidArgument);
+    EXPECT_FALSE(fs::exists(path("out.xyz")));
 }
 
 TEST_F(ImageTest, ConcurrentLoadsWithDifferentFlipFlagsDoNotInterfere) {

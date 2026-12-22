@@ -148,7 +148,8 @@ struct ImageLoadOptions {
 
 /**
  * @brief Writes @p image to @p path in @p format.
- * @return eInvalidArgument for an empty image, eFileWriteFailed when the file cannot be written.
+ * @return eInvalidArgument for an empty image or a value outside ImageFormat (nothing is written then),
+ *         eFileWriteFailed when the file cannot be written.
  */
 [[nodiscard]] VNEIO_API vne::io::Status saveImage(const std::string& path,
                                                   const Image& image,

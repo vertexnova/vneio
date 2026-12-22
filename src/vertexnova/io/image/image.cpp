@@ -254,6 +254,10 @@ vne::io::Status saveImage(const std::string& path, const Image& image, ImageForm
                                        path,
                                        kSaver);
     }
+    if (format != ImageFormat::ePng && format != ImageFormat::eJpg && format != ImageFormat::eBmp
+        && format != ImageFormat::eTga) {
+        return vne::io::Status::create(vne::io::ErrorCode::eInvalidArgument, "unknown image format", path, kSaver);
+    }
     const int height = image.getHeight();
     const uint8_t* data = image.getData();
     int written = 0;
