@@ -25,16 +25,15 @@
 
 namespace {
 
+using vne::io::volume::AnatomicalSpace;
 using vne::io::volume::NrrdExportOptions;
 using vne::io::volume::Volume;
+using vne::io::volume::volumeDirectionIndex;
 using vne::io::volume::VolumePixelType;
 
 CREATE_VNE_LOGGER_CATEGORY("vne.io.image.volume_exporter_nrrd")
 
 constexpr int kSpatialDimension3 = 3;
-
-using vne::io::volume::Volume;
-using vne::io::volume::VolumePixelType;
 
 void setError(std::string* out_error, const std::string& msg) {
     if (out_error) {
