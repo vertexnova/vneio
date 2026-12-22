@@ -93,3 +93,16 @@ TEST_F(MeshExporterTest, AnUnwritablePathIsAWriteFailure) {
     EXPECT_EQ(status.path, target);
     EXPECT_FALSE(fs::exists(target));
 }
+
+TEST_F(MeshExporterTest, AnMtlPathThatCannotBeOpenedFailsAndRemovesTheObj) {
+    Mesh mesh;
+    mesh.vertices.resize(3);
+    mesh.indices = {0, 1, 2};
+    fs::create_directories(dir_ / "tri.mtl");  // a folder where the material file has to go
+    ObjExportOptions options;
+    options.write_mtl = true;
+    const vne::io::Status status = exportObj(path("tri.obj"), mesh, options);
+    EXPECT_EQ(status.code, ErrorCode::eFileWriteFailed) << status.toString();
+    EXPECT_FALSE(fs::exists(dir_ / "tri.obj")) << "an OBJ pointing at a missing MTL is not left behind";
+    EXPECT_TRUE(fs::is_directory(dir_ / "tri.mtl")) << "what already sat at the MTL path is not touched";
+}

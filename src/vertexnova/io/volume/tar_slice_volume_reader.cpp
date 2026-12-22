@@ -265,6 +265,11 @@ struct SliceGroup {
     const SliceGroup* best = nullptr;
     std::size_t best_depth = 0;
     for (const auto& [_, group] : groups) {
+        // A prefix or folder the caller gave narrows the search; only unset fields are free to be detected.
+        if ((!inout_layout.member_prefix.empty() && group.prefix != inout_layout.member_prefix)
+            || (!inout_layout.member_subdirectory.empty() && group.subdir != inout_layout.member_subdirectory)) {
+            continue;
+        }
         const auto span =
             static_cast<std::uint64_t>(group.last_index) - static_cast<std::uint64_t>(group.first_index) + 1U;
         // A gap in the numbering (or a duplicate) means the run is not a complete volume.
@@ -313,15 +318,24 @@ bool TarSliceVolumeReader::isExtensionSupported(const std::string& path) const {
     return isTarPath(path) || isTarGzPath(path);
 }
 
-bool TarSliceVolumeReader::detectLayout(const std::string& path, TarSliceVolumeLayout& inout_layout) const {
+bool TarSliceVolumeReader::detectLayout(const std::string& path, TarSliceVolumeLayout& inout_layout) {
+    last_error_.clear();
+    last_error_code_ = vne::io::ErrorCode::eOk;
     try {
         TarArchive archive;
-        if (!readTarArchive(path, archive).ok()) {
-            return false;
+        if (const vne::io::Status st = readTarArchive(path, archive); !st.ok()) {
+            // Keep the read failure (missing file, bad gzip, truncated tar) instead of calling it a dimension problem.
+            return fail(st.code, "TarSliceVolumeLoader: " + st.message);
         }
-        return detectFromIndex(archive.index, inout_layout);
-    } catch (const std::exception&) {
-        return false;
+        if (!detectFromIndex(archive.index, inout_layout)) {
+            return fail(vne::io::ErrorCode::eInvalidDimensions,
+                        "TarSliceVolumeLoader: no complete run of equally sized slices matches the layout");
+        }
+        return true;
+    } catch (const std::bad_alloc&) {
+        return fail(vne::io::ErrorCode::eOutOfMemory, "TarSliceVolumeLoader: out of memory");
+    } catch (const std::exception& e) {
+        return fail(vne::io::ErrorCode::eUnknown, std::string("TarSliceVolumeLoader: unexpected error: ") + e.what());
     }
 }
 

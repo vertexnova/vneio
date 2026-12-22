@@ -109,6 +109,9 @@ TEST_F(GzipFlatVolumeLoaderTest, MissingFileReportsNotFound) {
     EXPECT_FALSE(
         loadInto(loadGzipFlatVolume(getTestdataPath("volumes/archives/missing_4x4x4_uint8.bin-gz")), v, &last));
     EXPECT_EQ(last.code, ErrorCode::eFileNotFound);
+    // Layout detection alone reports the same, with or without dimensions in the name.
+    EXPECT_EQ(detectFlatLayout(path("missing.bin-gz")).status.code, ErrorCode::eFileNotFound);
+    EXPECT_EQ(detectFlatLayout(path("missing_4x4x4_uint8.bin-gz")).status.code, ErrorCode::eFileNotFound);
 }
 
 TEST_F(GzipFlatVolumeLoaderTest, RejectsBadSpacingFromTheCaller) {

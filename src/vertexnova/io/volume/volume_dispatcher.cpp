@@ -176,7 +176,9 @@ bool VolumeDispatcher::load(const std::string& path, Volume& out_volume, const V
             }
             if (layout.width <= 0 || layout.height <= 0 || layout.depth <= 0) {
                 if (!loader.detectLayout(path, layout)) {
-                    return failDetection(path, "VolumeLoader: tar-slice layout detection failed");
+                    last_error_ = loader.getLastError();
+                    last_error_code_ = vne::io::failureCode(loader.getLastErrorCode());
+                    return false;
                 }
             }
             mergeTarSliceHints(layout, hints.tar_slice);

@@ -136,7 +136,7 @@ For direct use without `AssetIO`, call the free function `loadMesh(path, options
 
 #### `MeshExporter`
 
-OBJ export is included. Call `exportMesh(Mesh, path)` -> `Status`.
+OBJ export is included. Call `exportObj(path, mesh, options)` -> `Status` (`mesh_exporter.h`; `ObjExportOptions` controls normals, texture coordinates, V flip and the `.mtl` file).
 
 ### Image component (`vne::image` / `vne::Image`)
 
@@ -170,7 +170,7 @@ Both implement `IVolumeLoader`. `NrrdLoader` uses the Teem NrrdIO library and su
 
 #### `VolumeExporter`
 
-Exporters for NRRD (`VolumeExporterNrrd`) and MHD (`VolumeExporterMhd`) are included. Call `exportVolume(Volume, path)` -> `Status`.
+NRRD and MetaImage exporters are included (`volume_exporter.h`). Call `exportNrrd(path, volume, options)` or `exportMhd(path, volume, options)` -> `Status`; `NrrdExportOptions` / `MhdExportOptions` choose detached or inline data.
 
 ### DICOM component (`vne::dicom`)
 

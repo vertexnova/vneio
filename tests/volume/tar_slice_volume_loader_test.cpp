@@ -128,6 +128,33 @@ TEST_F(TarSliceVolumeLoaderTest, DetectionKeepsAGivenWidthAndDerivesTheHeight) {
     EXPECT_EQ(square->height, 4);
 }
 
+TEST_F(TarSliceVolumeLoaderTest, DetectionHonoursAGivenPrefixAndReportsReadErrors) {
+    // Two runs: "a1".."a4" (the longest) and "b1".."b2". A caller asking for "b" gets the b run, not the longest.
+    std::string tar;
+    for (int z = 1; z <= 4; ++z) {
+        appendTarMember(tar, "a" + std::to_string(z), std::string(4, static_cast<char>(z)));
+    }
+    for (int z = 1; z <= 2; ++z) {
+        appendTarMember(tar, "b" + std::to_string(z), std::string(4, static_cast<char>(z)));
+    }
+    tar.append(1024, '\0');
+    const std::string p = write("two_runs.tar", tar);
+    TarSliceVolumeLayout wants_b;
+    wants_b.member_prefix = "b";
+    wants_b.pixel_type = VolumePixelType::eUint8;
+    const auto b = detectTarSliceLayout(p, wants_b);
+    ASSERT_TRUE(b.ok()) << b.status.toString();
+    EXPECT_EQ(b->member_prefix, "b");
+    EXPECT_EQ(b->depth, 2);
+
+    TarSliceVolumeLayout wants_c;
+    wants_c.member_prefix = "c";
+    EXPECT_EQ(detectTarSliceLayout(p, wants_c).status.code, ErrorCode::eInvalidDimensions);
+
+    // A missing archive is a read failure, not a dimension problem.
+    EXPECT_EQ(detectTarSliceLayout(path("missing.tar")).status.code, ErrorCode::eFileNotFound);
+}
+
 TEST_F(TarSliceVolumeLoaderTest, MissingFileReportsNotFound) {
     vne::io::Status last;
     Volume v;

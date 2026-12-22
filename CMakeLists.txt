@@ -142,7 +142,10 @@ if(_VNEIO_IS_TOP_LEVEL)
     include(FindCoverage OPTIONAL)
     if(ENABLE_COVERAGE)
         if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
-            add_compile_options(--coverage)
+            # Tests decode images and volumes on several threads. Without atomic
+            # profile updates those races write negative gcov counts, and lcov 2.x
+            # then fails the coverage capture (seen on stb_image.h under GCC 15).
+            add_compile_options(--coverage -fprofile-update=atomic)
             add_link_options(--coverage)
         endif()
         set(VNEIO_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)

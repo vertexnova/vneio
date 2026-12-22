@@ -20,7 +20,9 @@
 
 #include "vertexnova/io/common/status.h"
 
+#include <filesystem>
 #include <string>
+#include <system_error>
 #include <utility>
 
 namespace vne::io::volume {
@@ -52,6 +54,13 @@ vne::io::Result<Volume> loadGzipFlatVolume(const std::string& path, const FlatVo
 vne::io::Result<FlatVolumeLayout> detectFlatLayout(const std::string& path, FlatVolumeLayout layout) {
     const GzipFlatVolumeReader reader;
     if (!reader.detectLayout(path, layout)) {
+        std::error_code ec;
+        if (!std::filesystem::exists(path, ec)) {
+            return vne::io::Result<FlatVolumeLayout>::failure(vne::io::Status::create(vne::io::ErrorCode::eFileNotFound,
+                                                                                      "file not found",
+                                                                                      path,
+                                                                                      "GzipFlatVolumeLoader"));
+        }
         return vne::io::Result<FlatVolumeLayout>::failure(
             vne::io::Status::create(vne::io::ErrorCode::eInvalidDimensions,
                                     "cannot determine the dimensions of the gzip dense grid",

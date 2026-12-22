@@ -50,11 +50,11 @@ vne::io::Result<Volume> loadTarSliceVolume(const std::string& path, const TarSli
 }
 
 vne::io::Result<TarSliceVolumeLayout> detectTarSliceLayout(const std::string& path, TarSliceVolumeLayout layout) {
-    const TarSliceVolumeReader reader;
+    TarSliceVolumeReader reader;
     if (!reader.detectLayout(path, layout)) {
         return vne::io::Result<TarSliceVolumeLayout>::failure(
-            vne::io::Status::create(vne::io::ErrorCode::eInvalidDimensions,
-                                    "cannot detect a slice-stack layout from the archive",
+            vne::io::Status::create(vne::io::failureCode(reader.getLastErrorCode()),
+                                    reader.getLastError(),
                                     path,
                                     "TarSliceVolumeLoader"));
     }

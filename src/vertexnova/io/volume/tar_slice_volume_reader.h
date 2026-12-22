@@ -29,7 +29,8 @@ class TarSliceVolumeReader {
    public:
     [[nodiscard]] bool load(const std::string& path, Volume& out_volume);
     [[nodiscard]] bool load(const std::string& path, const TarSliceVolumeLayout& layout, Volume& out_volume);
-    [[nodiscard]] bool detectLayout(const std::string& path, TarSliceVolumeLayout& inout_layout) const;
+    /** Fills unset fields of @p inout_layout. On failure the last error says why (read error or no slice stack). */
+    [[nodiscard]] bool detectLayout(const std::string& path, TarSliceVolumeLayout& inout_layout);
     [[nodiscard]] bool isExtensionSupported(const std::string& path) const;
     [[nodiscard]] const std::string& getLastError() const noexcept { return last_error_; }
     [[nodiscard]] vne::io::ErrorCode getLastErrorCode() const noexcept { return last_error_code_; }

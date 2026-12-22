@@ -386,7 +386,9 @@ TEST_F(AssimpLoaderTest, SmoothNormalsOptionAveragesAcrossAFoldOnLoad) {
     for (float& c : want) {
         c /= length;
     }
-    for (const auto& n : normalsAtOrigin(smooth)) {
+    const auto smoothed = normalsAtOrigin(smooth);
+    ASSERT_EQ(smoothed.size(), 2U) << "smoothing must keep both corners, so both are checked below";
+    for (const auto& n : smoothed) {
         EXPECT_NEAR(n[0], want[0], 1e-4f);
         EXPECT_NEAR(n[1], want[1], 1e-4f);
         EXPECT_NEAR(n[2], want[2], 1e-4f);

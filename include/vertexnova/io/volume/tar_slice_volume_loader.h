@@ -30,6 +30,9 @@ namespace vne::io::volume {
  * Slice members are resolved as @c member_subdirectory + member_prefix + index, where @p index
  * runs from @c first_slice_index for @c depth slices. Unspecified fields (0, empty, or a negative
  * @c first_slice_index) can be inferred with detectTarSliceLayout(); fields that are set are kept.
+ *
+ * @note Changed in 1.9: @c first_slice_index defaults to -1 (detect from the archive) instead of 1. Set it
+ *       explicitly to keep a fixed numbering; 0 is a real slice number ("s0", "s1", ...), not "unset".
  */
 struct TarSliceVolumeLayout {
     int width = 0;
