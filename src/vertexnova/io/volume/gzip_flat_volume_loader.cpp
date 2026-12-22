@@ -58,7 +58,7 @@ vne::io::Result<FlatVolumeLayout> detectFlatLayout(const std::string& path, Flat
                                     path,
                                     "GzipFlatVolumeLoader"));
     }
-    return vne::io::Result<FlatVolumeLayout>::success(std::move(layout));
+    return vne::io::Result<FlatVolumeLayout>::success(layout);
 }
 
 bool parseFlatLayoutHint(const std::string& hint, FlatVolumeLayout& layout) {
