@@ -18,6 +18,7 @@
 #include "vertexnova/io/common/status.h"
 
 #include <cstdint>
+#include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <string>
@@ -179,4 +180,32 @@ TEST_F(GzipTest, ReadGzipDeclaredSizeRejectsShortAndMissingFiles) {
     EXPECT_EQ(
         vne::io::archive::readGzipDeclaredSize(getTestdataPath("volumes/archives/no_such_file.bin-gz")).status.code,
         ErrorCode::eFileNotFound);
+}
+
+TEST_F(GzipTest, InflateExactRejectsABadChecksum) {
+    if (!vne::io::archive::gzipSupported()) {
+        GTEST_SKIP() << "built without zlib";
+    }
+    // The checksum is checked in the call that fills the buffer.
+    vne::io::test::Rng rng(0xC5C);
+    const std::vector<std::uint8_t> data = rng.bytes(100);
+    std::vector<std::uint8_t> stored = vne::io::test::gzipStored(data);
+    stored[stored.size() - 8U] ^= 0x01U;  // first CRC-32 byte
+    EXPECT_EQ(vne::io::archive::inflateExact(stored, data.size()).status.code, ErrorCode::eDataCorrupt);
+
+    // An empty stream: nothing fills the buffer, so the checksum is checked while looking for the end of the stream.
+    std::vector<std::uint8_t> empty = vne::io::test::gzipStored({});
+    empty[empty.size() - 8U] ^= 0x01U;
+    EXPECT_EQ(vne::io::archive::inflateExact(empty, 0U).status.code, ErrorCode::eDataCorrupt);
+}
+
+TEST_F(GzipTest, ReadGzipDeclaredSizeReportsAnUnreadableFile) {
+    const std::string locked = write("locked.gz", std::vector<std::uint8_t>{0x1F, 0x8B, 0x40, 0, 0, 0});
+    std::filesystem::permissions(locked, std::filesystem::perms::none);
+    if (std::ifstream(locked).is_open()) {
+        std::filesystem::permissions(locked, std::filesystem::perms::owner_all);
+        GTEST_SKIP() << "file permissions do not stop reading here (Windows or root)";
+    }
+    EXPECT_EQ(vne::io::archive::readGzipDeclaredSize(locked).status.code, ErrorCode::eFileOpenFailed);
+    std::filesystem::permissions(locked, std::filesystem::perms::owner_all);
 }

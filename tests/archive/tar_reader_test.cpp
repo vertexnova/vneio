@@ -177,3 +177,15 @@ TEST(TarReaderTest, AnyMemberTypePastTheEndIsCorrupt) {
     tar.resize(512U + 100U);
     EXPECT_EQ(TarReader::fromBytes(tar).status.code, ErrorCode::eDataCorrupt);
 }
+
+TEST(TarReaderTest, ReadsASpacePaddedSizeField) {
+    // Old tar writers end the octal size with a space instead of a NUL.
+    std::vector<std::uint8_t> tar;
+    appendMember(tar, "a", "hello");
+    std::memcpy(tar.data() + 124, "00000000005 ", 12);
+    appendEnd(tar);
+    const auto reader = TarReader::fromBytes(tar);
+    ASSERT_TRUE(reader.ok()) << reader.status.message;
+    ASSERT_NE(reader.value.find("a"), nullptr);
+    EXPECT_EQ(entryText(reader.value, *reader.value.find("a")), "hello");
+}
