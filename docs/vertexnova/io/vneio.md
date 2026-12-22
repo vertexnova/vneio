@@ -84,7 +84,7 @@ The design is **layered**: the application constructs a `LoadRequest` and calls 
 | Swimlane | Contents |
 |----------|----------|
 | Public API | `vneio.h` (umbrella), `common/` (status, binary_io, safe_size, referenced_path, compression), `mesh/`, `image/`, `font/`, `video/` and `dicom/` headers, `asset_io.h`, `export.h`. |
-| Implementation | Per-component `.cpp` files: `assimp_loader.cpp`, `stb_image_loader.cpp`, `nrrd_loader.cpp`, `mhd_loader.cpp`, exporters, `tar_slice_volume_loader.cpp`, `gzip_flat_volume_loader.cpp`, `font_atlas.cpp`, `msdf_atlas_loader.cpp`, `sdf_atlas_generator.cpp`, one `video_backend_<name>.cpp`, `asset_io.cpp`. CMake picks optional files (for example `compression_zlib.cpp` or `compression_none.cpp`). |
+| Implementation | Per-component `.cpp` files: `assimp_loader.cpp`, `stb_image_loader.cpp`, `nrrd_loader.cpp`, `mhd_loader.cpp`, exporters, `tar_slice_volume_loader.cpp`, `gzip_flat_volume_loader.cpp`, `font_atlas.cpp`, `msdf_atlas_loader.cpp`, `sdf_atlas_generator.cpp`, one video backend file (`ffmpeg_video_source.cpp`, `avfoundation_video_source.mm`, `web_video_source.cpp` or `null_video_backend.cpp`), `asset_io.cpp`. CMake picks optional files (for example `compression_zlib.cpp` or `compression_none.cpp`). |
 | External | Assimp, stb_image, stb_truetype, RapidJSON, NrrdIO, zlib, FFmpeg or AVFoundation (DICOM decode is external to this repo). |
 
 Export `diagrams/component.drawio` -> `diagrams/component.png`.
@@ -180,7 +180,7 @@ Contains a reconstructed `Volume` plus DICOM metadata: `series_uid`, `study_uid`
 
 #### Volume loaders and helpers
 
-Besides `NrrdLoader` and `MhdLoader`, `VolumeLoader` (in `volume_loader_dispatch.h`) picks the right loader from the path: NRRD, MetaImage, `.tar` / `.tar.gz` slice stacks (`TarSliceVolumeLoader`) and gzip-compressed flat binaries (`GzipFlatVolumeLoader`). Every volume loader checks the header before it allocates: overflow-safe size products with a 4 GiB cap, sidecar files must stay beside the header, and decompression is bounded. `volume_utils.h` adds `computeValueRange`, `windowToUint8` / `autoWindowToUint8`, `resolveVolumeArchiveVariant` and the `volume_presets` layouts (Stanford CThead and MRbrain, BrainWeb T1).
+Besides `NrrdLoader` and `MhdLoader`, `VolumeLoader` (in `volume_file_loader.h`) picks the right loader from the path: NRRD, MetaImage, `.tar` / `.tar.gz` slice stacks (`TarSliceVolumeLoader`) and gzip-compressed flat binaries (`GzipFlatVolumeLoader`). Every volume loader checks the header before it allocates: overflow-safe size products with a 4 GiB cap, sidecar files must stay beside the header, and decompression is bounded. `volume_utils.h` adds `computeValueRange`, `windowToUint8` / `autoWindowToUint8`, `resolveVolumeArchiveVariant` and the `volume_presets` layouts (Stanford CThead and MRbrain, BrainWeb T1).
 
 #### Mesh helpers
 
@@ -349,7 +349,7 @@ Third-party code and where it comes from:
 | FFmpeg (video, optional) | System install or `FFMPEG_ROOT`. LGPL (or GPL, depending on how it was built): link it dynamically. |
 | vnelogging, vnecommon | A parent's targets if present; else `deps/internal`. |
 
-**Backends are chosen by CMake, not by `#if`.** Optional behaviour is a different `.cpp` file, for example `compression_zlib.cpp` / `compression_none.cpp`, one `video_backend_<name>.cpp`, and one `ffmpeg_camera_<platform>.cpp`. The only header with preprocessor conditionals is `export.h`; `scripts/ci/check_sources.sh` enforces this (plus file banners and plain-ASCII text) in CI.
+**Backends are chosen by CMake, not by `#if`.** Optional behaviour is a different `.cpp` file, for example `compression_zlib.cpp` / `compression_none.cpp`, one video backend file (`ffmpeg_video_source.cpp`, `avfoundation_video_source.mm`, `web_video_source.cpp` or `null_video_backend.cpp`), and one `ffmpeg_camera_<platform>.cpp`. The only header with preprocessor conditionals is `export.h`; `scripts/ci/check_sources.sh` enforces this (plus file banners and plain-ASCII text) in CI.
 
 ## API documentation (Doxygen)
 

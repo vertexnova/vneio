@@ -10,8 +10,8 @@
  * ---------------------------------------------------------------------- */
 
 /**
- * @file volume_loader_dispatch.h
- * @brief loadVolume(): picks the right volume loader (NRRD, MetaImage, tar slices, gzip flat) for a path.
+ * @file volume_file_loader.h
+ * @brief loadVolume() and VolumeFileLoader: load any supported volume file (NRRD, MetaImage, tar slices, gzip flat).
  */
 
 #include "vertexnova/io/common/status.h"

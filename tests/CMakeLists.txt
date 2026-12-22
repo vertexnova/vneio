@@ -69,7 +69,15 @@ set(TEST_SOURCES
     common/status_test.cpp
     image/image_test.cpp
     mesh/mesh_test.cpp
+    volume/gzip_flat_volume_loader_test.cpp
+    volume/mhd_loader_test.cpp
+    volume/nrrd_loader_test.cpp
+    volume/tar_slice_volume_loader_test.cpp
+    volume/volume_exporter_test.cpp
+    volume/volume_file_loader_test.cpp
+    volume/volume_format_test.cpp
     volume/volume_test.cpp
+    volume/volume_utils_test.cpp
 )
 # Font tests exist only when the font component is built.
 if(TARGET vneio_font)

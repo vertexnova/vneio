@@ -9,7 +9,7 @@
  * ---------------------------------------------------------------------- */
 
 /**
- * @file video_backend_avfoundation.mm
+ * @file avfoundation_video_source.mm
  * @brief AVFoundation video backend, also defining createVideoSource() for VNEIO_VIDEO_BACKEND=avfoundation:
  * AVAssetReader for files (decoded on the polling thread) and AVCaptureSession for the camera (frames arrive on a
  * capture queue).

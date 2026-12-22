@@ -18,7 +18,7 @@
 #include "vertexnova/io/volume/mhd_loader.h"
 #include "vertexnova/io/image/stb_image_loader.h"
 #include "vertexnova/io/mesh/assimp_loader.h"
-#include "vertexnova/io/volume/volume_loader_dispatch.h"
+#include "vertexnova/io/volume/volume_file_loader.h"
 #include "test_support.h"
 
 #include <filesystem>

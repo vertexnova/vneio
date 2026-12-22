@@ -504,6 +504,7 @@ endfunction()
 if(VNEIO_BUILD_MESH AND VNEIO_ASSIMP_TARGET)
     add_library(vneio_mesh ${_VNEIO_LIB_KIND}
         src/vertexnova/io/mesh/assimp_loader.cpp
+        src/vertexnova/io/mesh/assimp_reader.cpp
         src/vertexnova/io/mesh/mesh_exporter_obj.cpp
         src/vertexnova/io/mesh/mesh_utils.cpp
     )
@@ -519,12 +520,17 @@ if(VNEIO_BUILD_IMAGE)
     set(_vneio_image_sources
         src/vertexnova/io/image/image.cpp
         src/vertexnova/io/volume/nrrd_loader.cpp
+        src/vertexnova/io/volume/nrrd_reader.cpp
         src/vertexnova/io/volume/mhd_loader.cpp
+        src/vertexnova/io/volume/mhd_reader.cpp
         src/vertexnova/io/image/stb_image_loader.cpp
         src/vertexnova/io/volume/tar_slice_volume_loader.cpp
+        src/vertexnova/io/volume/tar_slice_volume_reader.cpp
         src/vertexnova/io/volume/gzip_flat_volume_loader.cpp
+        src/vertexnova/io/volume/gzip_flat_volume_reader.cpp
         src/vertexnova/io/volume/volume_format.cpp
-        src/vertexnova/io/volume/volume_loader_dispatch.cpp
+        src/vertexnova/io/volume/volume_dispatcher.cpp
+        src/vertexnova/io/volume/volume_file_loader.cpp
         src/vertexnova/io/volume/volume_utils.cpp
         src/vertexnova/io/volume/volume_exporter_nrrd.cpp
         src/vertexnova/io/volume/volume_exporter_mhd.cpp
@@ -619,12 +625,16 @@ if(VNEIO_BUILD_VIDEO)
     message(STATUS "VneIo video: backend ${_vneio_video_backend}")
     set(VNEIO_VIDEO_BACKEND_SELECTED "${_vneio_video_backend}" CACHE INTERNAL "Video backend compiled into vneio_video")
 
-    set(_vneio_video_sources src/vertexnova/io/video/video_source.cpp)
+    # null_video_source.cpp is always built; exactly one backend file defines createVideoSource().
+    set(_vneio_video_backend_file_ffmpeg ffmpeg_video_source.cpp)
+    set(_vneio_video_backend_file_avfoundation avfoundation_video_source.mm)
+    set(_vneio_video_backend_file_web web_video_source.cpp)
+    set(_vneio_video_backend_file_null null_video_backend.cpp)
+    set(_vneio_video_sources
+        src/vertexnova/io/video/null_video_source.cpp
+        src/vertexnova/io/video/${_vneio_video_backend_file_${_vneio_video_backend}})
     if(_vneio_video_backend STREQUAL "avfoundation")
         enable_language(OBJCXX)
-        list(APPEND _vneio_video_sources src/vertexnova/io/video/video_backend_avfoundation.mm)
-    else()
-        list(APPEND _vneio_video_sources src/vertexnova/io/video/video_backend_${_vneio_video_backend}.cpp)
     endif()
     if(_vneio_video_backend STREQUAL "ffmpeg")
         # Camera support: the libavdevice input depends on the platform; without libavdevice there is none.
@@ -664,7 +674,7 @@ if(VNEIO_BUILD_VIDEO)
     elseif(_vneio_video_backend STREQUAL "avfoundation")
         target_link_libraries(vneio_video PRIVATE "-framework AVFoundation" "-framework CoreMedia"
                               "-framework CoreVideo" "-framework Foundation")
-        set_source_files_properties(src/vertexnova/io/video/video_backend_avfoundation.mm PROPERTIES
+        set_source_files_properties(src/vertexnova/io/video/avfoundation_video_source.mm PROPERTIES
             COMPILE_OPTIONS "-fobjc-arc")
     endif()
     add_library(vne::io::video ALIAS vneio_video)

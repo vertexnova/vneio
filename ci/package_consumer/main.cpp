@@ -15,7 +15,7 @@
 
 #include "probes.h"
 #include "vertexnova/io/asset_io.h"
-#include "vertexnova/io/volume/volume_loader_dispatch.h"
+#include "vertexnova/io/volume/volume_file_loader.h"
 #include "vertexnova/io/image/stb_image_loader.h"
 #include "vertexnova/io/mesh/assimp_loader.h"
 #include "vertexnova/io/version.h"

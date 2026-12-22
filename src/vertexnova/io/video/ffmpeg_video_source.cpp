@@ -9,7 +9,7 @@
  * ---------------------------------------------------------------------- */
 
 /**
- * @file video_backend_ffmpeg.cpp
+ * @file ffmpeg_video_source.cpp
  * @brief FFmpeg video backend: a worker thread decodes, pollFrame() takes the newest due frame. Defines
  *        createVideoSource() for builds configured with VNEIO_VIDEO_BACKEND=ffmpeg.
  */

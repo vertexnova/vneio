@@ -9,8 +9,8 @@
  * ---------------------------------------------------------------------- */
 
 /**
- * @file video_backend_null.cpp
- * @brief createVideoSource() for builds without a media backend (CMake compiles exactly one video_backend_*).
+ * @file null_video_backend.cpp
+ * @brief createVideoSource() for builds without a media backend (CMake compiles exactly one backend file).
  */
 
 #include "vertexnova/io/video/video_source.h"

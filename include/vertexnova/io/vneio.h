@@ -42,7 +42,7 @@
 #include "vertexnova/io/volume/tar_slice_volume_loader.h"
 #include "vertexnova/io/volume/gzip_flat_volume_loader.h"
 #include "vertexnova/io/volume/volume_format.h"
-#include "vertexnova/io/volume/volume_loader_dispatch.h"
+#include "vertexnova/io/volume/volume_file_loader.h"
 #include "vertexnova/io/volume/volume_exporter.h"
 #include "vertexnova/io/volume/volume_utils.h"
 #include "vertexnova/io/font/font_atlas.h"

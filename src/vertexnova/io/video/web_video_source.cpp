@@ -9,7 +9,7 @@
  * ---------------------------------------------------------------------- */
 
 /**
- * @file video_backend_web.cpp
+ * @file web_video_source.cpp
  * @brief Browser video backend, also defining createVideoSource() for VNEIO_VIDEO_BACKEND=web: an HTMLVideoElement read
  * back through an offscreen 2-D canvas. Compiled only when targeting Emscripten (CMake selects this file).
  */

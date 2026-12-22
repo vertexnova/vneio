@@ -25,7 +25,7 @@
 #include "vertexnova/io/volume/tar_slice_volume_loader.h"
 #include "vertexnova/io/volume/volume.h"
 #include "vertexnova/io/volume/volume_exporter.h"
-#include "vertexnova/io/volume/volume_loader_dispatch.h"
+#include "vertexnova/io/volume/volume_file_loader.h"
 #include "vertexnova/io/volume/volume_utils.h"
 #include "vertexnova/io/load_request.h"
 #include "vertexnova/io/mesh/assimp_loader.h"

@@ -18,7 +18,7 @@
 #include "example_utils.h"
 
 #include "vertexnova/io/volume/volume_exporter.h"
-#include "vertexnova/io/volume/volume_loader_dispatch.h"
+#include "vertexnova/io/volume/volume_file_loader.h"
 
 #include <cmath>
 #include <cstdint>

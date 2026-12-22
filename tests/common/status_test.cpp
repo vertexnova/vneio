@@ -165,3 +165,9 @@ TEST(Result, MoveOnlyPayloadsWork) {
     auto moved = std::move(r);
     EXPECT_EQ(**moved, 7);
 }
+
+TEST(Status, FailureCodeNeverMeansSuccess) {
+    EXPECT_EQ(vne::io::failureCode(ErrorCode::eOk), ErrorCode::eUnknown);
+    EXPECT_EQ(vne::io::failureCode(ErrorCode::eFileNotFound), ErrorCode::eFileNotFound);
+    EXPECT_EQ(vne::io::failureCode(ErrorCode::eUnknown), ErrorCode::eUnknown);
+}

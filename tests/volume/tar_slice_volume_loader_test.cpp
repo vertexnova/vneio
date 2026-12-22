@@ -1,0 +1,230 @@
+/* ---------------------------------------------------------------------
+ * Copyright (c) 2026 Ajeet Singh Yadav. All rights reserved.
+ * Licensed under the Apache License, Version 2.0 (the "License")
+ *
+ * Author:    Ajeet Singh Yadav
+ * Created:   November 2026
+ *
+ * Autodoc:   yes
+ * ---------------------------------------------------------------------- */
+
+/**
+ * @file tar_slice_volume_loader_test.cpp
+ * @brief loadTarSliceVolume() and detectTarSliceLayout(): slice stacks in .tar and .tar.gz archives.
+ */
+
+#include "test_support.h"
+#include "volume_test_support.h"
+
+#include "vertexnova/io/common/compression.h"
+#include "vertexnova/io/common/status.h"
+#include "vertexnova/io/volume/tar_slice_volume_loader.h"
+#include "vertexnova/io/volume/volume.h"
+
+#include <climits>
+#include <cstdint>
+#include <limits>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include <gtest/gtest.h>
+
+using namespace vne::io::volume;
+using vne::io::ErrorCode;
+using vne::io::test::Rng;
+using vne::io::test::TempDirTest;
+using vne::io::test::appendTarMember;
+using vne::io::test::expectedFromSlices;
+using vne::io::test::getTestdataPath;
+using vne::io::test::gzipStored;
+using vne::io::test::kTar;
+using vne::io::test::kTarFrom3;
+using vne::io::test::kTarGz;
+using vne::io::test::loadInto;
+using vne::io::test::u16At;
+
+namespace {
+
+class TarSliceVolumeLoaderTest : public TempDirTest {};
+
+}  // namespace
+
+TEST_F(TarSliceVolumeLoaderTest, LoadsTarWithBigEndianSwapAndSliceOrder) {
+    vne::io::Status last;
+    Volume v;
+    ASSERT_TRUE(loadInto(loadTarSliceVolume(kTar), v, &last));
+    EXPECT_EQ(v.dims[0], 4);
+    EXPECT_EQ(v.dims[1], 4);
+    EXPECT_EQ(v.dims[2], 4);
+    EXPECT_EQ(v.pixel_type, VolumePixelType::eUint16);
+    ASSERT_EQ(v.data.size(), 4U * 4U * 4U * 2U);
+    EXPECT_EQ(u16At(v, 0, 0, 0), 0);
+    EXPECT_EQ(u16At(v, 3, 2, 1), 100 + 8 + 3);
+    EXPECT_EQ(u16At(v, 3, 3, 3), 300 + 12 + 3);
+    EXPECT_EQ(last.code, ErrorCode::eOk);
+}
+
+TEST_F(TarSliceVolumeLoaderTest, GzMatchesTar) {
+    if (!vne::io::compression::gzipSupported()) {
+        GTEST_SKIP() << "built without zlib";
+    }
+    Volume plain;
+    Volume gz;
+    ASSERT_TRUE(loadInto(loadTarSliceVolume(kTar), plain));
+    ASSERT_TRUE(loadInto(loadTarSliceVolume(kTarGz), gz));
+    EXPECT_EQ(plain.data, gz.data);
+}
+
+TEST_F(TarSliceVolumeLoaderTest, DetectsFirstSliceNumber) {
+    // Slices are numbered s3..s6; the default layout used to assume they start at 1.
+    Volume v;
+    ASSERT_TRUE(loadInto(loadTarSliceVolume(kTarFrom3), v));
+    EXPECT_EQ(v.dims[2], 4);
+    EXPECT_EQ(u16At(v, 1, 0, 0), 1);
+    EXPECT_EQ(u16At(v, 0, 0, 3), 300);
+}
+
+TEST_F(TarSliceVolumeLoaderTest, MissingFileReportsNotFound) {
+    vne::io::Status last;
+    Volume v;
+    EXPECT_FALSE(loadInto(loadTarSliceVolume(getTestdataPath("volumes/archives/does_not_exist.tar")), v, &last));
+    EXPECT_EQ(last.code, ErrorCode::eFileNotFound);
+    EXPECT_TRUE(v.data.empty());
+}
+
+TEST_F(TarSliceVolumeLoaderTest, WithHugeSliceNumberGapIsRefusedQuickly) {
+    vne::io::Status last;
+    // Two real members and one numbered two billion: auto-detect used to take depth = 2e9 and allocate it.
+    std::string tar;
+    appendTarMember(tar, "s1", std::string(1, '\x01'));
+    appendTarMember(tar, "s2", std::string(1, '\x02'));
+    appendTarMember(tar, "s2000000000", std::string(1, '\x03'));
+    tar.append(1024, '\0');
+    const std::string p = write("gap.tar", tar);
+
+    Volume v;
+    EXPECT_FALSE(loadInto(loadTarSliceVolume(p), v, &last));
+    EXPECT_NE(last.code, ErrorCode::eOutOfMemory);
+    EXPECT_TRUE(v.data.empty());
+}
+
+TEST_F(TarSliceVolumeLoaderTest, LayoutDeeperThanMemberCountIsRefusedBeforeAllocation) {
+    vne::io::Status last;
+    std::string tar;
+    appendTarMember(tar, "s1", std::string(1, '\x01'));
+    tar.append(1024, '\0');
+    const std::string p = write("short.tar", tar);
+
+    TarSliceVolumeLayout layout;
+    layout.width = 1;
+    layout.height = 1;
+    layout.depth = 2000000000;  // 2 GB of uint8 slices: under the 4 GiB cap, but only one member exists
+    layout.member_prefix = "s";
+    layout.pixel_type = VolumePixelType::eUint8;
+    Volume v;
+    EXPECT_FALSE(loadInto(loadTarSliceVolume(p, layout), v, &last));
+    EXPECT_EQ(last.code, ErrorCode::eDataTruncated);
+}
+
+TEST_F(TarSliceVolumeLoaderTest, LayoutOverflowIsRefused) {
+    vne::io::Status last;
+    TarSliceVolumeLayout layout;
+    layout.width = INT_MAX;
+    layout.height = INT_MAX;
+    layout.depth = 4;
+    layout.member_prefix = "slices/s";
+    Volume v;
+    EXPECT_FALSE(loadInto(loadTarSliceVolume(kTar, layout), v, &last));
+    EXPECT_EQ(last.code, ErrorCode::eInvalidDimensions);
+}
+
+TEST_F(TarSliceVolumeLoaderTest, MemberRunningPastEndIsCorrupt) {
+    vne::io::Status last;
+    std::string tar;
+    appendTarMember(tar, "s1", std::string(600, '\x01'));
+    tar.resize(512 + 100);  // cut inside the member's data
+    const std::string p = write("cut.tar", tar);
+    Volume v;
+    EXPECT_FALSE(loadInto(loadTarSliceVolume(p), v, &last));
+    EXPECT_EQ(last.code, ErrorCode::eDataCorrupt);
+}
+
+TEST_F(TarSliceVolumeLoaderTest, RejectsBadSpacingFromTheCaller) {
+    for (const float bad :
+         {0.0f, -1.0f, std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity()}) {
+        TarSliceVolumeLayout tar;
+        tar.member_prefix = "s";
+        tar.member_subdirectory = "slices/";
+        tar.width = 4;
+        tar.height = 4;
+        tar.depth = 4;
+        tar.spacing[1] = bad;
+        Volume v;
+        EXPECT_FALSE(loadInto(loadTarSliceVolume(getTestdataPath("volumes/archives/slices_4x4x4_u16be.tar"), tar), v))
+            << bad;
+        EXPECT_TRUE(v.data.empty());
+    }
+}
+
+TEST_F(TarSliceVolumeLoaderTest, SliceLoadingMatchesAnIndependentConstruction) {
+    Rng rng(0x7A12);
+    const VolumePixelType types[] = {VolumePixelType::eUint8,
+                                     VolumePixelType::eInt16,
+                                     VolumePixelType::eUint16,
+                                     VolumePixelType::eInt32,
+                                     VolumePixelType::eUint32,
+                                     VolumePixelType::eFloat32};
+    for (int round = 0; round < 60; ++round) {
+        TarSliceVolumeLayout layout;
+        layout.pixel_type = types[rng.below(6)];
+        layout.big_endian = rng.chance(2);
+        layout.width = static_cast<int>(rng.between(1, 7));
+        layout.height = static_cast<int>(rng.between(1, 7));
+        layout.depth = static_cast<int>(rng.between(1, 6));
+        layout.first_slice_index = static_cast<int>(rng.between(0, 9));
+        layout.member_prefix = rng.chance(2) ? "s" : "CThead.";
+        layout.member_subdirectory = rng.chance(2) ? "" : "slices/";
+        layout.spacing[2] = static_cast<float>(rng.between(1, 40)) / 10.0f;
+        const int bpv = bytesPerVoxel(layout.pixel_type);
+        const std::size_t slice_bytes = static_cast<std::size_t>(layout.width) * static_cast<std::size_t>(layout.height)
+                                        * static_cast<std::size_t>(bpv);
+        std::vector<std::vector<std::uint8_t>> slices;
+        for (int z = 0; z < layout.depth; ++z) {
+            slices.push_back(rng.bytes(slice_bytes));
+        }
+        // Members in a shuffled order, plus unrelated members that must be ignored.
+        std::vector<int> order(static_cast<std::size_t>(layout.depth));
+        for (int z = 0; z < layout.depth; ++z) {
+            order[static_cast<std::size_t>(z)] = z;
+        }
+        for (std::size_t i = order.size(); i > 1; --i) {
+            std::swap(order[i - 1], order[rng.below(i)]);
+        }
+        std::string tar;
+        appendTarMember(tar, "README", "not a slice");
+        for (const int z : order) {
+            appendTarMember(
+                tar,
+                layout.member_subdirectory + layout.member_prefix + std::to_string(layout.first_slice_index + z),
+                std::string(slices[static_cast<std::size_t>(z)].begin(), slices[static_cast<std::size_t>(z)].end()));
+        }
+        tar.append(1024, '\0');
+        const std::string plain = write("t.tar", tar);
+        const std::vector<std::uint8_t> tar_bytes(tar.begin(), tar.end());
+        const std::string zipped = write("t.tar.gz", vne::io::test::gzipStored(tar_bytes));
+
+        const std::vector<std::uint8_t> want = expectedFromSlices(slices, bpv, layout.big_endian);
+        for (const std::string& file : {plain, zipped}) {
+            if (file == zipped && !vne::io::compression::gzipSupported()) {
+                continue;
+            }
+            Volume got;
+            ASSERT_TRUE(loadInto(loadTarSliceVolume(file, layout), got)) << "round " << round << " " << file << ": ";
+            ASSERT_EQ(got.dims[0], layout.width) << round;
+            ASSERT_EQ(got.dims[2], layout.depth) << round;
+            ASSERT_EQ(got.data, want) << "round " << round << " " << file << " voxel order or byte order is wrong";
+            ASSERT_EQ(got.spacing[2], layout.spacing[2]);
+        }
+    }
+}

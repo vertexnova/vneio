@@ -9,7 +9,7 @@
  * ---------------------------------------------------------------------- */
 
 /**
- * @file video_source.cpp
+ * @file null_video_source.cpp
  * @brief The null video source (every open fails) and createNullVideoSource(), compiled in every build.
  */
 
