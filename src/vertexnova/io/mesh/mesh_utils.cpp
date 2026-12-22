@@ -15,7 +15,7 @@
 
 #include "vertexnova/io/mesh/mesh_utils.h"
 
-#include "vertexnova/io/common/string_utils.h"
+#include "vertexnova/io/common/paths.h"
 
 #include <algorithm>
 #include <array>
@@ -205,16 +205,16 @@ Mesh filterByMaterial(const Mesh& mesh, const std::function<bool(const Material&
 }
 
 Mesh extractMaterial(const Mesh& mesh, const std::string& name) {
-    const std::string wanted = io::detail::toLower(name);
-    return filterByMaterial(mesh, [&](const Material& m) { return io::detail::toLower(m.name) == wanted; });
+    const std::string wanted = io::toLower(name);
+    return filterByMaterial(mesh, [&](const Material& m) { return io::toLower(m.name) == wanted; });
 }
 
 Mesh excludeMaterials(const Mesh& mesh, const std::vector<std::string>& names) {
     std::unordered_set<std::string> excluded;
     for (const std::string& n : names) {
-        excluded.insert(io::detail::toLower(n));
+        excluded.insert(io::toLower(n));
     }
-    return filterByMaterial(mesh, [&](const Material& m) { return excluded.count(io::detail::toLower(m.name)) == 0U; });
+    return filterByMaterial(mesh, [&](const Material& m) { return excluded.count(io::toLower(m.name)) == 0U; });
 }
 
 }  // namespace vne::mesh

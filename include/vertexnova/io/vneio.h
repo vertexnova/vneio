@@ -11,7 +11,7 @@
 
 /**
  * @file vneio.h
- * @brief Umbrella header for VneIo: mesh, image, volume, DICOM, and asset IO.
+ * @brief Umbrella header for VneIo: mesh, image, volume, font, video, and asset IO.
  */
 
 // Common (Status, BinaryIO)
@@ -47,7 +47,3 @@
 #include "vertexnova/io/image/volume_utils.h"
 #include "vertexnova/io/font/font_atlas.h"
 #include "vertexnova/io/video/video_source.h"
-
-// DICOM (interface only; no decoder is built in, register your own IDicomLoader)
-#include "vertexnova/io/dicom/dicom_series.h"
-#include "vertexnova/io/dicom/dicom_loader.h"

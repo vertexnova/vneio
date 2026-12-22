@@ -14,7 +14,7 @@
  */
 
 #include "vertexnova/io/image/nrrd_loader.h"
-#include "vertexnova/io/common/string_utils.h"
+#include "vertexnova/io/common/paths.h"
 #include "vertexnova/io/common/referenced_path.h"
 #include "vertexnova/io/common/safe_size.h"
 #include "vertexnova/io/common/status.h"
@@ -107,7 +107,7 @@ vne::io::LoadResult<vne::image::Volume> NrrdLoader::loadVolume(const vne::io::Lo
 }
 
 bool NrrdLoader::isExtensionSupported(const std::string& path) const {
-    const std::string ext = vne::io::detail::lowerExtension(path);
+    const std::string ext = vne::io::extensionLower(path);
     return ext == ".nrrd" || ext == ".nhdr";
 }
 

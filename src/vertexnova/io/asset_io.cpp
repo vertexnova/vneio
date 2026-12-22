@@ -10,7 +10,7 @@
 
 /**
  * @file asset_io.cpp
- * @brief AssetIO: registry that routes load requests to the registered image, mesh, volume and DICOM loaders.
+ * @brief AssetIO: registry that routes load requests to the registered image, mesh and volume loaders.
  */
 
 #include "vertexnova/io/asset_io.h"
@@ -34,12 +34,6 @@ void AssetIO::registerMeshLoader(std::unique_ptr<vne::mesh::IMeshLoader> loader)
 void AssetIO::registerVolumeLoader(std::unique_ptr<vne::image::IVolumeLoader> loader) {
     if (loader) {
         volume_loaders_.push_back(std::move(loader));
-    }
-}
-
-void AssetIO::registerDicomLoader(std::unique_ptr<vne::dicom::IDicomLoader> loader) {
-    if (loader) {
-        dicom_loaders_.push_back(std::move(loader));
     }
 }
 
@@ -98,26 +92,6 @@ LoadResult<vne::image::Volume> AssetIO::loadVolume(const LoadRequest& request) {
     }
     result.status = Status::make(ErrorCode::eUnsupportedFormat,
                                  "No volume loader could load: " + request.uri,
-                                 request.uri,
-                                 "AssetIO");
-    return result;
-}
-
-LoadResult<vne::dicom::DicomSeries> AssetIO::loadDicomSeries(const LoadRequest& request) {
-    LoadResult<vne::dicom::DicomSeries> result;
-    for (const auto& loader : dicom_loaders_) {
-        if (loader->canLoad(request)) {
-            result = loader->loadDicomSeries(request);
-            if (result.ok()) {
-                return result;
-            }
-        }
-    }
-    if (!result.status.ok()) {
-        return result;
-    }
-    result.status = Status::make(ErrorCode::eUnsupportedFormat,
-                                 "No DICOM loader could load: " + request.uri,
                                  request.uri,
                                  "AssetIO");
     return result;

@@ -14,7 +14,7 @@
  */
 
 #include "vertexnova/io/image/volume_format.h"
-#include "vertexnova/io/common/string_utils.h"
+#include "vertexnova/io/common/paths.h"
 
 #include <algorithm>
 #include <cctype>
@@ -23,7 +23,7 @@
 namespace {
 
 [[nodiscard]] bool pathEndsWithBinGz(const std::string& path) {
-    return vne::io::detail::endsWithIgnoreCase(path, ".bin-gz");
+    return vne::io::endsWithIgnoreCase(path, ".bin-gz");
 }
 
 }  // namespace
@@ -51,10 +51,10 @@ VolumePathDescriptor parseVolumePath(const std::string& path) {
         return desc;
     }
 
-    const std::string lower = vne::io::detail::toLower(path);
+    const std::string lower = vne::io::toLower(path);
 
     // Semantic formats first (self-describing; tar/gzip wrappers not used).
-    if (vne::io::detail::endsWithIgnoreCase(lower, ".nrrd") || vne::io::detail::endsWithIgnoreCase(lower, ".nhdr")) {
+    if (vne::io::endsWithIgnoreCase(lower, ".nrrd") || vne::io::endsWithIgnoreCase(lower, ".nhdr")) {
         desc.semantic = VolumeSemanticFormat::eNrrd;
         return desc;
     }
@@ -65,13 +65,13 @@ VolumePathDescriptor parseVolumePath(const std::string& path) {
     }
 
     // Order matters: .tar.gz before .tar and .gz.
-    if (vne::io::detail::endsWithIgnoreCase(path, ".tar.gz") || vne::io::detail::endsWithIgnoreCase(path, ".tgz")) {
+    if (vne::io::endsWithIgnoreCase(path, ".tar.gz") || vne::io::endsWithIgnoreCase(path, ".tgz")) {
         desc.compression = VolumeCompression::eGzip;
         desc.archive = VolumeArchive::eTar;
         desc.layout = VolumeVoxelLayout::eSliceStack;
         return desc;
     }
-    if (vne::io::detail::endsWithIgnoreCase(path, ".tar")) {
+    if (vne::io::endsWithIgnoreCase(path, ".tar")) {
         desc.compression = VolumeCompression::eNone;
         desc.archive = VolumeArchive::eTar;
         desc.layout = VolumeVoxelLayout::eSliceStack;

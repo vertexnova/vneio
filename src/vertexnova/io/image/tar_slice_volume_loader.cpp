@@ -14,7 +14,7 @@
  */
 
 #include "vertexnova/io/image/tar_slice_volume_loader.h"
-#include "vertexnova/io/common/string_utils.h"
+#include "vertexnova/io/common/paths.h"
 
 #include "vertexnova/io/common/binary_io.h"
 #include "vertexnova/io/common/compression.h"
@@ -66,11 +66,11 @@ constexpr std::uint64_t kMaxTarOverheadBytes = 64ULL * 1024ULL * 1024ULL;
 }
 
 [[nodiscard]] bool isTarGzPath(const std::string& path) {
-    return vne::io::detail::endsWithIgnoreCase(path, ".tar.gz") || vne::io::detail::endsWithIgnoreCase(path, ".tgz");
+    return vne::io::endsWithIgnoreCase(path, ".tar.gz") || vne::io::endsWithIgnoreCase(path, ".tgz");
 }
 
 [[nodiscard]] bool isTarPath(const std::string& path) {
-    return vne::io::detail::endsWithIgnoreCase(path, ".tar") && !vne::io::detail::endsWithIgnoreCase(path, ".tar.gz");
+    return vne::io::endsWithIgnoreCase(path, ".tar") && !vne::io::endsWithIgnoreCase(path, ".tar.gz");
 }
 
 struct TarEntry {

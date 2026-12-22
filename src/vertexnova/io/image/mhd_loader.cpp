@@ -14,7 +14,7 @@
  */
 
 #include "vertexnova/io/image/mhd_loader.h"
-#include "vertexnova/io/common/string_utils.h"
+#include "vertexnova/io/common/paths.h"
 #include "vertexnova/io/common/binary_io.h"
 #include "vertexnova/io/common/compression.h"
 #include "vertexnova/io/common/referenced_path.h"
@@ -114,7 +114,7 @@ bool parseElementSpacing(const std::string& value, float spacing[3], int ndims) 
 
 /** MetaImage booleans: "True"/"False", any case; "1"/"0". */
 bool parseBoolField(const std::string& value) {
-    const std::string v = vne::io::detail::toLower(value);
+    const std::string v = vne::io::toLower(value);
     return v == "true" || v == "1" || v == "yes";
 }
 
@@ -236,7 +236,7 @@ vne::io::LoadResult<vne::image::Volume> MhdLoader::loadVolume(const vne::io::Loa
 }
 
 bool MhdLoader::isExtensionSupported(const std::string& path) const {
-    const std::string ext = vne::io::detail::lowerExtension(path);
+    const std::string ext = vne::io::extensionLower(path);
     return ext == ".mhd" || ext == ".mha";
 }
 

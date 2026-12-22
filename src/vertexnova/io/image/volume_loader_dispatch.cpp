@@ -14,7 +14,7 @@
  */
 
 #include "vertexnova/io/image/volume_loader_dispatch.h"
-#include "vertexnova/io/common/string_utils.h"
+#include "vertexnova/io/common/paths.h"
 
 #include "vertexnova/io/common/status.h"
 #include "vertexnova/io/image/mhd_loader.h"
@@ -99,7 +99,7 @@ bool VolumeLoader::load(const std::string& path, Volume& out_volume, const Volum
     const VolumeLoadRoute route = hints.format != VolumeLoadRoute::eUnknown ? hints.format : detected;
 
     if (route == VolumeLoadRoute::eUnknown) {
-        using vne::io::detail::endsWithIgnoreCase;
+        using vne::io::endsWithIgnoreCase;
         if (endsWithIgnoreCase(path, ".gz") && !endsWithIgnoreCase(path, ".tar.gz")
             && !endsWithIgnoreCase(path, ".bin-gz")) {
             last_error_ = "VolumeLoader: bare '.gz' is ambiguous (gzip(tar) vs gzip(flat)); use '.tar.gz' or '.bin-gz'";

@@ -20,7 +20,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(_ignored "${CMAKE_BUILD_TYPE}")  # passed by CI; unused with multi-config generators (Visual Studio)
 find_package(VneIo 1.8 CONFIG REQUIRED)
 
-foreach(_target IN ITEMS vne::io vne::io::mesh vne::io::image vne::io::AssetIO vne::io::dicom)
+foreach(_target IN ITEMS vne::io vne::io::mesh vne::io::image vne::io::AssetIO)
     if(NOT TARGET ${_target})
         message(FATAL_ERROR "Expected ${_target} after find_package(VneIo)")
     endif()

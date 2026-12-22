@@ -15,7 +15,7 @@
 
 #include "vertexnova/io/image/volume_utils.h"
 
-#include "vertexnova/io/common/string_utils.h"
+#include "vertexnova/io/common/paths.h"
 
 #include <algorithm>
 #include <cmath>
@@ -166,7 +166,7 @@ std::string resolveVolumeArchiveVariant(const std::string& path) {
     if (fs::exists(path, ec)) {
         return path;
     }
-    using vne::io::detail::endsWithIgnoreCase;
+    using vne::io::endsWithIgnoreCase;
     std::string alternative;
     if (endsWithIgnoreCase(path, ".tar.gz")) {
         alternative = path.substr(0U, path.size() - 3U);

@@ -65,6 +65,8 @@ set(TEST_SOURCES
     main.cpp
     asset_io_test.cpp
     common_test.cpp
+    paths_test.cpp
+    status_test.cpp
     image_test.cpp
     mesh_test.cpp
     volume_test.cpp

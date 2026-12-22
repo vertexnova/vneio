@@ -89,48 +89,6 @@ inline void printSection(const std::string& title) {
 
 // -- Status --------------------------------------------------------------------
 
-inline const char* errorCodeName(ErrorCode code) {
-    switch (code) {
-        case ErrorCode::eOk:
-            return "eOk";
-        case ErrorCode::eUnknown:
-            return "eUnknown";
-        case ErrorCode::eInvalidArgument:
-            return "eInvalidArgument";
-        case ErrorCode::eNotImplemented:
-            return "eNotImplemented";
-        case ErrorCode::eOutOfMemory:
-            return "eOutOfMemory";
-        case ErrorCode::eFileNotFound:
-            return "eFileNotFound";
-        case ErrorCode::eFileOpenFailed:
-            return "eFileOpenFailed";
-        case ErrorCode::eFileReadFailed:
-            return "eFileReadFailed";
-        case ErrorCode::eFileWriteFailed:
-            return "eFileWriteFailed";
-        case ErrorCode::ePathInvalid:
-            return "ePathInvalid";
-        case ErrorCode::eUnsupportedFormat:
-            return "eUnsupportedFormat";
-        case ErrorCode::eUnsupportedFeature:
-            return "eUnsupportedFeature";
-        case ErrorCode::eParseError:
-            return "eParseError";
-        case ErrorCode::eDataCorrupt:
-            return "eDataCorrupt";
-        case ErrorCode::eDataTruncated:
-            return "eDataTruncated";
-        case ErrorCode::eInvalidDimensions:
-            return "eInvalidDimensions";
-        case ErrorCode::eInvalidPixelType:
-            return "eInvalidPixelType";
-        case ErrorCode::eThirdPartyError:
-            return "eThirdPartyError";
-    }
-    return "?";
-}
-
 inline void printStatus(const Status& s) {
     if (s.ok()) {
         VNE_LOG_INFO << "  status: OK";

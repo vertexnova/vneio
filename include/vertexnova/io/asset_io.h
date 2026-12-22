@@ -10,8 +10,6 @@
  * ---------------------------------------------------------------------- */
 
 #include "vertexnova/io/export.h"
-#include "vertexnova/io/dicom/dicom_loader.h"
-#include "vertexnova/io/dicom/dicom_series.h"
 #include "vertexnova/io/image/image.h"
 #include "vertexnova/io/image/image_loader.h"
 #include "vertexnova/io/image/volume.h"
@@ -57,8 +55,6 @@ class VNEIO_API AssetIO {
     void registerMeshLoader(std::unique_ptr<vne::mesh::IMeshLoader> loader);
     /** @brief Register a volume loader. */
     void registerVolumeLoader(std::unique_ptr<vne::image::IVolumeLoader> loader);
-    /** @brief Register a DICOM loader. */
-    void registerDicomLoader(std::unique_ptr<vne::dicom::IDicomLoader> loader);
 
     /**
      * @brief Load an image from the given request.
@@ -78,18 +74,11 @@ class VNEIO_API AssetIO {
      * @return Load result with Volume on success, Status on failure.
      */
     LoadResult<vne::image::Volume> loadVolume(const LoadRequest& request);
-    /**
-     * @brief Load a DICOM series from the given request.
-     * @param request Load request (uri = directory path).
-     * @return Load result with DicomSeries on success, Status on failure.
-     */
-    LoadResult<vne::dicom::DicomSeries> loadDicomSeries(const LoadRequest& request);
 
    private:
     std::vector<std::unique_ptr<vne::image::IImageLoader>> image_loaders_;
     std::vector<std::unique_ptr<vne::mesh::IMeshLoader>> mesh_loaders_;
     std::vector<std::unique_ptr<vne::image::IVolumeLoader>> volume_loaders_;
-    std::vector<std::unique_ptr<vne::dicom::IDicomLoader>> dicom_loaders_;
 };
 
 }  // namespace io

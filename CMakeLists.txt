@@ -17,7 +17,7 @@
 #   4. Compile interface (warnings) and helpers
 #   5. Internal deps: vnecommon + vnelogging (only when no parent provides them)
 #   6. External deps: Assimp, stb_image, NrrdIO, zlib
-#   7. Libraries: vneio_mesh, vneio_image, vneio_dicom, vneio_asset_io, aggregate vneio
+#   7. Libraries: vneio_mesh, vneio_image, vneio_asset_io, aggregate vneio
 #   8. Tests and examples
 #   9. Install and package config (find_package(VneIo))
 #
@@ -670,27 +670,12 @@ if(VNEIO_BUILD_VIDEO)
 endif()
 
 # =============================================================================
-# Target: vneio_dicom - INTERFACE only (DICOM headers; no in-tree backend)
-#
-# Ships include/vertexnova/io/dicom/*.h (IDicomLoader, DicomSeries). There is no bundled GDCM/DCMTK
-# implementation; register an external IDicomLoader with AssetIO.
-# =============================================================================
-add_library(vneio_dicom INTERFACE)
-target_include_directories(vneio_dicom INTERFACE
-    $<BUILD_INTERFACE:${VNEIO_INCLUDE_DIR}>
-    $<BUILD_INTERFACE:${VNEIO_GENERATED_INCLUDE_DIR}>
-    $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
-)
-set_target_properties(vneio_dicom PROPERTIES EXPORT_NAME io::dicom)
-add_library(vne::io::dicom ALIAS vneio_dicom)
-
-# =============================================================================
 # Target: vneio_asset_io (requires mesh + image)
 # =============================================================================
 if(TARGET vneio_image AND TARGET vneio_mesh)
     add_library(vneio_asset_io ${_VNEIO_LIB_KIND} src/vertexnova/io/asset_io.cpp)
     vneio_configure_component(vneio_asset_io io::AssetIO)
-    target_link_libraries(vneio_asset_io PUBLIC vneio_image vneio_mesh vneio_dicom)
+    target_link_libraries(vneio_asset_io PUBLIC vneio_image vneio_mesh)
     add_library(vne::io::AssetIO ALIAS vneio_asset_io)
 endif()
 
@@ -703,7 +688,7 @@ target_include_directories(vneio INTERFACE
     $<BUILD_INTERFACE:${VNEIO_GENERATED_INCLUDE_DIR}>
     $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
 )
-foreach(_vneio_component IN ITEMS vneio_mesh vneio_image vneio_font vneio_video vneio_asset_io vneio_dicom)
+foreach(_vneio_component IN ITEMS vneio_mesh vneio_image vneio_font vneio_video vneio_asset_io)
     if(TARGET ${_vneio_component})
         target_link_libraries(vneio INTERFACE ${_vneio_component})
     endif()
@@ -735,7 +720,7 @@ endif()
 
 include(CMakePackageConfigHelpers)
 
-set(VNEIO_INSTALL_TARGETS vneio vneio_dicom)
+set(VNEIO_INSTALL_TARGETS vneio)
 foreach(_vneio_component IN ITEMS vneio_mesh vneio_image vneio_font vneio_video vneio_asset_io)
     if(TARGET ${_vneio_component})
         list(APPEND VNEIO_INSTALL_TARGETS ${_vneio_component})

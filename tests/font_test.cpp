@@ -66,7 +66,6 @@ class MsdfFixture : public TempDirTest {
         EXPECT_TRUE(img.saveToFile(p, "png"));
         return p;
     }
-    fs::path dir_;
 };
 
 const std::string kGoodBody = R"("atlas":{"type":"sdf","width":8,"height":8},"glyphs":[{"unicode":65,"advance":1}])";
