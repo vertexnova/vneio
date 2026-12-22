@@ -21,6 +21,7 @@
 #include "vertexnova/io/volume/tar_slice_volume_loader.h"
 #include "vertexnova/io/volume/volume.h"
 #include "vertexnova/io/volume/volume_file_loader.h"
+#include "vertexnova/io/volume/volume_format.h"
 
 #include <optional>
 #include <string>
@@ -61,14 +62,22 @@ namespace vne::io::examples {
     return layout;
 }
 
-/** @brief Load hints for the dataset named @p name ("ct-head", "mr-brain" or "brainweb-t1"); nullopt otherwise. */
+/**
+ * @brief Load hints for the dataset named @p name ("ct-head", "mr-brain" or "brainweb-t1"); nullopt otherwise.
+ *
+ * The hints also force the dataset's route, so loadVolume rejects a file of the other kind (eInvalidArgument)
+ * instead of ignoring the layout.
+ */
 [[nodiscard]] inline std::optional<volume::VolumeLoadHints> sampleDatasetHints(const std::string& name) {
     volume::VolumeLoadHints hints;
     if (name == "ct-head") {
+        hints.format = volume::VolumeLoadRoute::eSliceStackArchive;
         hints.tar_slice = stanfordCtHeadLayout();
     } else if (name == "mr-brain") {
+        hints.format = volume::VolumeLoadRoute::eSliceStackArchive;
         hints.tar_slice = stanfordMrBrainLayout();
     } else if (name == "brainweb-t1") {
+        hints.format = volume::VolumeLoadRoute::eDenseGridGzip;
         hints.flat = brainWebT1Layout();
     } else {
         return std::nullopt;
