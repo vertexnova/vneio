@@ -43,10 +43,25 @@ using vne::io::test::metaImageHeader;
 using vne::io::test::Rng;
 using vne::io::test::succeeded;
 using vne::io::test::TempDirTest;
+namespace fs = std::filesystem;
 
 namespace {
 
 class VolumeExporterTest : public TempDirTest {};
+
+/** A valid 2x2x2 uint8 volume, the starting point for each way of making it unexportable. */
+Volume smallVolume() {
+    Volume v;
+    v.dims[0] = v.dims[1] = v.dims[2] = 2;
+    v.pixel_type = VolumePixelType::eUint8;
+    v.data.assign(kRamp.begin(), kRamp.end());
+    return v;
+}
+
+/** Runs one export format by name, so each failure case below covers both writers with the same code. */
+vne::io::Status exportAs(const std::string& format, const std::string& file, const Volume& v) {
+    return format == "nrrd" ? exportNrrd(file, v, {}) : exportMhd(file, v, {});
+}
 
 }  // namespace
 
@@ -314,4 +329,85 @@ TEST_F(VolumeExporterTest, EveryPixelTypeAndExportModeRoundTripsRandomGeometry) 
         }
     }
     EXPECT_EQ(cases, 8 * 6 * 4);
+}
+
+// ---- Failure paths ----------------------------------------------------------------------------------------------
+
+TEST_F(VolumeExporterTest, VolumesThatCannotBeWrittenAreRejectedBeforeAnyFileExists) {
+    Volume vector_voxels = smallVolume();
+    vector_voxels.components = 3;
+    Volume unknown_type = smallVolume();
+    unknown_type.pixel_type = VolumePixelType::eUnknown;
+    unknown_type.data.clear();
+
+    struct Case {
+        const char* what;
+        Volume volume;
+        ErrorCode code;
+    };
+    const Case cases[] = {{"empty volume", Volume{}, ErrorCode::eInvalidArgument},
+                          {"three components per voxel", vector_voxels, ErrorCode::eInvalidArgument},
+                          {"unknown pixel type", unknown_type, ErrorCode::eInvalidPixelType}};
+    for (const char* format : {"nrrd", "mha"}) {
+        for (const Case& c : cases) {
+            const std::string file = path(std::string("rejected.") + format);
+            const vne::io::Status status = exportAs(format, file, c.volume);
+            EXPECT_EQ(status.code, c.code) << format << ": " << c.what << ": " << status.toString();
+            EXPECT_FALSE(status.message.empty()) << format << ": " << c.what;
+            EXPECT_EQ(status.path, file);
+            EXPECT_FALSE(fs::exists(file)) << format << ": " << c.what << " must not leave a file behind";
+        }
+    }
+}
+
+TEST_F(VolumeExporterTest, AHeaderThatCannotBeOpenedIsAWriteFailure) {
+    for (const char* format : {"nrrd", "mha"}) {
+        const std::string file = path(std::string("no_such_folder/out.") + format);
+        const vne::io::Status status = exportAs(format, file, smallVolume());
+        EXPECT_EQ(status.code, ErrorCode::eFileWriteFailed) << format << ": " << status.toString();
+        EXPECT_FALSE(fs::exists(file));
+    }
+}
+
+TEST_F(VolumeExporterTest, ADetachedRawFileThatCannotBeWrittenIsAWriteFailure) {
+    // A folder sits where the raw file has to go, so writing the payload fails after the header was written.
+    fs::create_directories(dir_ / "taken.raw");
+    NrrdExportOptions nrrd_options;
+    nrrd_options.detached_data = true;
+    nrrd_options.detached_data_name = "taken.raw";
+    const vne::io::Status nrrd = exportNrrd(path("detached.nrrd"), smallVolume(), nrrd_options);
+    EXPECT_EQ(nrrd.code, ErrorCode::eFileWriteFailed) << nrrd.toString();
+
+    MhdExportOptions mhd_options;
+    mhd_options.raw_data_name = "taken.raw";
+    const vne::io::Status mhd = exportMhd(path("detached.mhd"), smallVolume(), mhd_options);
+    EXPECT_EQ(mhd.code, ErrorCode::eFileWriteFailed) << mhd.toString();
+}
+
+TEST_F(VolumeExporterTest, DetachedDataNamesAreHonouredAndTheHeaderPointsAtThem) {
+    NrrdExportOptions nrrd_options;
+    nrrd_options.detached_data = true;
+    nrrd_options.detached_data_name = "payload_n.raw";
+    ASSERT_TRUE(succeeded(exportNrrd(path("named.nrrd"), smallVolume(), nrrd_options)));
+    EXPECT_TRUE(fs::exists(dir_ / "payload_n.raw"));
+    Volume nrrd_back;
+    ASSERT_TRUE(loadInto(loadNrrd(path("named.nrrd")), nrrd_back));
+    EXPECT_EQ(nrrd_back.data, smallVolume().data);
+
+    MhdExportOptions mhd_options;
+    mhd_options.raw_data_name = "payload_m.raw";
+    ASSERT_TRUE(succeeded(exportMhd(path("named.mhd"), smallVolume(), mhd_options)));
+    EXPECT_TRUE(fs::exists(dir_ / "payload_m.raw"));
+    Volume mhd_back;
+    ASSERT_TRUE(loadInto(loadMhd(path("named.mhd")), mhd_back));
+    EXPECT_EQ(mhd_back.data, smallVolume().data);
+}
+
+TEST_F(VolumeExporterTest, AnNhdrPathAlwaysWritesADetachedPayload) {
+    // The .nhdr extension means "header only", so the payload goes to a .raw file even without detached_data.
+    ASSERT_TRUE(succeeded(exportNrrd(path("header_only.nhdr"), smallVolume(), {})));
+    EXPECT_TRUE(fs::exists(dir_ / "header_only.raw"));
+    Volume back;
+    ASSERT_TRUE(loadInto(loadNrrd(path("header_only.nhdr")), back));
+    EXPECT_EQ(back.data, smallVolume().data);
 }

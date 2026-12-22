@@ -20,6 +20,7 @@
 #include "vertexnova/io/mesh/assimp_loader.h"
 #include "vertexnova/io/mesh/mesh.h"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdint>
@@ -61,6 +62,33 @@ class AssimpLoaderTest : public TempDirTest {
         ASSERT_TRUE(fs::exists(kMeshPath)) << "missing test fixture " << kMeshPath << " (testdata is committed)";
     }
 };
+
+/** Half the diagonal of the vertex bounds, and the bounds centre, computed from the vertices (not the cached aabb). */
+struct Extent {
+    float half_diagonal = 0.0f;
+    std::array<float, 3> centre{};
+};
+
+Extent measure(const Mesh& mesh) {
+    std::array<float, 3> lo = {1e30f, 1e30f, 1e30f};
+    std::array<float, 3> hi = {-1e30f, -1e30f, -1e30f};
+    for (const auto& v : mesh.vertices) {
+        for (std::size_t axis = 0; axis < 3; ++axis) {
+            lo[axis] = std::min(lo[axis], v.position[axis]);
+            hi[axis] = std::max(hi[axis], v.position[axis]);
+        }
+    }
+    Extent e;
+    float sum = 0.0f;
+    for (std::size_t axis = 0; axis < 3; ++axis) {
+        e.centre[axis] = 0.5f * (lo[axis] + hi[axis]);
+        sum += (hi[axis] - lo[axis]) * (hi[axis] - lo[axis]);
+    }
+    e.half_diagonal = 0.5f * std::sqrt(sum);
+    return e;
+}
+
+const char* const kFarTriangleObj = "v 100 200 300\nv 120 200 300\nv 100 230 300\nf 1 2 3\n";
 
 }  // namespace
 
@@ -400,4 +428,124 @@ TEST_F(AssimpLoaderTest, SmoothNormalsOptionAveragesAcrossAFoldOnLoad) {
         EXPECT_NEAR(kept[i][1], face[i][1], 1e-4f);
         EXPECT_NEAR(kept[i][2], face[i][2], 1e-4f);
     }
+}
+
+// ---- Normalisation, tangents and primitive types ----
+
+TEST_F(AssimpLoaderTest, NormalizeToUnitSphereCentresAndScalesToTheTargetRadius) {
+    const std::string file = write("far.obj", kFarTriangleObj);
+    MeshLoadOptions options;
+    options.normalize_to_unit_sphere = true;
+    options.normalize_target_radius = 2.0f;
+    options.normalize_fill = 0.5f;
+    Mesh mesh;
+    ASSERT_TRUE(loadInto(loadMesh(file, options), mesh));
+    const Extent e = measure(mesh);
+    EXPECT_NEAR(e.half_diagonal, 2.0f * 0.5f, 1e-3f) << "bounding-sphere radius = target radius x fill";
+    for (const float c : e.centre) {
+        EXPECT_NEAR(c, 0.0f, 1e-3f);
+    }
+    // The cached bounds follow the scaled vertices.
+    EXPECT_NEAR(0.5f * (mesh.aabb_min[0] + mesh.aabb_max[0]), 0.0f, 1e-3f);
+    EXPECT_NEAR(mesh.aabb_max[0] - mesh.aabb_min[0],
+                e.half_diagonal * 2.0f * (20.0f / std::sqrt(20.0f * 20.0f + 30.0f * 30.0f)),
+                1e-2f);
+}
+
+TEST_F(AssimpLoaderTest, ANormalizeFillOutsideZeroToOneFallsBackToTheDefault) {
+    const std::string file = write("far.obj", kFarTriangleObj);
+    for (const float bad_fill : {0.0f, -1.0f, 5.0f}) {
+        MeshLoadOptions options;
+        options.normalize_to_unit_sphere = true;
+        options.normalize_fill = bad_fill;
+        Mesh mesh;
+        ASSERT_TRUE(loadInto(loadMesh(file, options), mesh)) << bad_fill;
+        EXPECT_NEAR(measure(mesh).half_diagonal, 0.999f, 1e-3f) << "fill " << bad_fill;
+    }
+}
+
+TEST_F(AssimpLoaderTest, ADegenerateMeshIsLeftAloneByNormalisation) {
+    // Three identical points have no extent to scale; the mesh still loads, unscaled.
+    const std::string file = write("point.obj", "v 5 5 5\nv 5 5 5\nv 5 5 5\nf 1 2 3\n");
+    MeshLoadOptions options;
+    options.normalize_to_unit_sphere = true;
+    const auto result = loadMesh(file, options);
+    if (result.ok()) {
+        EXPECT_NEAR(measure(result.value).half_diagonal, 0.0f, 1e-6f);
+        EXPECT_NEAR(result->vertices[0].position[0], 5.0f, 1e-4f);
+    } else {
+        EXPECT_EQ(result.status.code, ErrorCode::eDataCorrupt) << "or Assimp refused the degenerate triangle";
+    }
+}
+
+TEST_F(AssimpLoaderTest, TangentsFollowTheTextureAxes) {
+    // u runs along +y and v along +x, so the tangent (d position / d u) is +y and the bitangent +x.
+    const std::string file = write("uv.obj",
+                                   "v 0 0 0\nv 1 0 0\nv 0 1 0\n"
+                                   "vt 0 0\nvt 0 1\nvt 1 0\n"
+                                   "vn 0 0 1\nvn 0 0 1\nvn 0 0 1\n"
+                                   "f 1/1/1 2/2/2 3/3/3\n");
+    MeshLoadOptions options;
+    options.flip_uvs = false;
+    options.gen_tangents = true;
+    Mesh mesh;
+    ASSERT_TRUE(loadInto(loadMesh(file, options), mesh));
+    ASSERT_EQ(mesh.vertices.size(), 3U);
+    for (const auto& v : mesh.vertices) {
+        EXPECT_NEAR(std::fabs(v.tangent[1]), 1.0f, 1e-3f) << "tangent runs along y";
+        EXPECT_NEAR(std::fabs(v.bitangent[0]), 1.0f, 1e-3f) << "bitangent runs along x";
+    }
+
+    // Without UVs there is nothing to derive them from: the fixed fallback frame is used.
+    const std::string plain = write("nouv.obj", "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n");
+    Mesh bare;
+    ASSERT_TRUE(loadInto(loadMesh(plain, options), bare));
+    EXPECT_FLOAT_EQ(bare.vertices[0].tangent[0], 1.0f);
+    EXPECT_FLOAT_EQ(bare.vertices[0].bitangent[2], 1.0f);
+}
+
+TEST_F(AssimpLoaderTest, PolygonsAreSkippedWhenTriangulationIsOff) {
+    // One triangle and one quad. Without triangulation the quad stays a polygon mesh, which is skipped.
+    const std::string file = write("mixed.obj",
+                                   "v 0 0 0\nv 1 0 0\nv 0 1 0\nv 5 0 0\nv 6 0 0\nv 6 1 0\nv 5 1 0\n"
+                                   "f 1 2 3\nf 4 5 6 7\n");
+    MeshLoadOptions options;
+    options.triangulate = false;
+    Mesh mesh;
+    ASSERT_TRUE(loadInto(loadMesh(file, options), mesh));
+    EXPECT_EQ(mesh.indices.size(), 3U);
+
+    // A file with only a quad has no triangles at all.
+    const std::string quad = write("quad.obj", "v 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nf 1 2 3 4\n");
+    const auto only_quad = loadMesh(quad, options);
+    EXPECT_FALSE(only_quad.ok());
+    EXPECT_EQ(only_quad.status.code, ErrorCode::eDataCorrupt);
+    EXPECT_TRUE(only_quad->isEmpty());
+
+    // With triangulation (the default) the quad becomes two triangles.
+    Mesh split;
+    ASSERT_TRUE(loadInto(loadMesh(quad), split));
+    EXPECT_EQ(split.indices.size(), 6U);
+}
+
+TEST_F(AssimpLoaderTest, BarycentricsDeIndexTheMeshAndGiveEveryTriangleItsOwnCorners) {
+    // Two triangles sharing an edge: four shared vertices become six, each triangle with (1,0,0)/(0,1,0)/(0,0,1).
+    const std::string file = write("pair.obj", "v 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nf 1 2 3\nf 1 3 4\n");
+    MeshLoadOptions options;
+    options.generate_barycentrics = true;
+    Mesh mesh;
+    ASSERT_TRUE(loadInto(loadMesh(file, options), mesh));
+    ASSERT_EQ(mesh.vertices.size(), 6U);
+    ASSERT_EQ(mesh.indices.size(), 6U);
+    for (std::size_t i = 0; i < mesh.indices.size(); ++i) {
+        EXPECT_EQ(mesh.indices[i], i) << "de-indexed meshes use sequential indices";
+        const auto& b = mesh.vertices[i].barycentric;
+        EXPECT_FLOAT_EQ(b[i % 3], 1.0f);
+        EXPECT_FLOAT_EQ(b[0] + b[1] + b[2], 1.0f);
+    }
+    std::uint32_t covered = 0;
+    for (const auto& part : mesh.parts) {
+        covered += part.index_count;
+    }
+    EXPECT_EQ(covered, 6U) << "submesh ranges still cover every index";
 }

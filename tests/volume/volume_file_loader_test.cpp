@@ -43,6 +43,9 @@ using vne::io::test::expectSameGeometry;
 using vne::io::test::getTestdataPath;
 using vne::io::test::gzipStored;
 using vne::io::test::kAllPixelTypes;
+using vne::io::test::kFlat;
+using vne::io::test::kTar;
+using vne::io::test::kTarFrom3;
 using vne::io::test::loadInto;
 using vne::io::test::mutateBytes;
 using vne::io::test::Rng;
@@ -64,6 +67,105 @@ TEST_F(VolumeFileLoaderTest, ExplicitHintMustAgreeWithThePath) {
     EXPECT_FALSE(loadInto(loadVolume(getTestdataPath("volumes/archives/slices_4x4x4_u16be.tar"), hints), v, &last));
     EXPECT_EQ(last.code, ErrorCode::eInvalidArgument);
     EXPECT_TRUE(v.data.empty());
+}
+
+TEST_F(VolumeFileLoaderTest, SpacingHintsOverrideWhatIsDetectedForADenseGrid) {
+    if (!vne::io::compression::gzipSupported()) {
+        GTEST_SKIP() << "built without zlib";
+    }
+    VolumeLoadHints hints;
+    hints.flat.spacing[0] = 0.5f;
+    hints.flat.spacing[1] = 0.25f;
+    hints.flat.spacing[2] = 3.0f;
+    Volume v;
+    ASSERT_TRUE(loadInto(loadVolume(kFlat, hints), v));
+    EXPECT_EQ(v.dims[0], 4) << "the dimensions still come from the file name";
+    EXPECT_FLOAT_EQ(v.spacing[0], 0.5f);
+    EXPECT_FLOAT_EQ(v.spacing[1], 0.25f);
+    EXPECT_FLOAT_EQ(v.spacing[2], 3.0f);
+}
+
+TEST_F(VolumeFileLoaderTest, PartialDenseGridHintsMergeWithTheDetectedLayout) {
+    if (!vne::io::compression::gzipSupported()) {
+        GTEST_SKIP() << "built without zlib";
+    }
+    VolumeLoadHints hints;
+    hints.flat.width = 4;
+    hints.flat.depth = 4;  // height left to detection
+    Volume v;
+    ASSERT_TRUE(loadInto(loadVolume(kFlat, hints), v));
+    EXPECT_EQ(v.dims[0], 4);
+    EXPECT_EQ(v.dims[1], 4);
+    EXPECT_EQ(v.dims[2], 4);
+}
+
+TEST_F(VolumeFileLoaderTest, AFullTarLayoutHintIsUsedAsGiven) {
+    VolumeLoadHints hints;
+    hints.tar_slice.member_subdirectory = "slices/";
+    hints.tar_slice.member_prefix = "s";
+    hints.tar_slice.first_slice_index = 1;
+    hints.tar_slice.width = 4;
+    hints.tar_slice.height = 4;
+    hints.tar_slice.depth = 2;  // only the first two slices
+    hints.tar_slice.pixel_type = VolumePixelType::eUint8;
+    hints.tar_slice.big_endian = false;
+    hints.tar_slice.spacing[2] = 2.5f;
+    Volume v;
+    ASSERT_TRUE(loadInto(loadVolume(kTar, hints), v));
+    EXPECT_EQ(v.dims[2], 2);
+    EXPECT_EQ(v.pixel_type, VolumePixelType::eUint8);
+    EXPECT_FLOAT_EQ(v.spacing[2], 2.5f);
+    EXPECT_EQ(v.data.size(), 4U * 4U * 2U);
+}
+
+TEST_F(VolumeFileLoaderTest, PartialTarHintsAreCompletedFromTheArchive) {
+    VolumeLoadHints hints;
+    hints.tar_slice.spacing[0] = 0.5f;
+    hints.tar_slice.spacing[1] = 0.5f;
+    hints.tar_slice.spacing[2] = 4.0f;
+    Volume v;
+    ASSERT_TRUE(loadInto(loadVolume(kTar, hints), v));
+    EXPECT_EQ(v.dims[0], 4);
+    EXPECT_EQ(v.dims[2], 4);
+    EXPECT_FLOAT_EQ(v.spacing[0], 0.5f);
+    EXPECT_FLOAT_EQ(v.spacing[2], 4.0f);
+
+    // A first slice number that is given wins over the detected one.
+    VolumeLoadHints from_three;
+    from_three.tar_slice.first_slice_index = 3;
+    Volume w;
+    ASSERT_TRUE(loadInto(loadVolume(kTarFrom3, from_three), w));
+    EXPECT_EQ(w.dims[2], 4);
+}
+
+TEST_F(VolumeFileLoaderTest, TarHintsThatMatchNothingFailWithTheRightCode) {
+    vne::io::Status last;
+    Volume v;
+    VolumeLoadHints no_such_prefix;
+    no_such_prefix.tar_slice.member_prefix = "zzz";
+    EXPECT_FALSE(loadInto(loadVolume(kTar, no_such_prefix), v, &last));
+    EXPECT_EQ(last.code, ErrorCode::eInvalidDimensions);
+
+    VolumeLoadHints too_deep;
+    too_deep.tar_slice.depth = 100;  // the archive has four slices
+    EXPECT_FALSE(loadInto(loadVolume(kTar, too_deep), v, &last));
+    EXPECT_EQ(last.code, ErrorCode::eDataTruncated);
+
+    EXPECT_FALSE(loadInto(loadVolume(path("missing.tar"), no_such_prefix), v, &last));
+    EXPECT_EQ(last.code, ErrorCode::eFileNotFound);
+}
+
+TEST_F(VolumeFileLoaderTest, ADenseGridThatCannotBeLaidOutFailsWithInvalidDimensions) {
+    if (!vne::io::compression::gzipSupported()) {
+        GTEST_SKIP() << "built without zlib";
+    }
+    // 5 bytes: not a cube of any supported voxel size, and the name has no dimensions.
+    const std::string file =
+        write("odd.bin-gz", bytesToString(vne::io::test::gzipStored(std::vector<std::uint8_t>(5, 7))));
+    vne::io::Status last;
+    Volume v;
+    EXPECT_FALSE(loadInto(loadVolume(file), v, &last));
+    EXPECT_EQ(last.code, ErrorCode::eInvalidDimensions);
 }
 
 TEST_F(VolumeFileLoaderTest, EveryFailureIsReportedAsFailure) {

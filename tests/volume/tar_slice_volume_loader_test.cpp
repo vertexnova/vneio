@@ -176,6 +176,27 @@ TEST_F(TarSliceVolumeLoaderTest, AnExplicitPrefixEndingInADigitStillMatches) {
     EXPECT_EQ(v.data[4], 2);
 }
 
+TEST_F(TarSliceVolumeLoaderTest, ASignedSuffixIsNotASliceNumber) {
+    // "s-0" and "s+3" parse as numbers but are not slice suffixes: only s1 and s2 form the run.
+    std::string tar;
+    appendTarMember(tar, "s1", std::string(4, '\x01'));
+    appendTarMember(tar, "s2", std::string(4, '\x02'));
+    appendTarMember(tar, "s-0", std::string(4, '\x09'));
+    appendTarMember(tar, "s+3", std::string(4, '\x09'));
+    tar.append(1024, '\0');
+    const std::string p = write("signed.tar", tar);
+    TarSliceVolumeLayout layout;
+    layout.member_prefix = "s";
+    layout.pixel_type = VolumePixelType::eUint8;
+    layout.width = 2;
+    layout.height = 2;
+    Volume v;
+    ASSERT_TRUE(loadInto(loadTarSliceVolume(p, layout), v));
+    EXPECT_EQ(v.dims[2], 2);
+    EXPECT_EQ(v.data[0], 1);
+    EXPECT_EQ(v.data[4], 2);
+}
+
 TEST_F(TarSliceVolumeLoaderTest, MissingFileReportsNotFound) {
     vne::io::Status last;
     Volume v;

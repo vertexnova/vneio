@@ -18,9 +18,12 @@
 #include "vertexnova/io/mesh/mesh.h"
 #include "vertexnova/io/mesh/mesh_exporter.h"
 
+#include <cstddef>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <string>
+#include <vector>
 
 #include <gtest/gtest.h>
 
@@ -32,6 +35,36 @@ namespace fs = std::filesystem;
 namespace {
 
 class MeshExporterTest : public TempDirTest {};
+
+/** Reads a whole text file. */
+std::string slurp(const std::string& file) {
+    std::ifstream in(file);
+    return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+}
+
+/** Two triangles with UVs and normals in two materials (one named, one not), as two submeshes. */
+Mesh texturedTwoMaterialMesh() {
+    Mesh mesh;
+    mesh.vertices.resize(4);
+    for (std::size_t i = 0; i < mesh.vertices.size(); ++i) {
+        mesh.vertices[i].position[0] = static_cast<float>(i);
+        mesh.vertices[i].texcoord0[0] = 0.25f * static_cast<float>(i);
+        mesh.vertices[i].texcoord0[1] = 0.25f;
+        mesh.vertices[i].normal[2] = 1.0f;
+    }
+    mesh.indices = {0, 1, 2, 1, 2, 3};
+    mesh.has_uv0 = true;
+    mesh.has_normals = true;
+    mesh.materials.resize(2);
+    mesh.materials[0].name = "red";
+    mesh.materials[0].base_color[0] = 1.0f;
+    mesh.materials[0].base_color[1] = 0.0f;
+    mesh.materials[0].base_color[2] = 0.0f;
+    mesh.materials[0].base_color[3] = 0.5f;
+    mesh.materials[0].base_color_tex = "red.png";
+    mesh.parts = {Submesh{0, 3, 0}, Submesh{3, 3, 1}};  // the second material has no name
+    return mesh;
+}
 
 }  // namespace
 
@@ -105,4 +138,84 @@ TEST_F(MeshExporterTest, AnMtlPathThatCannotBeOpenedFailsAndRemovesTheObj) {
     EXPECT_EQ(status.code, ErrorCode::eFileWriteFailed) << status.toString();
     EXPECT_FALSE(fs::exists(dir_ / "tri.obj")) << "an OBJ pointing at a missing MTL is not left behind";
     EXPECT_TRUE(fs::is_directory(dir_ / "tri.mtl")) << "what already sat at the MTL path is not touched";
+}
+
+TEST_F(MeshExporterTest, FaceRecordsFollowTheAttributesThatAreWritten) {
+    const Mesh mesh = texturedTwoMaterialMesh();
+    struct Case {
+        bool texcoords;
+        bool normals;
+        const char* first_face;
+    };
+    for (const Case& c : {Case{true, true, "f 1/1/1 2/2/2 3/3/3"},
+                          Case{true, false, "f 1/1 2/2 3/3"},
+                          Case{false, true, "f 1//1 2//2 3//3"},
+                          Case{false, false, "f 1 2 3"}}) {
+        ObjExportOptions options;
+        options.write_texcoords = c.texcoords;
+        options.write_normals = c.normals;
+        options.write_mtl = false;
+        ASSERT_TRUE(exportObj(path("faces.obj"), mesh, options).ok());
+        const std::string text = slurp(path("faces.obj"));
+        EXPECT_NE(text.find(c.first_face), std::string::npos)
+            << "texcoords=" << c.texcoords << " normals=" << c.normals;
+        EXPECT_EQ(text.find("vt ") != std::string::npos, c.texcoords);
+        EXPECT_EQ(text.find("vn ") != std::string::npos, c.normals);
+    }
+}
+
+TEST_F(MeshExporterTest, TextureVFlipsOnRequest) {
+    Mesh mesh = texturedTwoMaterialMesh();
+    mesh.vertices[0].texcoord0[1] = 0.25f;
+    ObjExportOptions options;
+    options.write_mtl = false;
+    ASSERT_TRUE(exportObj(path("plain.obj"), mesh, options).ok());
+    options.flip_v = true;
+    ASSERT_TRUE(exportObj(path("flipped.obj"), mesh, options).ok());
+    EXPECT_NE(slurp(path("plain.obj")).find("vt 0 0.25"), std::string::npos);
+    EXPECT_NE(slurp(path("flipped.obj")).find("vt 0 0.75"), std::string::npos);
+}
+
+TEST_F(MeshExporterTest, SubmeshesBecomeMaterialGroupsAndTheMtlListsEveryMaterial) {
+    const Mesh mesh = texturedTwoMaterialMesh();
+    ASSERT_TRUE(exportObj(path("two.obj"), mesh, {}).ok());
+    const std::string obj = slurp(path("two.obj"));
+    EXPECT_NE(obj.find("mtllib two.mtl"), std::string::npos);
+    const std::size_t red = obj.find("usemtl red");
+    const std::size_t unnamed = obj.find("usemtl mat_1");
+    ASSERT_NE(red, std::string::npos);
+    ASSERT_NE(unnamed, std::string::npos) << "a material without a name gets mat_<index>";
+    EXPECT_LT(red, unnamed);
+
+    const std::string mtl = slurp(path("two.mtl"));
+    EXPECT_NE(mtl.find("newmtl red"), std::string::npos);
+    EXPECT_NE(mtl.find("Kd 1 0 0"), std::string::npos);
+    EXPECT_NE(mtl.find("d 0.5"), std::string::npos);
+    EXPECT_NE(mtl.find("map_Kd red.png"), std::string::npos);
+    EXPECT_NE(mtl.find("newmtl mat_1"), std::string::npos);
+    EXPECT_EQ(mtl.find("map_Kd", mtl.find("newmtl mat_1")), std::string::npos) << "no texture, no map_Kd line";
+}
+
+TEST_F(MeshExporterTest, AMeshWithoutSubmeshesIsWrittenAsOneGroup) {
+    Mesh mesh = texturedTwoMaterialMesh();
+    mesh.parts.clear();
+    ASSERT_TRUE(exportObj(path("flat.obj"), mesh, {}).ok());
+    const std::string obj = slurp(path("flat.obj"));
+    EXPECT_NE(obj.find("usemtl red"), std::string::npos);
+    EXPECT_EQ(obj.find("usemtl mat_1"), std::string::npos);
+    std::size_t faces = 0;
+    for (std::size_t at = obj.find("\nf "); at != std::string::npos; at = obj.find("\nf ", at + 1)) {
+        ++faces;
+    }
+    EXPECT_EQ(faces, 2U);
+}
+
+TEST_F(MeshExporterTest, TheObjIsNamedAfterTheMeshOrFallsBackToTheFileName) {
+    Mesh mesh = texturedTwoMaterialMesh();
+    mesh.name = "robot";
+    ASSERT_TRUE(exportObj(path("a.obj"), mesh, {}).ok());
+    EXPECT_NE(slurp(path("a.obj")).find("o robot"), std::string::npos);
+    mesh.name.clear();
+    ASSERT_TRUE(exportObj(path("b.obj"), mesh, {}).ok());
+    EXPECT_NE(slurp(path("b.obj")).find("o b"), std::string::npos);
 }

@@ -205,6 +205,9 @@ struct SliceGroup {
             return false;
         }
     }
+    if (tail[digit_start] < '0' || tail[digit_start] > '9') {
+        return false;  // "-0" or "+1" would parse as a number but is not a slice suffix
+    }
     int value = 0;
     const char* first = tail.data() + digit_start;
     const char* last = tail.data() + tail.size();
