@@ -119,7 +119,7 @@ int runMeshProcessingExample() {
 
     printSection("Smoothing while loading");
     vne::io::mesh::AssimpLoader loader;
-    vne::io::mesh::AssimpLoaderOptions options;
+    vne::io::mesh::MeshLoadOptions options;
     options.smooth_normals_max_angle_deg = 45.0f;
     vne::io::mesh::Mesh loaded;
     const std::string stl = std::string(VNEIO_TESTDATA_DIR) + "/meshes/minimal.stl";

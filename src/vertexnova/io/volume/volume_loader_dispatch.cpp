@@ -14,6 +14,10 @@
  */
 
 #include "vertexnova/io/volume/volume_loader_dispatch.h"
+#include "gzip_flat_volume_reader.h"
+#include "mhd_reader.h"
+#include "nrrd_reader.h"
+#include "tar_slice_volume_reader.h"
 #include "vertexnova/io/common/paths.h"
 
 #include "vertexnova/io/common/status.h"
@@ -83,7 +87,23 @@ void mergeTarSliceHints(vne::io::volume::TarSliceVolumeLayout& layout,
 
 namespace vne::io::volume {
 
-bool VolumeLoader::load(const std::string& path, Volume& out_volume, const VolumeLoadHints& hints) {
+namespace detail {
+
+/** Keeps the error of its last call so the long routing code can report through one place. */
+class VolumeDispatcher {
+   public:
+    [[nodiscard]] bool load(const std::string& path, Volume& out_volume, const VolumeLoadHints& hints);
+    [[nodiscard]] const std::string& getLastError() const noexcept { return last_error_; }
+    [[nodiscard]] vne::io::ErrorCode getLastErrorCode() const noexcept { return last_error_code_; }
+
+   private:
+    std::string last_error_;
+    vne::io::ErrorCode last_error_code_ = vne::io::ErrorCode::eOk;
+};
+
+}  // namespace detail
+
+bool detail::VolumeDispatcher::load(const std::string& path, Volume& out_volume, const VolumeLoadHints& hints) {
     last_error_.clear();
     last_error_code_ = vne::io::ErrorCode::eOk;
     out_volume = Volume{};
@@ -128,7 +148,7 @@ bool VolumeLoader::load(const std::string& path, Volume& out_volume, const Volum
                 VNE_LOG_DEBUG << last_error_;
                 return false;
             }
-            GzipFlatVolumeLoader loader;
+            GzipFlatVolumeReader loader;
             FlatVolumeLayout layout = hints.flat;
             if (layout.width <= 0 || layout.height <= 0 || layout.depth <= 0) {
                 if (!loader.detectLayout(path, layout)) {
@@ -153,7 +173,7 @@ bool VolumeLoader::load(const std::string& path, Volume& out_volume, const Volum
                 VNE_LOG_DEBUG << last_error_;
                 return false;
             }
-            TarSliceVolumeLoader loader;
+            TarSliceVolumeReader loader;
             TarSliceVolumeLayout layout = hints.tar_slice;
             const bool has_partial_hints =
                 layout.width > 0 || layout.height > 0 || layout.depth > 0 || !layout.member_prefix.empty()
@@ -184,7 +204,7 @@ bool VolumeLoader::load(const std::string& path, Volume& out_volume, const Volum
             return true;
         }
         case VolumeLoadRoute::eNrrd: {
-            NrrdLoader loader;
+            NrrdReader loader;
             if (!loader.load(path, out_volume)) {
                 last_error_ = loader.getLastError();
                 last_error_code_ = loader.getLastErrorCode();
@@ -193,7 +213,7 @@ bool VolumeLoader::load(const std::string& path, Volume& out_volume, const Volum
             return true;
         }
         case VolumeLoadRoute::eMhd: {
-            MhdLoader loader;
+            MhdReader loader;
             if (!loader.load(path, out_volume)) {
                 last_error_ = loader.getLastError();
                 last_error_code_ = loader.getLastErrorCode();
@@ -210,28 +230,35 @@ bool VolumeLoader::load(const std::string& path, Volume& out_volume, const Volum
     return false;
 }
 
-vne::io::LoadResult<Volume> VolumeLoader::loadVolume(const vne::io::LoadRequest& request) {
-    vne::io::LoadResult<Volume> result;
+vne::io::Result<Volume> loadVolume(const std::string& path, const VolumeLoadHints& hints) {
+    detail::VolumeDispatcher dispatcher;
+    Volume value;
+    if (!dispatcher.load(path, value, hints)) {
+        return vne::io::Result<Volume>::failure(
+            vne::io::Status::make(vne::io::failureCode(dispatcher.getLastErrorCode()),
+                                  dispatcher.getLastError(),
+                                  path,
+                                  "VolumeLoader"));
+    }
+    return vne::io::Result<Volume>::success(std::move(value));
+}
+
+bool VolumeFileLoader::canLoad(const vne::io::LoadRequest& request) const {
+    return request.asset_type == vne::io::AssetType::eVolume
+           && volumeLoadRouteFromPath(request.uri) != VolumeLoadRoute::eUnknown;
+}
+
+vne::io::LoadResult<Volume> VolumeFileLoader::loadVolume(const vne::io::LoadRequest& request) {
     VolumeLoadHints hints;
     if (request.hint_format == "tar" || request.hint_format == "tar.gz" || request.hint_format == "tar-slice"
         || request.hint_format == "tgz") {
         hints.format = VolumeLoadRoute::eSliceStackArchive;
     } else if (request.hint_format == "bin-gz" || request.hint_format == "gzip-flat") {
         hints.format = VolumeLoadRoute::eDenseGridGzip;
-    } else if (!request.hint_format.empty()) {
-        GzipFlatVolumeLoader flat;
-        if (flat.parseLayoutHint(request.hint_format, hints.flat)) {
-            hints.format = VolumeLoadRoute::eDenseGridGzip;
-        }
+    } else if (!request.hint_format.empty() && parseFlatLayoutHint(request.hint_format, hints.flat)) {
+        hints.format = VolumeLoadRoute::eDenseGridGzip;
     }
-
-    if (!load(request.uri, result.value, hints)) {
-        result.status =
-            vne::io::Status::make(vne::io::failureCode(last_error_code_), getLastError(), request.uri, "VolumeLoader");
-        return result;
-    }
-    result.status = vne::io::Status::okStatus();
-    return result;
+    return vne::io::volume::loadVolume(request.uri, hints);
 }
 
 }  // namespace vne::io::volume

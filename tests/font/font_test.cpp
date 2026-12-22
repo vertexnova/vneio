@@ -63,7 +63,7 @@ class MsdfFixture : public TempDirTest {
             90);
         vne::io::image::Image img(px.data(), w, h, channels);
         const std::string p = (dir_ / name).string();
-        EXPECT_TRUE(img.saveToFile(p, "png"));
+        EXPECT_TRUE(vne::io::image::saveImage(p, img).ok());
         return p;
     }
 };

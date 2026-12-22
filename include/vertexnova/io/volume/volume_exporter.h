@@ -9,6 +9,7 @@
  * Autodoc:   yes
  * ---------------------------------------------------------------------- */
 
+#include "vertexnova/io/common/status.h"
 #include "vertexnova/io/export.h"
 #include "vertexnova/io/volume/volume.h"
 
@@ -40,29 +41,20 @@ struct VNEIO_API MhdExportOptions {
 };
 
 /**
- * @brief Export volume to NRRD (.nrrd or .nhdr + .raw).
- * @param nrrd_or_nhdr_path Output path for .nrrd or .nhdr.
- * @param vol Volume to export.
- * @param opts Export options.
- * @param out_error If non-null, receives error message on failure.
- * @return true on success, false otherwise.
+ * @brief Export volume to NRRD (.nrrd, or .nhdr + a raw file when NrrdExportOptions::detached_data is set).
+ * @return ok, or eInvalidArgument (empty volume or more than one component), eInvalidPixelType, eFileWriteFailed.
+ *         Nothing is left half-written on a validation failure.
  */
-[[nodiscard]] VNEIO_API bool exportNrrd(const std::string& nrrd_or_nhdr_path,
-                                        const Volume& vol,
-                                        const NrrdExportOptions& opts = {},
-                                        std::string* out_error = nullptr);
+[[nodiscard]] VNEIO_API vne::io::Status exportNrrd(const std::string& nrrd_or_nhdr_path,
+                                                   const Volume& vol,
+                                                   const NrrdExportOptions& opts = {});
 
 /**
- * @brief Export volume to MetaImage (.mhd/.mha or .mha with inline data).
- * @param mhd_or_mha_path Output path for .mhd or .mha.
- * @param vol Volume to export.
- * @param opts Export options.
- * @param out_error If non-null, receives error message on failure.
- * @return true on success, false otherwise.
+ * @brief Export volume to MetaImage (.mhd + raw file, or a self-contained .mha when inline_data is set).
+ * @return ok, or eInvalidArgument (empty volume or more than one component), eInvalidPixelType, eFileWriteFailed.
  */
-[[nodiscard]] VNEIO_API bool exportMhd(const std::string& mhd_or_mha_path,
-                                       const Volume& vol,
-                                       const MhdExportOptions& opts = {},
-                                       std::string* out_error = nullptr);
+[[nodiscard]] VNEIO_API vne::io::Status exportMhd(const std::string& mhd_or_mha_path,
+                                                  const Volume& vol,
+                                                  const MhdExportOptions& opts = {});
 
 }  // namespace vne::io::volume

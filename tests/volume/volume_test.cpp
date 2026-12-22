@@ -51,6 +51,8 @@ using namespace vne::io::volume;
 using vne::io::ErrorCode;
 using vne::io::LoadRequest;
 using vne::io::test::getTestdataPath;
+using vne::io::test::loadInto;
+using vne::io::test::succeeded;
 namespace fs = std::filesystem;
 using vne::io::test::TempDirTest;
 
@@ -402,22 +404,19 @@ TEST(VolumeTest, VolumeHelpersNonScalarComponents) {
 }
 
 TEST(VolumeTest, NrrdLoaderExtensionSupport) {
-    NrrdLoader loader;
-    EXPECT_TRUE(loader.isExtensionSupported("test.nrrd"));
-    EXPECT_TRUE(loader.isExtensionSupported("x.nhdr"));
-    EXPECT_FALSE(loader.isExtensionSupported("x.raw"));
-    EXPECT_FALSE(loader.isExtensionSupported("x.mhd"));
+    EXPECT_TRUE(isNrrdPath("test.nrrd"));
+    EXPECT_TRUE(isNrrdPath("x.nhdr"));
+    EXPECT_FALSE(isNrrdPath("x.raw"));
+    EXPECT_FALSE(isNrrdPath("x.mhd"));
 }
 
 TEST(VolumeTest, MhdLoaderExtensionSupport) {
-    MhdLoader loader;
-    EXPECT_TRUE(loader.isExtensionSupported("test.mhd"));
-    EXPECT_TRUE(loader.isExtensionSupported("x.mha"));
-    EXPECT_FALSE(loader.isExtensionSupported("x.nrrd"));
+    EXPECT_TRUE(isMhdPath("test.mhd"));
+    EXPECT_TRUE(isMhdPath("x.mha"));
+    EXPECT_FALSE(isMhdPath("x.nrrd"));
 }
 
 TEST(VolumeTest, NrrdLoaderLoadMinimalSynthetic) {
-    NrrdLoader loader;
     Volume vol;
 
     std::string path = "test_minimal.nrrd";
@@ -434,7 +433,7 @@ TEST(VolumeTest, NrrdLoaderLoadMinimalSynthetic) {
         f.write(reinterpret_cast<const char*>(data), 8);
     }
 
-    EXPECT_TRUE(loader.load(path, vol));
+    EXPECT_TRUE(loadInto(loadNrrd(path), vol));
     EXPECT_FALSE(vol.isEmpty());
     EXPECT_TRUE(vol.hasExactBufferSize());
     EXPECT_EQ(vol.width(), 2);
@@ -450,7 +449,6 @@ TEST(VolumeTest, NrrdLoaderLoadMinimalSynthetic) {
 }
 
 TEST(VolumeTest, NrrdLoaderGeometrySynthetic) {
-    NrrdLoader loader;
     Volume vol;
     const std::string path = "test_nrrd_geometry.nrrd";
     {
@@ -469,7 +467,7 @@ TEST(VolumeTest, NrrdLoaderGeometrySynthetic) {
         uint8_t data[8] = {0};
         f.write(reinterpret_cast<const char*>(data), 8);
     }
-    ASSERT_TRUE(loader.load(path, vol)) << loader.getLastError();
+    ASSERT_TRUE(loadInto(loadNrrd(path), vol));
     EXPECT_TRUE(vol.hasExactBufferSize());
     EXPECT_TRUE(nearEqual(vol.spacing[0], 2.0f));
     EXPECT_TRUE(nearEqual(vol.spacing[1], 3.0f));
@@ -485,7 +483,7 @@ TEST(VolumeTest, NrrdLoaderGeometrySynthetic) {
 }
 
 TEST(VolumeTest, NrrdLoaderRejectDimension4) {
-    NrrdLoader loader;
+    vne::io::Status last;
     Volume vol;
     const std::string path = "test_nrrd_dim4.nrrd";
     {
@@ -500,17 +498,17 @@ TEST(VolumeTest, NrrdLoaderRejectDimension4) {
         char buf[16] = {};
         f.write(buf, 16);
     }
-    EXPECT_FALSE(loader.load(path, vol));
-    EXPECT_FALSE(loader.getLastError().empty());
+    EXPECT_FALSE(loadInto(loadNrrd(path), vol, &last));
+    EXPECT_FALSE(last.message.empty());
     std::filesystem::remove(path);
 }
 
 TEST(VolumeTest, NrrdLoaderLoadNonexistent) {
-    NrrdLoader loader;
+    vne::io::Status last;
     Volume vol;
-    EXPECT_FALSE(loader.load("/nonexistent/path.nrrd", vol));
+    EXPECT_FALSE(loadInto(loadNrrd("/nonexistent/path.nrrd"), vol, &last));
     EXPECT_TRUE(vol.isEmpty());
-    EXPECT_FALSE(loader.getLastError().empty());
+    EXPECT_FALSE(last.message.empty());
 }
 
 TEST(VolumeTest, NrrdLoaderLoadTestdataVolume) {
@@ -520,9 +518,8 @@ TEST(VolumeTest, NrrdLoaderLoadTestdataVolume) {
         FAIL() << "Missing test fixture (volume): " << path << " (testdata/volumes is committed to the repository)";
     }
 
-    NrrdLoader loader;
     Volume vol;
-    EXPECT_TRUE(loader.load(path, vol)) << loader.getLastError();
+    EXPECT_TRUE(loadInto(loadNrrd(path), vol));
     EXPECT_FALSE(vol.isEmpty());
     EXPECT_GT(vol.width(), 0);
     EXPECT_GT(vol.height(), 0);
@@ -539,9 +536,8 @@ TEST(VolumeTest, NrrdLoaderLoadFoolNrrd) {
         FAIL() << "Missing test fixture (volume): " << path << " (testdata/volumes is committed to the repository)";
     }
 
-    NrrdLoader loader;
     Volume vol;
-    EXPECT_TRUE(loader.load(path, vol)) << loader.getLastError();
+    EXPECT_TRUE(loadInto(loadNrrd(path), vol));
     EXPECT_FALSE(vol.isEmpty());
     EXPECT_GT(vol.width(), 0);
     EXPECT_GT(vol.height(), 0);
@@ -561,9 +557,8 @@ TEST(VolumeTest, NrrdLoaderLoadSmall3dNrrd) {
         FAIL() << "Missing test fixture (volume): " << path << " (testdata/volumes is committed to the repository)";
     }
 
-    NrrdLoader loader;
     Volume vol;
-    EXPECT_TRUE(loader.load(path, vol)) << loader.getLastError();
+    EXPECT_TRUE(loadInto(loadNrrd(path), vol));
     EXPECT_FALSE(vol.isEmpty());
     EXPECT_EQ(vol.width(), 4);
     EXPECT_EQ(vol.height(), 4);
@@ -583,9 +578,8 @@ TEST(VolumeTest, MhdLoaderLoadSmall3dMhd) {
         FAIL() << "Missing test fixture (volume): " << path << " (testdata/volumes is committed to the repository)";
     }
 
-    MhdLoader loader;
     Volume vol;
-    EXPECT_TRUE(loader.load(path, vol)) << loader.getLastError();
+    EXPECT_TRUE(loadInto(loadMhd(path), vol));
     EXPECT_FALSE(vol.isEmpty());
     EXPECT_EQ(vol.width(), 4);
     EXPECT_EQ(vol.height(), 4);
@@ -602,9 +596,8 @@ TEST(VolumeTest, MhdLoaderLoadSmall3dMha) {
         FAIL() << "Missing test fixture (volume): " << path << " (testdata/volumes is committed to the repository)";
     }
 
-    MhdLoader loader;
     Volume vol;
-    EXPECT_TRUE(loader.load(path, vol)) << loader.getLastError();
+    EXPECT_TRUE(loadInto(loadMhd(path), vol));
     EXPECT_EQ(vol.width(), 4);
     EXPECT_EQ(vol.height(), 4);
     EXPECT_EQ(vol.depth(), 4);
@@ -613,7 +606,6 @@ TEST(VolumeTest, MhdLoaderLoadSmall3dMha) {
 }
 
 TEST(VolumeTest, MhdLoaderDetachedMinimal) {
-    MhdLoader loader;
     const std::string base = "test_mhd_detached";
     const std::string mhd_path = base + ".mhd";
     const std::string raw_path = base + ".raw";
@@ -635,7 +627,7 @@ TEST(VolumeTest, MhdLoaderDetachedMinimal) {
         rf.write(reinterpret_cast<const char*>(d), 8);
     }
     Volume vol;
-    ASSERT_TRUE(loader.load(mhd_path, vol)) << loader.getLastError();
+    ASSERT_TRUE(loadInto(loadMhd(mhd_path), vol));
     EXPECT_TRUE(vol.hasExactBufferSize());
     EXPECT_EQ(vol.getData()[0], 10);
     EXPECT_EQ(vol.getData()[7], 17);
@@ -644,7 +636,6 @@ TEST(VolumeTest, MhdLoaderDetachedMinimal) {
 }
 
 TEST(VolumeTest, MhdLoaderMhaInline) {
-    MhdLoader loader;
     const std::string path = "test_inline.mha";
     {
         std::ofstream f(path, std::ios::binary);
@@ -660,14 +651,13 @@ TEST(VolumeTest, MhdLoaderMhaInline) {
         f.write(reinterpret_cast<const char*>(&v), 1);
     }
     Volume vol;
-    ASSERT_TRUE(loader.load(path, vol)) << loader.getLastError();
+    ASSERT_TRUE(loadInto(loadMhd(path), vol));
     EXPECT_TRUE(vol.hasExactBufferSize());
     EXPECT_EQ(vol.getData()[0], 42);
     std::filesystem::remove(path);
 }
 
 TEST(VolumeTest, MhdLoaderMsbUshortInline) {
-    MhdLoader loader;
     const std::string path = "test_msb.mha";
     {
         std::ofstream f(path, std::ios::binary);
@@ -684,7 +674,7 @@ TEST(VolumeTest, MhdLoaderMsbUshortInline) {
         f.write(reinterpret_cast<const char*>(be), 2);
     }
     Volume vol;
-    ASSERT_TRUE(loader.load(path, vol)) << loader.getLastError();
+    ASSERT_TRUE(loadInto(loadMhd(path), vol));
     EXPECT_EQ(vol.pixel_type, VolumePixelType::eUint16);
     ASSERT_GE(vol.data.size(), sizeof(uint16_t));
     uint16_t value = 0;
@@ -694,7 +684,6 @@ TEST(VolumeTest, MhdLoaderMsbUshortInline) {
 }
 
 TEST(VolumeTest, MhdLoaderPositionTransformMatrix) {
-    MhdLoader loader;
     const std::string base = "test_mhd_meta";
     const std::string mhd_path = base + ".mhd";
     const std::string raw_path = base + ".raw";
@@ -718,7 +707,7 @@ TEST(VolumeTest, MhdLoaderPositionTransformMatrix) {
         rf.write(reinterpret_cast<const char*>(&z), 1);
     }
     Volume vol;
-    ASSERT_TRUE(loader.load(mhd_path, vol)) << loader.getLastError();
+    ASSERT_TRUE(loadInto(loadMhd(mhd_path), vol));
     EXPECT_TRUE(nearEqual(vol.origin[0], 10.0f));
     EXPECT_TRUE(nearEqual(vol.origin[1], 20.0f));
     EXPECT_TRUE(nearEqual(vol.origin[2], 30.0f));
@@ -732,7 +721,7 @@ TEST(VolumeTest, MhdLoaderPositionTransformMatrix) {
 }
 
 TEST(VolumeTest, MhdLoaderMissingRawFile) {
-    MhdLoader loader;
+    vne::io::Status last;
     const std::string mhd_path = "test_mhd_missing_raw.mhd";
     {
         std::ofstream mh(mhd_path);
@@ -745,13 +734,12 @@ TEST(VolumeTest, MhdLoaderMissingRawFile) {
         mh << "ElementDataFile = does_not_exist.raw\n";
     }
     Volume vol;
-    EXPECT_FALSE(loader.load(mhd_path, vol));
-    EXPECT_FALSE(loader.getLastError().empty());
+    EXPECT_FALSE(loadInto(loadMhd(mhd_path), vol, &last));
+    EXPECT_FALSE(last.message.empty());
     std::filesystem::remove(mhd_path);
 }
 
 TEST(VolumeTest, MhdLoaderShortRawFile) {
-    MhdLoader loader;
     const std::string base = "test_mhd_short";
     const std::string mhd_path = base + ".mhd";
     const std::string raw_path = base + ".raw";
@@ -772,13 +760,13 @@ TEST(VolumeTest, MhdLoaderShortRawFile) {
         rf.write(reinterpret_cast<const char*>(&one), 1);
     }
     Volume vol;
-    EXPECT_FALSE(loader.load(mhd_path, vol));
+    EXPECT_FALSE(loadInto(loadMhd(mhd_path), vol));
     std::filesystem::remove(mhd_path);
     std::filesystem::remove(raw_path);
 }
 
 TEST(VolumeTest, MhdLoaderInvalidElementNumberOfChannels) {
-    MhdLoader loader;
+    vne::io::Status last;
     const std::string path = "test_mhd_bad_channels.mhd";
     {
         std::ofstream mh(path);
@@ -793,13 +781,13 @@ TEST(VolumeTest, MhdLoaderInvalidElementNumberOfChannels) {
         mh << static_cast<char>(0);
     }
     Volume vol;
-    EXPECT_FALSE(loader.load(path, vol));
-    EXPECT_NE(loader.getLastError().find("ElementNumberOfChannels"), std::string::npos);
+    EXPECT_FALSE(loadInto(loadMhd(path), vol, &last));
+    EXPECT_NE(last.message.find("ElementNumberOfChannels"), std::string::npos);
     std::filesystem::remove(path);
 }
 
 TEST(VolumeTest, MhdLoaderRejectMultiChannel) {
-    MhdLoader loader;
+    vne::io::Status last;
     const std::string path = "test_mhd_channels.mhd";
     {
         std::ofstream mh(path);
@@ -813,8 +801,8 @@ TEST(VolumeTest, MhdLoaderRejectMultiChannel) {
         mh << "ElementDataFile = unused.raw\n";
     }
     Volume vol;
-    EXPECT_FALSE(loader.load(path, vol));
-    EXPECT_FALSE(loader.getLastError().empty());
+    EXPECT_FALSE(loadInto(loadMhd(path), vol, &last));
+    EXPECT_FALSE(last.message.empty());
     std::filesystem::remove(path);
 }
 
@@ -843,12 +831,10 @@ TEST(VolumeTest, RoundTripNrrd) {
         src.data[static_cast<size_t>(i)] = static_cast<uint8_t>(i * 3);
     }
     const std::string path = "test_roundtrip.nrrd";
-    std::string err;
-    ASSERT_TRUE(exportNrrd(path, src, {}, &err)) << err;
+    ASSERT_TRUE(succeeded(exportNrrd(path, src, {})));
 
-    NrrdLoader loader;
     Volume dst;
-    ASSERT_TRUE(loader.load(path, dst)) << loader.getLastError();
+    ASSERT_TRUE(loadInto(loadNrrd(path), dst));
     expectVolumeGeometryNear(src, dst);
     std::filesystem::remove(path);
 }
@@ -879,12 +865,10 @@ TEST(VolumeTest, RoundTripMhd) {
     src.data = {1, 2, 200, 255};
     const std::string mhd = "test_roundtrip.mhd";
     const std::string raw = "test_roundtrip.raw";
-    std::string err;
-    ASSERT_TRUE(exportMhd(mhd, src, {}, &err)) << err;
+    ASSERT_TRUE(succeeded(exportMhd(mhd, src, {})));
 
-    MhdLoader loader;
     Volume dst;
-    ASSERT_TRUE(loader.load(mhd, dst)) << loader.getLastError();
+    ASSERT_TRUE(loadInto(loadMhd(mhd), dst));
     expectVolumeGeometryNear(src, dst);
     std::filesystem::remove(mhd);
     std::filesystem::remove(raw);
@@ -904,11 +888,9 @@ TEST(VolumeTest, SyntheticRamp2x2x2) {
         }
     }
     const std::string path = "test_ramp.nrrd";
-    std::string err;
-    ASSERT_TRUE(exportNrrd(path, src, {}, &err)) << err;
-    NrrdLoader loader;
+    ASSERT_TRUE(succeeded(exportNrrd(path, src, {})));
     Volume dst;
-    ASSERT_TRUE(loader.load(path, dst)) << loader.getLastError();
+    ASSERT_TRUE(loadInto(loadNrrd(path), dst));
     for (int i = 0; i < 8; ++i) {
         EXPECT_EQ(dst.data[static_cast<size_t>(i)], static_cast<uint8_t>(i)) << "voxel " << i;
     }
@@ -923,9 +905,8 @@ TEST(VolumeTest, SyntheticRamp2x2x2) {
 
 TEST_F(VolumeSafetyTest, StandardInlineMhaLoads) {
     write("std.mha", header("2 2 2", "MET_UCHAR", "LOCAL") + kRamp);
-    MhdLoader loader;
     Volume vol;
-    ASSERT_TRUE(loader.load(path("std.mha"), vol)) << loader.getLastError();
+    ASSERT_TRUE(loadInto(loadMhd(path("std.mha")), vol));
     ASSERT_TRUE(vol.hasExactBufferSize());
     EXPECT_EQ(vol.getData()[0], 0x0a);
     EXPECT_EQ(vol.getData()[7], 0x11);
@@ -934,9 +915,8 @@ TEST_F(VolumeSafetyTest, StandardInlineMhaLoads) {
 TEST_F(VolumeSafetyTest, StandardDetachedMhdLoads) {
     write("std.mhd", header("2 2 2", "MET_UCHAR", "std.raw"));
     write("std.raw", kRamp);
-    MhdLoader loader;
     Volume vol;
-    ASSERT_TRUE(loader.load(path("std.mhd"), vol)) << loader.getLastError();
+    ASSERT_TRUE(loadInto(loadMhd(path("std.mhd")), vol));
     EXPECT_EQ(vol.getData()[0], 0x0a);
     EXPECT_EQ(vol.getData()[7], 0x11);
 }
@@ -946,18 +926,16 @@ TEST_F(VolumeSafetyTest, StandardMhdWithoutTrailingNewlineLoads) {
     h.pop_back();  // header file ends right after the file name
     write("std.mhd", h);
     write("std.raw", kRamp);
-    MhdLoader loader;
     Volume vol;
-    ASSERT_TRUE(loader.load(path("std.mhd"), vol)) << loader.getLastError();
+    ASSERT_TRUE(loadInto(loadMhd(path("std.mhd")), vol));
 }
 
 TEST_F(VolumeSafetyTest, InlinePayloadStartingWithNewlinesIsNotSkipped) {
     // A payload whose first bytes are 0x0A 0x0A must not be mistaken for a blank header line.
     const std::string payload("\x0a\x0a\x63\x63\x63\x63\x63\x63", 8);
     write("nl.mha", header("2 2 2", "MET_UCHAR", "LOCAL") + payload);
-    MhdLoader loader;
     Volume vol;
-    ASSERT_TRUE(loader.load(path("nl.mha"), vol)) << loader.getLastError();
+    ASSERT_TRUE(loadInto(loadMhd(path("nl.mha")), vol));
     EXPECT_EQ(vol.getData()[0], 0x0a);
     EXPECT_EQ(vol.getData()[1], 0x0a);
     EXPECT_EQ(vol.getData()[2], 0x63);
@@ -973,18 +951,16 @@ TEST_F(VolumeSafetyTest, CrLfHeaderLoads) {
         crlf += c;
     }
     write("crlf.mha", crlf + kRamp);
-    MhdLoader loader;
     Volume vol;
-    ASSERT_TRUE(loader.load(path("crlf.mha"), vol)) << loader.getLastError();
+    ASSERT_TRUE(loadInto(loadMhd(path("crlf.mha")), vol));
     EXPECT_EQ(vol.getData()[0], 0x0a);
 }
 
 TEST_F(VolumeSafetyTest, LegacyBlankLineAfterElementDataFileStillLoads) {
     // Files written by earlier vneio versions carry a blank line before the payload.
     write("legacy.mha", header("2 2 2", "MET_UCHAR", "LOCAL") + "\n" + kRamp);
-    MhdLoader loader;
     Volume vol;
-    ASSERT_TRUE(loader.load(path("legacy.mha"), vol)) << loader.getLastError();
+    ASSERT_TRUE(loadInto(loadMhd(path("legacy.mha")), vol));
     EXPECT_EQ(vol.getData()[0], 0x0a);
     EXPECT_EQ(vol.getData()[7], 0x11);
 }
@@ -995,8 +971,7 @@ TEST_F(VolumeSafetyTest, ExportedMhaIsStandardAndRoundTrips) {
     src.pixel_type = VolumePixelType::eUint8;
     src.data.assign(kRamp.begin(), kRamp.end());
     ASSERT_TRUE(src.hasExactBufferSize());
-    std::string err;
-    ASSERT_TRUE(exportMhd(path("out.mha"), src, {}, &err)) << err;
+    ASSERT_TRUE(succeeded(exportMhd(path("out.mha"), src, {})));
 
     std::ifstream f(path("out.mha"), std::ios::binary);
     const std::string bytes((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
@@ -1005,9 +980,8 @@ TEST_F(VolumeSafetyTest, ExportedMhaIsStandardAndRoundTrips) {
     EXPECT_EQ(bytes.size() - (pos + std::string("ElementDataFile = LOCAL\n").size()), 8U)
         << "payload must follow the ElementDataFile line directly";
 
-    MhdLoader loader;
     Volume back;
-    ASSERT_TRUE(loader.load(path("out.mha"), back)) << loader.getLastError();
+    ASSERT_TRUE(loadInto(loadMhd(path("out.mha")), back));
     EXPECT_EQ(back.data, src.data);
 }
 
@@ -1016,82 +990,80 @@ TEST_F(VolumeSafetyTest, ExportedMhdDetachedRoundTrips) {
     src.dims[0] = src.dims[1] = src.dims[2] = 2;
     src.pixel_type = VolumePixelType::eUint8;
     src.data.assign(kRamp.begin(), kRamp.end());
-    std::string err;
-    ASSERT_TRUE(exportMhd(path("out.mhd"), src, {}, &err)) << err;
-    MhdLoader loader;
+    ASSERT_TRUE(succeeded(exportMhd(path("out.mhd"), src, {})));
     Volume back;
-    ASSERT_TRUE(loader.load(path("out.mhd"), back)) << loader.getLastError();
+    ASSERT_TRUE(loadInto(loadMhd(path("out.mhd")), back));
     EXPECT_EQ(back.data, src.data);
 }
 
 // ---- D2 / D3: declared size is checked before anything is allocated ----
 
 TEST_F(VolumeSafetyTest, HugeDimSizeIsRejectedWithoutThrowing) {
+    vne::io::Status last;
     write("huge.mha", header("2000000000 2000000000 2000000000", "MET_DOUBLE", "LOCAL"));
-    MhdLoader loader;
     Volume vol;
     bool ok = true;
-    EXPECT_NO_THROW(ok = loader.load(path("huge.mha"), vol));
+    EXPECT_NO_THROW(ok = loadInto(loadMhd(path("huge.mha")), vol, &last));
     EXPECT_FALSE(ok);
-    EXPECT_EQ(loader.getLastErrorCode(), ErrorCode::eInvalidDimensions);
+    EXPECT_EQ(last.code, ErrorCode::eInvalidDimensions);
     EXPECT_TRUE(vol.data.empty());
 }
 
 TEST_F(VolumeSafetyTest, SizeProductOverflowIsRejected) {
+    vne::io::Status last;
     // 2^32 * 2^32 would wrap to 0 with unchecked 64-bit math.
     write("wrap.mha", header("2147483647 2147483647 8", "MET_DOUBLE", "LOCAL"));
-    MhdLoader loader;
     Volume vol;
-    EXPECT_FALSE(loader.load(path("wrap.mha"), vol));
-    EXPECT_EQ(loader.getLastErrorCode(), ErrorCode::eInvalidDimensions);
+    EXPECT_FALSE(loadInto(loadMhd(path("wrap.mha")), vol, &last));
+    EXPECT_EQ(last.code, ErrorCode::eInvalidDimensions);
 }
 
 TEST_F(VolumeSafetyTest, SmallFileDeclaringLargeVolumeFailsAsTruncated) {
+    vne::io::Status last;
     write("lie.mha", header("1024 1024 512", "MET_UCHAR", "LOCAL") + "x");
-    MhdLoader loader;
     Volume vol;
-    EXPECT_FALSE(loader.load(path("lie.mha"), vol));
-    EXPECT_EQ(loader.getLastErrorCode(), ErrorCode::eDataTruncated);
+    EXPECT_FALSE(loadInto(loadMhd(path("lie.mha")), vol, &last));
+    EXPECT_EQ(last.code, ErrorCode::eDataTruncated);
     EXPECT_EQ(vol.data.capacity(), 0U) << "no voxel buffer may be allocated for a truncated file";
 }
 
 TEST_F(VolumeSafetyTest, DetachedFileTooSmallFailsAsTruncatedBeforeAllocating) {
+    vne::io::Status last;
     write("lie.mhd", header("1024 1024 512", "MET_UCHAR", "lie.raw"));
     write("lie.raw", "x");
-    MhdLoader loader;
     Volume vol;
-    EXPECT_FALSE(loader.load(path("lie.mhd"), vol));
-    EXPECT_EQ(loader.getLastErrorCode(), ErrorCode::eDataTruncated);
+    EXPECT_FALSE(loadInto(loadMhd(path("lie.mhd")), vol, &last));
+    EXPECT_EQ(last.code, ErrorCode::eDataTruncated);
     EXPECT_EQ(vol.data.capacity(), 0U);
 }
 
 TEST_F(VolumeSafetyTest, HeaderWithoutNewlinesIsBoundedNotSlurped) {
+    vne::io::Status last;
     write("blob.mha", std::string(3 * 1024 * 1024, 'A'));  // 3 MiB, no newline anywhere
-    MhdLoader loader;
     Volume vol;
-    EXPECT_FALSE(loader.load(path("blob.mha"), vol));
-    EXPECT_EQ(loader.getLastErrorCode(), ErrorCode::eDataCorrupt);
+    EXPECT_FALSE(loadInto(loadMhd(path("blob.mha")), vol, &last));
+    EXPECT_EQ(last.code, ErrorCode::eDataCorrupt);
 }
 
 // ---- D4: ElementDataFile cannot escape the folder ----
 
 TEST_F(VolumeSafetyTest, ParentTraversalIsRejected) {
+    vne::io::Status last;
     fs::create_directories(dir_ / "scans");
     write("secret.raw", kRamp);
     write("scans/a.mhd", header("2 2 2", "MET_UCHAR", "../secret.raw"));
-    MhdLoader loader;
     Volume vol;
-    EXPECT_FALSE(loader.load(path("scans/a.mhd"), vol));
-    EXPECT_EQ(loader.getLastErrorCode(), ErrorCode::ePathInvalid);
+    EXPECT_FALSE(loadInto(loadMhd(path("scans/a.mhd")), vol, &last));
+    EXPECT_EQ(last.code, ErrorCode::ePathInvalid);
 }
 
 TEST_F(VolumeSafetyTest, AbsoluteDataFileIsRejected) {
+    vne::io::Status last;
     write("secret.raw", kRamp);
     write("abs.mhd", header("2 2 2", "MET_UCHAR", path("secret.raw")));
-    MhdLoader loader;
     Volume vol;
-    EXPECT_FALSE(loader.load(path("abs.mhd"), vol));
-    EXPECT_EQ(loader.getLastErrorCode(), ErrorCode::ePathInvalid);
+    EXPECT_FALSE(loadInto(loadMhd(path("abs.mhd")), vol, &last));
+    EXPECT_EQ(last.code, ErrorCode::ePathInvalid);
 }
 
 // ---- Other MetaImage header handling ----
@@ -1099,9 +1071,8 @@ TEST_F(VolumeSafetyTest, AbsoluteDataFileIsRejected) {
 TEST_F(VolumeSafetyTest, ByteOrderMsbIsCaseInsensitive) {
     const std::string payload("\x01\x02\x03\x04\x05\x06\x07\x08\x09\x0a\x0b\x0c\x0d\x0e\x0f\x10", 16);
     write("msb.mha", header("2 2 2", "MET_USHORT", "LOCAL", "ElementByteOrderMSB = true\n") + payload);
-    MhdLoader loader;
     Volume vol;
-    ASSERT_TRUE(loader.load(path("msb.mha"), vol)) << loader.getLastError();
+    ASSERT_TRUE(loadInto(loadMhd(path("msb.mha")), vol));
     EXPECT_EQ(vol.getData()[0], 0x02);  // first uint16 was 0x0102 big-endian
     EXPECT_EQ(vol.getData()[1], 0x01);
 }
@@ -1111,39 +1082,38 @@ TEST_F(VolumeSafetyTest, NonPositiveSpacingIsRejected) {
     const auto pos = h.find("ElementSpacing = 1 1 1");
     h.replace(pos, std::string("ElementSpacing = 1 1 1").size(), "ElementSpacing = 1 0 1");
     write("sp.mha", h + kRamp);
-    MhdLoader loader;
     Volume vol;
-    EXPECT_FALSE(loader.load(path("sp.mha"), vol));
+    EXPECT_FALSE(loadInto(loadMhd(path("sp.mha")), vol));
 }
 
 TEST_F(VolumeSafetyTest, MultiFileElementDataFileIsRefused) {
+    vne::io::Status last;
     write("list.mhd", header("2 2 2", "MET_UCHAR", "LIST"));
-    MhdLoader loader;
     Volume vol;
-    EXPECT_FALSE(loader.load(path("list.mhd"), vol));
-    EXPECT_EQ(loader.getLastErrorCode(), ErrorCode::eUnsupportedFeature);
+    EXPECT_FALSE(loadInto(loadMhd(path("list.mhd")), vol, &last));
+    EXPECT_EQ(last.code, ErrorCode::eUnsupportedFeature);
 }
 
 // ---- NRRD: declared size and detached data file names ----
 
 TEST_F(VolumeSafetyTest, NrrdDeclaringMoreThanTheCapIsRejectedBeforeLoading) {
+    vne::io::Status last;
     write("big.nrrd", "NRRD0004\ntype: uchar\ndimension: 3\nsizes: 100000 100000 100000\nencoding: raw\n\nx");
-    NrrdLoader loader;
     Volume vol;
-    EXPECT_FALSE(loader.load(path("big.nrrd"), vol));
-    EXPECT_EQ(loader.getLastErrorCode(), ErrorCode::eInvalidDimensions);
+    EXPECT_FALSE(loadInto(loadNrrd(path("big.nrrd")), vol, &last));
+    EXPECT_EQ(last.code, ErrorCode::eInvalidDimensions);
 }
 
 TEST_F(VolumeSafetyTest, NrrdDetachedDataFileTraversalIsRejected) {
+    vne::io::Status last;
     fs::create_directories(dir_ / "scans");
     write("secret.raw", kRamp);
     write("scans/a.nhdr",
           "NRRD0004\ntype: uchar\ndimension: 3\nsizes: 2 2 2\nencoding: raw\nspacings: 1 1 1\n"
           "data file: ../secret.raw\n\n");
-    NrrdLoader loader;
     Volume vol;
-    EXPECT_FALSE(loader.load(path("scans/a.nhdr"), vol));
-    EXPECT_EQ(loader.getLastErrorCode(), ErrorCode::ePathInvalid);
+    EXPECT_FALSE(loadInto(loadNrrd(path("scans/a.nhdr")), vol, &last));
+    EXPECT_EQ(last.code, ErrorCode::ePathInvalid);
 }
 
 TEST_F(VolumeSafetyTest, NrrdDetachedDataFileInsideFolderLoads) {
@@ -1151,9 +1121,8 @@ TEST_F(VolumeSafetyTest, NrrdDetachedDataFileInsideFolderLoads) {
           "NRRD0004\ntype: uchar\ndimension: 3\nsizes: 2 2 2\nencoding: raw\nspacings: 1 1 1\n"
           "data file: a.raw\n\n");
     write("a.raw", kRamp);
-    NrrdLoader loader;
     Volume vol;
-    EXPECT_TRUE(loader.load(path("a.nhdr"), vol)) << loader.getLastError();
+    EXPECT_TRUE(loadInto(loadNrrd(path("a.nhdr")), vol));
     EXPECT_EQ(vol.getData()[7], 0x11);
 }
 
@@ -1169,13 +1138,12 @@ TEST_F(VolumeSafetyTest, NrrdSpaceIsReadFromHeader) {
           "space directions: (1,0,0) (0,1,0) (0,0,1)\nspace origin: (0,0,0)\n\n"
               + kRamp);
     write("none.nrrd", "NRRD0004\ntype: uchar\ndimension: 3\nsizes: 2 2 2\nencoding: raw\nspacings: 1 1 1\n\n" + kRamp);
-    NrrdLoader loader;
     Volume vol;
-    ASSERT_TRUE(loader.load(path("lps.nrrd"), vol)) << loader.getLastError();
+    ASSERT_TRUE(loadInto(loadNrrd(path("lps.nrrd")), vol));
     EXPECT_EQ(vol.space, AnatomicalSpace::eLPS);
-    ASSERT_TRUE(loader.load(path("ras.nrrd"), vol)) << loader.getLastError();
+    ASSERT_TRUE(loadInto(loadNrrd(path("ras.nrrd")), vol));
     EXPECT_EQ(vol.space, AnatomicalSpace::eRAS);
-    ASSERT_TRUE(loader.load(path("none.nrrd"), vol)) << loader.getLastError();
+    ASSERT_TRUE(loadInto(loadNrrd(path("none.nrrd")), vol));
     EXPECT_EQ(vol.space, AnatomicalSpace::eUnknown);
 }
 
@@ -1192,11 +1160,9 @@ TEST_F(VolumeSafetyTest, NrrdSpaceSurvivesExportAndReload) {
         src.space = space;
         src.origin[0] = 10.0f;
         const std::string out = path(std::string("rt_") + anatomicalSpaceName(space) + ".nrrd");
-        std::string err;
-        ASSERT_TRUE(exportNrrd(out, src, {}, &err)) << err;
-        NrrdLoader loader;
+        ASSERT_TRUE(succeeded(exportNrrd(out, src, {})));
         Volume back;
-        ASSERT_TRUE(loader.load(out, back)) << loader.getLastError();
+        ASSERT_TRUE(loadInto(loadNrrd(out), back));
         EXPECT_EQ(back.space, space) << anatomicalSpaceName(space);
         EXPECT_FLOAT_EQ(back.origin[0], 10.0f);
         EXPECT_EQ(back.data, src.data);
@@ -1205,15 +1171,13 @@ TEST_F(VolumeSafetyTest, NrrdSpaceSurvivesExportAndReload) {
 
 TEST_F(VolumeSafetyTest, MhdAnatomicalOrientationIsReadAndRoundTrips) {
     write("ori.mha", header("2 2 2", "MET_UCHAR", "LOCAL") + kRamp);  // header() writes AnatomicalOrientation = RAI
-    MhdLoader loader;
     Volume vol;
-    ASSERT_TRUE(loader.load(path("ori.mha"), vol)) << loader.getLastError();
+    ASSERT_TRUE(loadInto(loadMhd(path("ori.mha")), vol));
     EXPECT_EQ(vol.anatomical_orientation, "RAI");
 
-    std::string err;
-    ASSERT_TRUE(exportMhd(path("ori_out.mha"), vol, {}, &err)) << err;
+    ASSERT_TRUE(succeeded(exportMhd(path("ori_out.mha"), vol, {})));
     Volume back;
-    ASSERT_TRUE(loader.load(path("ori_out.mha"), back)) << loader.getLastError();
+    ASSERT_TRUE(loadInto(loadMhd(path("ori_out.mha")), back));
     EXPECT_EQ(back.anatomical_orientation, "RAI");
 }
 
@@ -1222,9 +1186,8 @@ TEST_F(VolumeSafetyTest, MhdWithoutAnatomicalOrientationLeavesItEmpty) {
     const std::string line = "AnatomicalOrientation = RAI\n";
     h.erase(h.find(line), line.size());
     write("noori.mha", h + kRamp);
-    MhdLoader loader;
     Volume vol;
-    ASSERT_TRUE(loader.load(path("noori.mha"), vol)) << loader.getLastError();
+    ASSERT_TRUE(loadInto(loadMhd(path("noori.mha")), vol));
     EXPECT_TRUE(vol.anatomical_orientation.empty());
 }
 
@@ -1235,9 +1198,8 @@ TEST_F(VolumeSafetyTest, CheckerboardNrrdLoads) {
     if (!vne::io::compression::gzipSupported()) {
         GTEST_SKIP() << "built without zlib";
     }
-    NrrdLoader loader;
     Volume vol;
-    ASSERT_TRUE(loader.load(kCheckerNrrd, vol)) << loader.getLastError();
+    ASSERT_TRUE(loadInto(loadNrrd(kCheckerNrrd), vol));
     EXPECT_EQ(vol.dims[0], 32);
     EXPECT_EQ(vol.dims[1], 32);
     EXPECT_EQ(vol.dims[2], 32);
@@ -1250,9 +1212,8 @@ TEST_F(VolumeSafetyTest, CheckerboardCompressedMhdLoads) {
     if (!vne::io::compression::gzipSupported()) {
         GTEST_SKIP() << "built without zlib";
     }
-    MhdLoader loader;
     Volume vol;
-    ASSERT_TRUE(loader.load(kCheckerMhd, vol)) << loader.getLastError();
+    ASSERT_TRUE(loadInto(loadMhd(kCheckerMhd), vol));
     EXPECT_EQ(vol.dims[0], 32);
     EXPECT_EQ(vol.pixel_type, VolumePixelType::eInt16);
     EXPECT_FLOAT_EQ(vol.spacing[1], 0.03125f);
@@ -1264,11 +1225,9 @@ TEST_F(VolumeSafetyTest, CheckerboardNrrdAndMhdHoldTheSameVoxels) {
         GTEST_SKIP() << "built without zlib";
     }
     // Two independent files (different container, different compression) describe one volume.
-    NrrdLoader nrrd;
-    MhdLoader mhd;
     Volume a, b;
-    ASSERT_TRUE(nrrd.load(kCheckerNrrd, a)) << nrrd.getLastError();
-    ASSERT_TRUE(mhd.load(kCheckerMhd, b)) << mhd.getLastError();
+    ASSERT_TRUE(loadInto(loadNrrd(kCheckerNrrd), a));
+    ASSERT_TRUE(loadInto(loadMhd(kCheckerMhd), b));
     EXPECT_EQ(a.data, b.data);
 }
 
@@ -1276,9 +1235,8 @@ TEST_F(VolumeSafetyTest, CheckerboardHasTwoValuesAndAlternatesAlongX) {
     if (!vne::io::compression::gzipSupported()) {
         GTEST_SKIP() << "built without zlib";
     }
-    MhdLoader loader;
     Volume vol;
-    ASSERT_TRUE(loader.load(kCheckerMhd, vol)) << loader.getLastError();
+    ASSERT_TRUE(loadInto(loadMhd(kCheckerMhd), vol));
     auto voxel = [&](std::size_t index) {
         std::int16_t v = 0;
         std::memcpy(&v, &vol.data[index * 2], 2);
@@ -1301,24 +1259,22 @@ TEST_F(VolumeSafetyTest, CheckerboardSurvivesExportAndReloadInBothFormats) {
     if (!vne::io::compression::gzipSupported()) {
         GTEST_SKIP() << "built without zlib";
     }
-    NrrdLoader nrrd;
-    MhdLoader mhd;
     Volume src;
-    ASSERT_TRUE(nrrd.load(kCheckerNrrd, src)) << nrrd.getLastError();
-    std::string err;
+    ASSERT_TRUE(loadInto(loadNrrd(kCheckerNrrd), src));
 
-    ASSERT_TRUE(exportMhd(path("rt.mha"), src, {}, &err)) << err;
+    ASSERT_TRUE(succeeded(exportMhd(path("rt.mha"), src, {})));
     Volume from_mha;
-    ASSERT_TRUE(mhd.load(path("rt.mha"), from_mha)) << mhd.getLastError();
+    ASSERT_TRUE(loadInto(loadMhd(path("rt.mha")), from_mha));
     EXPECT_EQ(from_mha.data, src.data);
 
-    ASSERT_TRUE(exportNrrd(path("rt.nrrd"), src, {}, &err)) << err;
+    ASSERT_TRUE(succeeded(exportNrrd(path("rt.nrrd"), src, {})));
     Volume from_nrrd;
-    ASSERT_TRUE(nrrd.load(path("rt.nrrd"), from_nrrd)) << nrrd.getLastError();
+    ASSERT_TRUE(loadInto(loadNrrd(path("rt.nrrd")), from_nrrd));
     EXPECT_EQ(from_nrrd.data, src.data);
 }
 
 TEST_F(VolumeSafetyTest, CompressedMhdWithTruncatedDataFileIsRejected) {
+    vne::io::Status last;
     if (!vne::io::compression::gzipSupported()) {
         GTEST_SKIP() << "built without zlib";
     }
@@ -1329,13 +1285,13 @@ TEST_F(VolumeSafetyTest, CompressedMhdWithTruncatedDataFileIsRejected) {
     ASSERT_GT(packed.size(), 100U);
     write("t.mhd", header);
     write("checkerboard.zraw", packed.substr(0, packed.size() / 2));
-    MhdLoader loader;
     Volume vol;
-    EXPECT_FALSE(loader.load(path("t.mhd"), vol));
-    EXPECT_EQ(loader.getLastErrorCode(), ErrorCode::eDataTruncated);
+    EXPECT_FALSE(loadInto(loadMhd(path("t.mhd")), vol, &last));
+    EXPECT_EQ(last.code, ErrorCode::eDataTruncated);
 }
 
 TEST_F(VolumeSafetyTest, CompressedMhdWithOversizedDataFileIsRejectedBeforeReadingIt) {
+    vne::io::Status last;
     if (!vne::io::compression::gzipSupported()) {
         GTEST_SKIP() << "built without zlib";
     }
@@ -1344,11 +1300,10 @@ TEST_F(VolumeSafetyTest, CompressedMhdWithOversizedDataFileIsRejectedBeforeReadi
     const std::string header((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
     write("big.mhd", header);
     write("checkerboard.zraw", std::string(1U << 20U, 'x'));
-    MhdLoader loader;
     Volume vol;
-    EXPECT_FALSE(loader.load(path("big.mhd"), vol));
-    EXPECT_EQ(loader.getLastErrorCode(), ErrorCode::eDataCorrupt);
-    EXPECT_NE(loader.getLastError().find("larger than any valid stream"), std::string::npos) << loader.getLastError();
+    EXPECT_FALSE(loadInto(loadMhd(path("big.mhd")), vol, &last));
+    EXPECT_EQ(last.code, ErrorCode::eDataCorrupt);
+    EXPECT_NE(last.message.find("larger than any valid stream"), std::string::npos);
     EXPECT_TRUE(vol.data.empty());
 }
 
@@ -1363,12 +1318,12 @@ TEST_F(VolumeSafetyTest, CompressedMhdWithCorruptedDataIsRejected) {
     packed[packed.size() / 2] = static_cast<char>(packed[packed.size() / 2] ^ 0xFF);
     write("c.mhd", header);
     write("checkerboard.zraw", packed);
-    MhdLoader loader;
     Volume vol;
-    EXPECT_FALSE(loader.load(path("c.mhd"), vol));
+    EXPECT_FALSE(loadInto(loadMhd(path("c.mhd")), vol));
 }
 
 TEST_F(VolumeSafetyTest, CompressedMhdDeclaringMoreVoxelsThanItHoldsIsRejected) {
+    vne::io::Status last;
     if (!vne::io::compression::gzipSupported()) {
         GTEST_SKIP() << "built without zlib";
     }
@@ -1378,13 +1333,13 @@ TEST_F(VolumeSafetyTest, CompressedMhdDeclaringMoreVoxelsThanItHoldsIsRejected) 
     header.replace(header.find("DimSize = 32 32 32"), std::string("DimSize = 32 32 32").size(), "DimSize = 64 64 64");
     write("more.mhd", header);
     std::filesystem::copy_file(getTestdataPath("volumes/checkerboard/checkerboard.zraw"), path("checkerboard.zraw"));
-    MhdLoader loader;
     Volume vol;
-    EXPECT_FALSE(loader.load(path("more.mhd"), vol));
-    EXPECT_EQ(loader.getLastErrorCode(), ErrorCode::eDataTruncated);
+    EXPECT_FALSE(loadInto(loadMhd(path("more.mhd")), vol, &last));
+    EXPECT_EQ(last.code, ErrorCode::eDataTruncated);
 }
 
 TEST_F(VolumeSafetyTest, CompressedMhdDeclaringFewerVoxelsThanItHoldsIsRejected) {
+    vne::io::Status last;
     if (!vne::io::compression::gzipSupported()) {
         GTEST_SKIP() << "built without zlib";
     }
@@ -1394,10 +1349,9 @@ TEST_F(VolumeSafetyTest, CompressedMhdDeclaringFewerVoxelsThanItHoldsIsRejected)
     header.replace(header.find("DimSize = 32 32 32"), std::string("DimSize = 32 32 32").size(), "DimSize = 16 16 16");
     write("less.mhd", header);
     std::filesystem::copy_file(getTestdataPath("volumes/checkerboard/checkerboard.zraw"), path("checkerboard.zraw"));
-    MhdLoader loader;
     Volume vol;
-    EXPECT_FALSE(loader.load(path("less.mhd"), vol));
-    EXPECT_EQ(loader.getLastErrorCode(), ErrorCode::eDataCorrupt);
+    EXPECT_FALSE(loadInto(loadMhd(path("less.mhd")), vol, &last));
+    EXPECT_EQ(last.code, ErrorCode::eDataCorrupt);
 }
 
 TEST_F(VolumeSafetyTest, LargeCompressedVolumeWithEmptyDataFileFailsWithoutAllocating) {
@@ -1409,18 +1363,17 @@ TEST_F(VolumeSafetyTest, LargeCompressedVolumeWithEmptyDataFileFailsWithoutAlloc
           "NDims = 3\nDimSize = 512 512 275\nElementSpacing = 0.5 0.5 0.5\nElementByteOrderMSB = False\n"
           "ElementType = MET_UCHAR\nCompressedData = True\nElementDataFile = sphere.zraw\n");
     write("sphere.zraw", "");
-    MhdLoader loader;
     Volume vol;
-    EXPECT_FALSE(loader.load(path("sphere.mhd"), vol));
+    EXPECT_FALSE(loadInto(loadMhd(path("sphere.mhd")), vol));
     EXPECT_EQ(vol.data.capacity(), 0U);
 }
 
 // ---- Tar slices: real data ----
 
 TEST(TarSliceVolume, LoadsTarWithBigEndianSwapAndSliceOrder) {
-    TarSliceVolumeLoader loader;
+    vne::io::Status last;
     Volume v;
-    ASSERT_TRUE(loader.load(kTar, v)) << loader.getLastError();
+    ASSERT_TRUE(loadInto(loadTarSliceVolume(kTar), v, &last));
     EXPECT_EQ(v.dims[0], 4);
     EXPECT_EQ(v.dims[1], 4);
     EXPECT_EQ(v.dims[2], 4);
@@ -1429,42 +1382,41 @@ TEST(TarSliceVolume, LoadsTarWithBigEndianSwapAndSliceOrder) {
     EXPECT_EQ(u16At(v, 0, 0, 0), 0);
     EXPECT_EQ(u16At(v, 3, 2, 1), 100 + 8 + 3);
     EXPECT_EQ(u16At(v, 3, 3, 3), 300 + 12 + 3);
-    EXPECT_EQ(loader.getLastErrorCode(), ErrorCode::eOk);
+    EXPECT_EQ(last.code, ErrorCode::eOk);
 }
 
 TEST(TarSliceVolume, TarGzMatchesTar) {
     if (!vne::io::compression::gzipSupported()) {
         GTEST_SKIP() << "built without zlib";
     }
-    TarSliceVolumeLoader loader;
     Volume plain;
     Volume gz;
-    ASSERT_TRUE(loader.load(kTar, plain)) << loader.getLastError();
-    ASSERT_TRUE(loader.load(kTarGz, gz)) << loader.getLastError();
+    ASSERT_TRUE(loadInto(loadTarSliceVolume(kTar), plain));
+    ASSERT_TRUE(loadInto(loadTarSliceVolume(kTarGz), gz));
     EXPECT_EQ(plain.data, gz.data);
 }
 
 TEST(TarSliceVolume, DetectsFirstSliceNumber) {
     // Slices are numbered s3..s6; the default layout used to assume they start at 1.
-    TarSliceVolumeLoader loader;
     Volume v;
-    ASSERT_TRUE(loader.load(kTarFrom3, v)) << loader.getLastError();
+    ASSERT_TRUE(loadInto(loadTarSliceVolume(kTarFrom3), v));
     EXPECT_EQ(v.dims[2], 4);
     EXPECT_EQ(u16At(v, 1, 0, 0), 1);
     EXPECT_EQ(u16At(v, 0, 0, 3), 300);
 }
 
 TEST(TarSliceVolume, MissingFileReportsNotFound) {
-    TarSliceVolumeLoader loader;
+    vne::io::Status last;
     Volume v;
-    EXPECT_FALSE(loader.load(getTestdataPath("volumes/archives/does_not_exist.tar"), v));
-    EXPECT_EQ(loader.getLastErrorCode(), ErrorCode::eFileNotFound);
+    EXPECT_FALSE(loadInto(loadTarSliceVolume(getTestdataPath("volumes/archives/does_not_exist.tar")), v, &last));
+    EXPECT_EQ(last.code, ErrorCode::eFileNotFound);
     EXPECT_TRUE(v.data.empty());
 }
 
 // ---- Tar slices: hostile inputs ----
 
 TEST_F(ArchiveTest, TarWithHugeSliceNumberGapIsRefusedQuickly) {
+    vne::io::Status last;
     // Two real members and one numbered two billion: auto-detect used to take depth = 2e9 and allocate it.
     std::string tar;
     appendTarMember(tar, "s1", std::string(1, '\x01'));
@@ -1473,14 +1425,14 @@ TEST_F(ArchiveTest, TarWithHugeSliceNumberGapIsRefusedQuickly) {
     tar.append(1024, '\0');
     const std::string p = write("gap.tar", tar);
 
-    TarSliceVolumeLoader loader;
     Volume v;
-    EXPECT_FALSE(loader.load(p, v));
-    EXPECT_NE(loader.getLastErrorCode(), ErrorCode::eOutOfMemory);
+    EXPECT_FALSE(loadInto(loadTarSliceVolume(p), v, &last));
+    EXPECT_NE(last.code, ErrorCode::eOutOfMemory);
     EXPECT_TRUE(v.data.empty());
 }
 
 TEST_F(ArchiveTest, TarLayoutDeeperThanMemberCountIsRefusedBeforeAllocation) {
+    vne::io::Status last;
     std::string tar;
     appendTarMember(tar, "s1", std::string(1, '\x01'));
     tar.append(1024, '\0');
@@ -1492,33 +1444,32 @@ TEST_F(ArchiveTest, TarLayoutDeeperThanMemberCountIsRefusedBeforeAllocation) {
     layout.depth = 2000000000;  // 2 GB of uint8 slices: under the 4 GiB cap, but only one member exists
     layout.member_prefix = "s";
     layout.pixel_type = VolumePixelType::eUint8;
-    TarSliceVolumeLoader loader;
     Volume v;
-    EXPECT_FALSE(loader.load(p, layout, v));
-    EXPECT_EQ(loader.getLastErrorCode(), ErrorCode::eDataTruncated);
+    EXPECT_FALSE(loadInto(loadTarSliceVolume(p, layout), v, &last));
+    EXPECT_EQ(last.code, ErrorCode::eDataTruncated);
 }
 
 TEST_F(ArchiveTest, TarLayoutOverflowIsRefused) {
+    vne::io::Status last;
     TarSliceVolumeLayout layout;
     layout.width = INT_MAX;
     layout.height = INT_MAX;
     layout.depth = 4;
     layout.member_prefix = "slices/s";
-    TarSliceVolumeLoader loader;
     Volume v;
-    EXPECT_FALSE(loader.load(kTar, layout, v));
-    EXPECT_EQ(loader.getLastErrorCode(), ErrorCode::eInvalidDimensions);
+    EXPECT_FALSE(loadInto(loadTarSliceVolume(kTar, layout), v, &last));
+    EXPECT_EQ(last.code, ErrorCode::eInvalidDimensions);
 }
 
 TEST_F(ArchiveTest, TarMemberRunningPastEndIsCorrupt) {
+    vne::io::Status last;
     std::string tar;
     appendTarMember(tar, "s1", std::string(600, '\x01'));
     tar.resize(512 + 100);  // cut inside the member's data
     const std::string p = write("cut.tar", tar);
-    TarSliceVolumeLoader loader;
     Volume v;
-    EXPECT_FALSE(loader.load(p, v));
-    EXPECT_EQ(loader.getLastErrorCode(), ErrorCode::eDataCorrupt);
+    EXPECT_FALSE(loadInto(loadTarSliceVolume(p), v, &last));
+    EXPECT_EQ(last.code, ErrorCode::eDataCorrupt);
 }
 
 // ---- Gzip flat: real data ----
@@ -1527,9 +1478,8 @@ TEST(GzipFlatVolume, LoadsFlatGrid) {
     if (!vne::io::compression::gzipSupported()) {
         GTEST_SKIP() << "built without zlib";
     }
-    GzipFlatVolumeLoader loader;
     Volume v;
-    ASSERT_TRUE(loader.load(kFlat, v)) << loader.getLastError();
+    ASSERT_TRUE(loadInto(loadGzipFlatVolume(kFlat), v));
     EXPECT_EQ(v.dims[0], 4);
     EXPECT_EQ(v.dims[2], 4);
     EXPECT_EQ(v.pixel_type, VolumePixelType::eUint8);
@@ -1542,16 +1492,17 @@ TEST(GzipFlatVolume, LoadsFlatGrid) {
 // ---- Gzip flat: hostile inputs ----
 
 TEST_F(ArchiveTest, GzipFlatHugeFileNameDimensionsAreRefused) {
+    vne::io::Status last;
     // 2^21 x 2^21 x 2^22 bytes = 2^64: the unchecked product used to wrap to 0 and "load" an empty volume.
     const std::string p = write("v_2097152x2097152x4194304_uint8.bin-gz", readAll(kFlat));
-    GzipFlatVolumeLoader loader;
     Volume v;
-    EXPECT_FALSE(loader.load(p, v));
-    EXPECT_EQ(loader.getLastErrorCode(), ErrorCode::eInvalidDimensions);
+    EXPECT_FALSE(loadInto(loadGzipFlatVolume(p), v, &last));
+    EXPECT_EQ(last.code, ErrorCode::eInvalidDimensions);
     EXPECT_TRUE(v.data.empty());
 }
 
 TEST(GzipFlatVolume, BombIsRefusedWithoutInflatingIt) {
+    vne::io::Status last;
     if (!vne::io::compression::gzipSupported()) {
         GTEST_SKIP() << "built without zlib";
     }
@@ -1560,13 +1511,13 @@ TEST(GzipFlatVolume, BombIsRefusedWithoutInflatingIt) {
     layout.width = 4;
     layout.height = 4;
     layout.depth = 4;
-    GzipFlatVolumeLoader loader;
     Volume v;
-    EXPECT_FALSE(loader.load(kBomb, layout, v));
-    EXPECT_EQ(loader.getLastErrorCode(), ErrorCode::eDataCorrupt);
+    EXPECT_FALSE(loadInto(loadGzipFlatVolume(kBomb, layout), v, &last));
+    EXPECT_EQ(last.code, ErrorCode::eDataCorrupt);
 }
 
 TEST_F(ArchiveTest, GzipFlatMissingTrailerIsTruncated) {
+    vne::io::Status last;
     if (!vne::io::compression::gzipSupported()) {
         GTEST_SKIP() << "built without zlib";
     }
@@ -1578,17 +1529,17 @@ TEST_F(ArchiveTest, GzipFlatMissingTrailerIsTruncated) {
     layout.width = 4;
     layout.height = 4;
     layout.depth = 4;
-    GzipFlatVolumeLoader loader;
     Volume v;
-    EXPECT_FALSE(loader.load(p, layout, v));
-    EXPECT_EQ(loader.getLastErrorCode(), ErrorCode::eDataTruncated);
+    EXPECT_FALSE(loadInto(loadGzipFlatVolume(p, layout), v, &last));
+    EXPECT_EQ(last.code, ErrorCode::eDataTruncated);
 }
 
 TEST(GzipFlatVolume, MissingFileReportsNotFound) {
-    GzipFlatVolumeLoader loader;
+    vne::io::Status last;
     Volume v;
-    EXPECT_FALSE(loader.load(getTestdataPath("volumes/archives/missing_4x4x4_uint8.bin-gz"), v));
-    EXPECT_EQ(loader.getLastErrorCode(), ErrorCode::eFileNotFound);
+    EXPECT_FALSE(
+        loadInto(loadGzipFlatVolume(getTestdataPath("volumes/archives/missing_4x4x4_uint8.bin-gz")), v, &last));
+    EXPECT_EQ(last.code, ErrorCode::eFileNotFound);
 }
 
 TEST(VolumeFormat, SemanticFormatsAreRecognisedInAnyCase) {
@@ -1641,19 +1592,19 @@ TEST(VolumeFormat, RoutesAndNames) {
 }
 
 TEST(VolumeLoaderRouting, ExplicitHintMustAgreeWithThePath) {
-    VolumeLoader loader;
+    vne::io::Status last;
     Volume v;
     VolumeLoadHints hints;
     hints.format = VolumeLoadRoute::eNrrd;
     // A .tar path hinted as NRRD is a contradiction, not something to guess about.
-    EXPECT_FALSE(loader.load(getTestdataPath("volumes/archives/slices_4x4x4_u16be.tar"), v, hints));
-    EXPECT_EQ(loader.getLastErrorCode(), ErrorCode::eInvalidArgument);
+    EXPECT_FALSE(loadInto(loadVolume(getTestdataPath("volumes/archives/slices_4x4x4_u16be.tar"), hints), v, &last));
+    EXPECT_EQ(last.code, ErrorCode::eInvalidArgument);
     EXPECT_TRUE(v.data.empty());
 }
 
 TEST(VolumeLoaderRouting, EveryFailureIsReportedAsFailure) {
     // A failed load must never come back as ok(), whichever code path produced it.
-    VolumeLoader loader;
+    VolumeFileLoader loader;
     vne::io::LoadRequest req;
     req.asset_type = vne::io::AssetType::eVolume;
     for (const char* uri : {"", "no_extension", "volume.gz", "volume.xyz", "missing.nrrd", "missing.tar.gz"}) {
@@ -1676,7 +1627,7 @@ TEST(StatusHelpers, FailureCodeNeverMeansSuccess) {
 }
 
 TEST(VolumeLoaderRouting, EveryRouteLoadsItsFixture) {
-    VolumeLoader loader;
+    vne::io::Status last;
     struct Case {
         const char* path;
         int depth;
@@ -1688,17 +1639,17 @@ TEST(VolumeLoaderRouting, EveryRouteLoadsItsFixture) {
                           Case{"volumes/archives/slices_4x4x4_u16be.tar.gz", 4},
                           Case{"volumes/archives/flat_4x4x4_uint8.bin-gz", 4}}) {
         Volume v;
-        EXPECT_TRUE(loader.load(getTestdataPath(c.path), v)) << c.path << ": " << loader.getLastError();
+        EXPECT_TRUE(loadInto(loadVolume(getTestdataPath(c.path)), v, &last)) << c.path << ": ";
         EXPECT_FALSE(v.isEmpty()) << c.path;
         if (c.depth > 0) {
             EXPECT_EQ(v.dims[2], c.depth) << c.path;
         }
-        EXPECT_EQ(loader.getLastErrorCode(), ErrorCode::eOk) << c.path;
+        EXPECT_EQ(last.code, ErrorCode::eOk) << c.path;
     }
 }
 
 TEST(VolumeLoaderRouting, LoadRequestHintsSelectTheRoute) {
-    VolumeLoader loader;
+    VolumeFileLoader loader;
     vne::io::LoadRequest req;
     req.asset_type = vne::io::AssetType::eVolume;
     req.uri = getTestdataPath("volumes/archives/flat_4x4x4_uint8.bin-gz");
@@ -1730,18 +1681,15 @@ TEST_F(ExportRoundTripTest, SpacingAndOriginSurviveExportExactlyInBothFormats) {
     v.origin[2] = 1e-7f;
     v.data.assign(8, 7);
 
-    std::string err;
     const std::string mha = (dir_ / "rt.mha").string();
-    ASSERT_TRUE(exportMhd(mha, v, {}, &err)) << err;
+    ASSERT_TRUE(succeeded(exportMhd(mha, v, {})));
     Volume from_mha;
-    MhdLoader mhd;
-    ASSERT_TRUE(mhd.load(mha, from_mha)) << mhd.getLastError();
+    ASSERT_TRUE(loadInto(loadMhd(mha), from_mha));
 
     const std::string nrrd = (dir_ / "rt.nrrd").string();
-    ASSERT_TRUE(exportNrrd(nrrd, v, {}, &err)) << err;
+    ASSERT_TRUE(succeeded(exportNrrd(nrrd, v, {})));
     Volume from_nrrd;
-    NrrdLoader nl;
-    ASSERT_TRUE(nl.load(nrrd, from_nrrd)) << nl.getLastError();
+    ASSERT_TRUE(loadInto(loadNrrd(nrrd), from_nrrd));
 
     for (int i = 0; i < 3; ++i) {
         EXPECT_EQ(from_mha.spacing[i], v.spacing[i]) << "mha spacing " << i;
@@ -1753,52 +1701,51 @@ TEST_F(ExportRoundTripTest, SpacingAndOriginSurviveExportExactlyInBothFormats) {
 // ---- Specific error codes through VolumeLoader (every route) ----
 
 TEST(VolumeLoaderErrors, MissingFileIsNotFoundOnEveryRoute) {
+    vne::io::Status last;
     for (const char* name : {"missing.nrrd",
                              "missing.mhd",
                              "missing.mha",
                              "missing.tar",
                              "missing.tar.gz",
                              "missing_4x4x4_uint8.bin-gz"}) {
-        VolumeLoader loader;
         Volume v;
-        EXPECT_FALSE(loader.load(getTestdataPath(std::string("volumes/") + name), v)) << name;
-        EXPECT_EQ(loader.getLastErrorCode(), ErrorCode::eFileNotFound) << name << ": " << loader.getLastError();
+        EXPECT_FALSE(loadInto(loadVolume(getTestdataPath(std::string("volumes/") + name)), v, &last)) << name;
+        EXPECT_EQ(last.code, ErrorCode::eFileNotFound) << name << ": ";
     }
 }
 
 TEST(VolumeLoaderErrors, UnknownExtensionIsUnsupportedFormat) {
-    VolumeLoader loader;
+    vne::io::Status last;
     Volume v;
-    EXPECT_FALSE(loader.load("volume.xyz", v));
-    EXPECT_EQ(loader.getLastErrorCode(), ErrorCode::eUnsupportedFormat);
-    EXPECT_FALSE(loader.load("", v));
-    EXPECT_EQ(loader.getLastErrorCode(), ErrorCode::eInvalidArgument);
+    EXPECT_FALSE(loadInto(loadVolume("volume.xyz"), v, &last));
+    EXPECT_EQ(last.code, ErrorCode::eUnsupportedFormat);
+    EXPECT_FALSE(loadInto(loadVolume(""), v, &last));
+    EXPECT_EQ(last.code, ErrorCode::eInvalidArgument);
 }
 
 TEST(VolumeLoaderErrors, SuccessResetsTheCode) {
-    VolumeLoader loader;
+    vne::io::Status last;
     Volume v;
-    ASSERT_FALSE(loader.load("volume.xyz", v));
-    ASSERT_TRUE(loader.load(getTestdataPath("volumes/small3d.nrrd"), v)) << loader.getLastError();
-    EXPECT_EQ(loader.getLastErrorCode(), ErrorCode::eOk);
+    ASSERT_FALSE(loadInto(loadVolume("volume.xyz"), v, &last));
+    ASSERT_TRUE(loadInto(loadVolume(getTestdataPath("volumes/small3d.nrrd")), v, &last));
+    EXPECT_EQ(last.code, ErrorCode::eOk);
 }
 
 TEST(Concurrency, ParallelNrrdLoadsAreIndependent) {
+    vne::io::Status last;
     const std::string path = getTestdataPath("volumes/small3d.nrrd");
     std::atomic<int> failures{0};
     std::vector<std::thread> threads;
     for (int t = 0; t < 8; ++t) {
         threads.emplace_back([&] {
             for (int i = 0; i < 20; ++i) {
-                NrrdLoader loader;
                 Volume v;
-                if (!loader.load(path, v) || v.data.empty()) {
+                if (!loadInto(loadNrrd(path), v, &last) || v.data.empty()) {
                     ++failures;
                 }
                 // A failing load must report its own error, never another thread's.
-                NrrdLoader bad;
                 Volume none;
-                if (bad.load(path + ".missing", none) || bad.getLastErrorCode() != ErrorCode::eFileNotFound) {
+                if (loadInto(loadNrrd(path + ".missing"), none, &last) || last.code != ErrorCode::eFileNotFound) {
                     ++failures;
                 }
             }
@@ -1931,10 +1878,8 @@ TEST(VolumePresets, PresetWithOverriddenSizeLoadsAnArchive) {
     layout.width = 4;
     layout.height = 4;
     layout.depth = 4;
-    TarSliceVolumeLoader loader;
     Volume v;
-    ASSERT_TRUE(loader.load(getTestdataPath("volumes/archives/slices_4x4x4_u16be.tar"), layout, v))
-        << loader.getLastError();
+    ASSERT_TRUE(loadInto(loadTarSliceVolume(getTestdataPath("volumes/archives/slices_4x4x4_u16be.tar"), layout), v));
     EXPECT_EQ(v.spacing[2], 2.0f);  // preset spacing carried through
     EXPECT_EQ(v.pixel_type, VolumePixelType::eUint16);
 }
@@ -1942,13 +1887,13 @@ TEST(VolumePresets, PresetWithOverriddenSizeLoadsAnArchive) {
 // ---- Metadata validation: every loader must reject geometry it cannot use ----
 
 TEST_F(MetadataValidationTest, ReferenceFileLoadsAndIsValid) {
-    MhdLoader loader;
     Volume v;
-    ASSERT_TRUE(loader.load(write("ok.mha", mhaWithGeometry(kIdentityGeometry)), v)) << loader.getLastError();
+    ASSERT_TRUE(loadInto(loadMhd(write("ok.mha", mhaWithGeometry(kIdentityGeometry))), v));
     EXPECT_TRUE(v.isMetadataValid());
 }
 
 TEST_F(MetadataValidationTest, MetaImageRejectsUnusableGeometry) {
+    vne::io::Status last;
     struct Case {
         const char* what;
         std::string geometry;
@@ -1965,10 +1910,10 @@ TEST_F(MetadataValidationTest, MetaImageRejectsUnusableGeometry) {
         {"NaN direction", "TransformMatrix = 1 0 0 0 nan 0 0 0 1\nOffset = 0 0 0\nElementSpacing = 1 1 1\n"},
     };
     for (const Case& c : cases) {
-        MhdLoader loader;
         Volume v;
-        EXPECT_FALSE(loader.load(write("bad.mha", mhaWithGeometry(c.geometry)), v)) << c.what << " was accepted";
-        EXPECT_NE(loader.getLastErrorCode(), ErrorCode::eOk) << c.what;
+        EXPECT_FALSE(loadInto(loadMhd(write("bad.mha", mhaWithGeometry(c.geometry))), v, &last))
+            << c.what << " was accepted";
+        EXPECT_NE(last.code, ErrorCode::eOk) << c.what;
         EXPECT_TRUE(v.data.empty()) << c.what << ": a failed load must not return voxels";
     }
 }
@@ -1980,9 +1925,8 @@ TEST_F(MetadataValidationTest, MetaImageAcceptsScaledAndMirroredDirections) {
          {"TransformMatrix = 2 0 0 0 2 0 0 0 2\nOffset = 0 0 0\nElementSpacing = 1 1 1\n",
           "TransformMatrix = 1 0 0 0 1 0 0 0 -1\nOffset = 0 0 0\nElementSpacing = 1 1 1\n",
           "TransformMatrix = 0 1 0 1 0 0 0 0 1\nOffset = 5 -3 2.5\nElementSpacing = 0.5 0.5 3\n"}) {
-        MhdLoader loader;
         Volume v;
-        ASSERT_TRUE(loader.load(write("odd.mha", mhaWithGeometry(geometry)), v)) << geometry << loader.getLastError();
+        ASSERT_TRUE(loadInto(loadMhd(write("odd.mha", mhaWithGeometry(geometry))), v)) << geometry;
         EXPECT_TRUE(v.isMetadataValid()) << geometry;
     }
 }
@@ -1997,9 +1941,9 @@ TEST(MetadataValidation, TarAndFlatLayoutsRejectBadSpacingFromTheCaller) {
         tar.height = 4;
         tar.depth = 4;
         tar.spacing[1] = bad;
-        TarSliceVolumeLoader tar_loader;
         Volume v;
-        EXPECT_FALSE(tar_loader.load(getTestdataPath("volumes/archives/slices_4x4x4_u16be.tar"), tar, v)) << bad;
+        EXPECT_FALSE(loadInto(loadTarSliceVolume(getTestdataPath("volumes/archives/slices_4x4x4_u16be.tar"), tar), v))
+            << bad;
         EXPECT_TRUE(v.data.empty());
 
         FlatVolumeLayout flat;
@@ -2007,14 +1951,15 @@ TEST(MetadataValidation, TarAndFlatLayoutsRejectBadSpacingFromTheCaller) {
         flat.height = 4;
         flat.depth = 4;
         flat.spacing[2] = bad;
-        GzipFlatVolumeLoader flat_loader;
         Volume w;
-        EXPECT_FALSE(flat_loader.load(getTestdataPath("volumes/archives/flat_4x4x4_uint8.bin-gz"), flat, w)) << bad;
+        EXPECT_FALSE(loadInto(loadGzipFlatVolume(getTestdataPath("volumes/archives/flat_4x4x4_uint8.bin-gz"), flat), w))
+            << bad;
         EXPECT_TRUE(w.data.empty());
     }
 }
 
 TEST_F(MetadataValidationTest, NrrdRejectsNonFiniteOrDegenerateGeometry) {
+    vne::io::Status last;
     auto nrrd = [](const std::string& geometry) {
         return "NRRD0004\ntype: uchar\ndimension: 3\nsizes: 2 2 2\nencoding: raw\nspace: right-anterior-superior\n"
                + geometry + "\n" + std::string("\x01\x02\x03\x04\x05\x06\x07\x08", 8);
@@ -2027,17 +1972,16 @@ TEST_F(MetadataValidationTest, NrrdRejectsNonFiniteOrDegenerateGeometry) {
         {"infinite direction", "space directions: (1,0,0) (0,inf,0) (0,0,1)\nspace origin: (0,0,0)\n"},
     };
     for (const auto& [what, geometry] : bad) {
-        NrrdLoader loader;
         Volume v;
-        EXPECT_FALSE(loader.load(write("bad.nrrd", nrrd(geometry)), v)) << what << " was accepted";
-        EXPECT_NE(loader.getLastErrorCode(), ErrorCode::eOk) << what;
+        EXPECT_FALSE(loadInto(loadNrrd(write("bad.nrrd", nrrd(geometry))), v, &last)) << what << " was accepted";
+        EXPECT_NE(last.code, ErrorCode::eOk) << what;
         EXPECT_TRUE(v.data.empty()) << what;
     }
-    NrrdLoader loader;
     Volume v;
     ASSERT_TRUE(
-        loader.load(write("ok.nrrd", nrrd("space directions: (2,0,0) (0,3,0) (0,0,4)\nspace origin: (1,2,3)\n")), v))
-        << loader.getLastError();
+        loadInto(loadNrrd(write("ok.nrrd", nrrd("space directions: (2,0,0) (0,3,0) (0,0,4)\nspace origin: (1,2,3)\n"))),
+                 v,
+                 &last));
     EXPECT_TRUE(v.isMetadataValid());
     EXPECT_EQ(v.spacing[0], 2.0f);
     EXPECT_EQ(v.spacing[1], 3.0f);
@@ -2048,6 +1992,7 @@ TEST_F(MetadataValidationTest, NrrdRejectsNonFiniteOrDegenerateGeometry) {
 // ---- Property tests: round trips, differential loading and mutation fuzzing (deterministic seeds) ----
 
 TEST_F(VolumePropertyTest, EveryPixelTypeAndExportModeRoundTripsRandomGeometry) {
+    vne::io::Status last;
     Rng rng(0x5EED);
     int cases = 0;
     for (const VolumePixelType type : kAllPixelTypes) {
@@ -2056,7 +2001,6 @@ TEST_F(VolumePropertyTest, EveryPixelTypeAndExportModeRoundTripsRandomGeometry) 
             ASSERT_TRUE(want.isMetadataValid());
             const std::string label =
                 std::string("type ") + std::to_string(static_cast<int>(type)) + " round " + std::to_string(round);
-            std::string error;
 
             NrrdExportOptions detached;
             detached.detached_data = true;
@@ -2073,25 +2017,23 @@ TEST_F(VolumePropertyTest, EveryPixelTypeAndExportModeRoundTripsRandomGeometry) 
             for (const Mode& mode : modes) {
                 std::filesystem::create_directories(std::filesystem::path(mode.file).parent_path());
             }
-            ASSERT_TRUE(exportNrrd(modes[0].file, want, {}, &error)) << label << ": " << error;
-            ASSERT_TRUE(exportNrrd(modes[1].file, want, detached, &error)) << label << ": " << error;
-            ASSERT_TRUE(exportMhd(modes[2].file, want, {}, &error)) << label << ": " << error;
+            ASSERT_TRUE(succeeded(exportNrrd(modes[0].file, want, {}))) << label;
+            ASSERT_TRUE(succeeded(exportNrrd(modes[1].file, want, detached))) << label;
+            ASSERT_TRUE(succeeded(exportMhd(modes[2].file, want, {}))) << label;
             MhdExportOptions inline_options;
             inline_options.inline_data = true;
-            ASSERT_TRUE(exportMhd(modes[3].file, want, inline_options, &error)) << label << ": " << error;
+            ASSERT_TRUE(succeeded(exportMhd(modes[3].file, want, inline_options))) << label;
 
             for (const Mode& mode : modes) {
                 Volume got;
                 bool loaded = false;
                 std::string why;
                 if (mode.is_nrrd) {
-                    NrrdLoader loader;
-                    loaded = loader.load(mode.file, got);
-                    why = loader.getLastError();
+                    loaded = loadInto(loadNrrd(mode.file), got, &last);
+                    why = last.message;
                 } else {
-                    MhdLoader loader;
-                    loaded = loader.load(mode.file, got);
-                    why = loader.getLastError();
+                    loaded = loadInto(loadMhd(mode.file), got, &last);
+                    why = last.message;
                 }
                 ASSERT_TRUE(loaded) << label << " " << mode.name << ": " << why;
                 expectSameGeometry(want, got, label + " " + mode.name, true);
@@ -2105,14 +2047,12 @@ TEST_F(VolumePropertyTest, EveryPixelTypeAndExportModeRoundTripsRandomGeometry) 
 
 TEST_F(VolumePropertyTest, ExportedFilesLoadThroughTheDispatcherToo) {
     Rng rng(0xD15);
-    VolumeLoader loader;
     for (int i = 0; i < 20; ++i) {
         const Volume want = randomVolume(rng, kAllPixelTypes[rng.below(8)]);
-        std::string error;
         const std::string nrrd = path("d" + std::to_string(i) + ".nrrd");
-        ASSERT_TRUE(exportNrrd(nrrd, want, {}, &error)) << error;
+        ASSERT_TRUE(succeeded(exportNrrd(nrrd, want, {})));
         Volume got;
-        ASSERT_TRUE(loader.load(nrrd, got)) << loader.getLastError();
+        ASSERT_TRUE(loadInto(loadVolume(nrrd), got));
         expectSameGeometry(want, got, "dispatch " + std::to_string(i), true);
     }
 }
@@ -2169,10 +2109,8 @@ TEST_F(VolumePropertyTest, TarSliceLoadingMatchesAnIndependentConstruction) {
             if (file == zipped && !vne::io::compression::gzipSupported()) {
                 continue;
             }
-            TarSliceVolumeLoader loader;
             Volume got;
-            ASSERT_TRUE(loader.load(file, layout, got))
-                << "round " << round << " " << file << ": " << loader.getLastError();
+            ASSERT_TRUE(loadInto(loadTarSliceVolume(file, layout), got)) << "round " << round << " " << file << ": ";
             ASSERT_EQ(got.dims[0], layout.width) << round;
             ASSERT_EQ(got.dims[2], layout.depth) << round;
             ASSERT_EQ(got.data, want) << "round " << round << " " << file << " voxel order or byte order is wrong";
@@ -2203,9 +2141,8 @@ TEST_F(VolumePropertyTest, GzipFlatLoadingMatchesAnIndependentConstruction) {
         const std::string file = write(
             "v_" + std::to_string(w) + "x" + std::to_string(h) + "x" + std::to_string(d) + "_" + type.name + ".bin-gz",
             vne::io::test::gzipStored(raw));
-        GzipFlatVolumeLoader loader;
         Volume got;
-        ASSERT_TRUE(loader.load(file, got)) << "round " << round << ": " << loader.getLastError();
+        ASSERT_TRUE(loadInto(loadGzipFlatVolume(file), got)) << "round " << round << ": ";
         ASSERT_EQ(got.dims[0], w);
         ASSERT_EQ(got.dims[1], h);
         ASSERT_EQ(got.dims[2], d);
@@ -2215,6 +2152,7 @@ TEST_F(VolumePropertyTest, GzipFlatLoadingMatchesAnIndependentConstruction) {
 }
 
 TEST_F(VolumePropertyTest, MutatedFilesEitherLoadAsAValidVolumeOrFailCleanly) {
+    vne::io::Status last;
     Rng rng(0xF022);
     struct Seed {
         std::string name;
@@ -2230,9 +2168,8 @@ TEST_F(VolumePropertyTest, MutatedFilesEitherLoadAsAValidVolumeOrFailCleanly) {
     small.spacing[0] = 0.5f;
     small.origin[1] = 7.0f;
     small.data = rng.bytes(small.byteCount());
-    std::string error;
-    ASSERT_TRUE(exportMhd(path("seed.mha"), small, MhdExportOptions{true, {}}, &error)) << error;
-    ASSERT_TRUE(exportNrrd(path("seed.nrrd"), small, {}, &error)) << error;
+    ASSERT_TRUE(succeeded(exportMhd(path("seed.mha"), small, MhdExportOptions{true, {}})));
+    ASSERT_TRUE(succeeded(exportNrrd(path("seed.nrrd"), small, {})));
     auto slurp = [](const std::string& file) {
         std::ifstream in(file, std::ios::binary);
         return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
@@ -2249,7 +2186,6 @@ TEST_F(VolumePropertyTest, MutatedFilesEitherLoadAsAValidVolumeOrFailCleanly) {
                                      {"t.tar", tar},
                                      {"t.tar.gz", toString(vne::io::test::gzipStored(tar_bytes))},
                                      {"v_2x2x2_uint8.bin-gz", toString(vne::io::test::gzipStored(flat))}};
-    VolumeLoader loader;
     int loaded = 0;
     int refused = 0;
     for (const Seed& seed : seeds) {
@@ -2260,7 +2196,7 @@ TEST_F(VolumePropertyTest, MutatedFilesEitherLoadAsAValidVolumeOrFailCleanly) {
             }
             const std::string file = write(seed.name, bytes);
             Volume v;
-            const bool is_ok = loader.load(file, v);
+            const bool is_ok = loadInto(loadVolume(file), v, &last);
             if (is_ok) {
                 ++loaded;
                 std::string reason;
@@ -2269,12 +2205,12 @@ TEST_F(VolumePropertyTest, MutatedFilesEitherLoadAsAValidVolumeOrFailCleanly) {
                 ASSERT_GT(v.dims[0], 0);
                 ASSERT_EQ(v.data.size(), v.byteCount()) << seed.name << " #" << i;
                 ASSERT_LE(v.data.size(), vne::io::kMaxVolumeBytes);
-                ASSERT_EQ(loader.getLastErrorCode(), ErrorCode::eOk) << seed.name << " #" << i;
+                ASSERT_EQ(last.code, ErrorCode::eOk) << seed.name << " #" << i;
             } else {
                 ++refused;
                 ASSERT_TRUE(v.data.empty()) << seed.name << " #" << i << " returned voxels from a failed load";
-                ASSERT_NE(loader.getLastErrorCode(), ErrorCode::eOk) << seed.name << " #" << i;
-                ASSERT_FALSE(loader.getLastError().empty()) << seed.name << " #" << i;
+                ASSERT_NE(last.code, ErrorCode::eOk) << seed.name << " #" << i;
+                ASSERT_FALSE(last.message.empty()) << seed.name << " #" << i;
             }
         }
     }

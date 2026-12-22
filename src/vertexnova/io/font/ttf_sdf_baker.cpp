@@ -209,8 +209,8 @@ struct BakedGlyph {
 
 namespace vne::io::font {
 
-vne::io::LoadResult<FontAtlas> bakeSdfAtlas(std::span<const std::uint8_t> ttf, const SdfBakeOptions& options) {
-    vne::io::LoadResult<FontAtlas> result;
+vne::io::Result<FontAtlas> bakeSdfAtlas(std::span<const std::uint8_t> ttf, const SdfBakeOptions& options) {
+    vne::io::Result<FontAtlas> result;
     try {
         if (vne::io::Status st = validateOptions(options); !st.ok()) {
             result.status = std::move(st);
@@ -397,8 +397,8 @@ vne::io::LoadResult<FontAtlas> bakeSdfAtlas(std::span<const std::uint8_t> ttf, c
     }
 }
 
-vne::io::LoadResult<FontAtlas> loadTtfSdfAtlas(const std::string& path, const SdfBakeOptions& options) {
-    vne::io::LoadResult<FontAtlas> result;
+vne::io::Result<FontAtlas> loadTtfSdfAtlas(const std::string& path, const SdfBakeOptions& options) {
+    vne::io::Result<FontAtlas> result;
     try {
         std::error_code ec;
         const std::uintmax_t size = std::filesystem::file_size(path, ec);

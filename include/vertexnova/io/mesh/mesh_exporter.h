@@ -9,6 +9,7 @@
  * Autodoc:   yes
  * ---------------------------------------------------------------------- */
 
+#include "vertexnova/io/common/status.h"
 #include "vertexnova/io/export.h"
 #include "vertexnova/io/mesh/mesh.h"
 
@@ -41,15 +42,14 @@ struct ObjExportOptions {
 /**
  * @brief Export mesh to Wavefront OBJ (and optionally MTL).
  *
- * @param obj_path   Output path to .obj file.
- * @param mesh       Source mesh to export.
- * @param opts       Export options (default: write MTL, normals, texcoords).
- * @param out_error  If non-null, receives an error description on failure.
- * @return true if export succeeded, false otherwise (check out_error if provided).
+ * The mesh is validated before the file is opened, so a bad mesh never leaves a half-written OBJ behind.
+ * @param obj_path Output path to the .obj file.
+ * @param mesh     Source mesh to export.
+ * @param opts     Export options (default: write MTL, normals, texcoords).
+ * @return ok, or eInvalidArgument (empty mesh, submesh or index out of range), eFileWriteFailed.
  */
-[[nodiscard]] VNEIO_API bool exportObj(const std::string& obj_path,
-                                       const Mesh& mesh,
-                                       const ObjExportOptions& opts = {},
-                                       std::string* out_error = nullptr);
+[[nodiscard]] VNEIO_API vne::io::Status exportObj(const std::string& obj_path,
+                                                  const Mesh& mesh,
+                                                  const ObjExportOptions& opts = {});
 
 }  // namespace vne::io::mesh

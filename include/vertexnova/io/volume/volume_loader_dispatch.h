@@ -11,16 +11,17 @@
 
 /**
  * @file volume_loader_dispatch.h
- * @brief VolumeLoader: picks the right volume loader (NRRD, MetaImage, tar slices, gzip flat) for a path.
+ * @brief loadVolume(): picks the right volume loader (NRRD, MetaImage, tar slices, gzip flat) for a path.
  */
 
 #include "vertexnova/io/common/status.h"
 #include "vertexnova/io/export.h"
+#include "vertexnova/io/load_request.h"
 #include "vertexnova/io/volume/gzip_flat_volume_loader.h"
 #include "vertexnova/io/volume/tar_slice_volume_loader.h"
 #include "vertexnova/io/volume/volume.h"
 #include "vertexnova/io/volume/volume_format.h"
-#include "vertexnova/io/load_request.h"
+#include "vertexnova/io/volume/volume_loader.h"
 
 #include <string>
 
@@ -39,26 +40,27 @@ struct VolumeLoadHints {
 };
 
 /**
- * @brief Routes volume loading by path classification (@ref parseVolumePath).
+ * @brief Loads a volume, routing by path classification (@ref parseVolumePath).
  *
  * - Semantic: @c .nrrd / @c .mhd (self-describing headers)
  * - Wrappers: @c .tar / @c .tar.gz -> slice-stack layout in tar
  * - Wrappers: @c .bin-gz -> dense grid in gzip (not bare @c .gz)
  *
- * @warning Not thread-safe: a loader instance keeps its last error, so one instance must not be used from two threads
- *       at once. Separate instances may load concurrently.
+ * Stateless and exception-free, so it is safe to call from several threads. A failure comes back in the status
+ * with the path and the reason; the returned volume is empty then.
  */
-class VNEIO_API VolumeLoader {
-   public:
-    [[nodiscard]] bool load(const std::string& path, Volume& out_volume, const VolumeLoadHints& hints = {});
-    [[nodiscard]] vne::io::LoadResult<Volume> loadVolume(const vne::io::LoadRequest& request);
-    [[nodiscard]] const std::string& getLastError() const noexcept { return last_error_; }
-    /** @brief Error code of the last failed load (ErrorCode::eOk after a success). */
-    [[nodiscard]] vne::io::ErrorCode getLastErrorCode() const noexcept { return last_error_code_; }
+[[nodiscard]] VNEIO_API vne::io::Result<Volume> loadVolume(const std::string& path, const VolumeLoadHints& hints = {});
 
-   private:
-    std::string last_error_;
-    vne::io::ErrorCode last_error_code_ = vne::io::ErrorCode::eOk;
+/**
+ * @brief IVolumeLoader that serves every format loadVolume() knows, for registration with AssetIO.
+ *
+ * LoadRequest::hint_format selects a route ("tar", "tar.gz", "tar-slice", "tgz", "bin-gz", "gzip-flat") or gives a
+ * dense-grid layout ("180x216x180", "uint16:64x64x32").
+ */
+class VNEIO_API VolumeFileLoader final : public IVolumeLoader {
+   public:
+    [[nodiscard]] bool canLoad(const vne::io::LoadRequest& request) const override;
+    [[nodiscard]] vne::io::LoadResult<Volume> loadVolume(const vne::io::LoadRequest& request) override;
 };
 
 }  // namespace vne::io::volume

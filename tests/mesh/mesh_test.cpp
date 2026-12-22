@@ -57,6 +57,8 @@
 using namespace vne::io::mesh;
 using vne::io::ErrorCode;
 using vne::io::test::getTestdataPath;
+using vne::io::test::loadInto;
+using vne::io::test::succeeded;
 namespace fs = std::filesystem;
 using namespace vne::io::image;
 using namespace vne::io::volume;
@@ -182,23 +184,30 @@ TEST_F(MeshLoaderTest, DefaultConstructor) {
     EXPECT_TRUE(mesh.materials.empty());
 }
 
-TEST_F(MeshLoaderTest, AssimpLoaderDefaultConstructor) {
-    AssimpLoader loader;
-    EXPECT_TRUE(loader.getLastError().empty());
+TEST_F(MeshLoaderTest, AssimpLoaderAdapterAcceptsOnlyMeshRequestsForKnownFormats) {
+    const AssimpLoader loader;
+    vne::io::LoadRequest request;
+    request.asset_type = vne::io::AssetType::eMesh;
+    request.uri = "model.OBJ";
+    EXPECT_TRUE(loader.canLoad(request));
+    request.uri = "model.xyz_unknown";
+    EXPECT_FALSE(loader.canLoad(request));
+    request.uri = "model.obj";
+    request.asset_type = vne::io::AssetType::eImage;
+    EXPECT_FALSE(loader.canLoad(request));
 }
 
 TEST_F(MeshLoaderTest, LoadTeapotSTL) {
-    AssimpLoader loader;
     Mesh mesh;
 
-    AssimpLoaderOptions opts;
+    MeshLoadOptions opts;
     opts.triangulate = true;
     opts.calc_normals_if_missing = true;
     opts.pre_transform_vertices = false;
     opts.flip_uvs = false;
     opts.gen_tangents = false;
 
-    EXPECT_TRUE(loader.loadFile(kMeshPath, mesh, opts));
+    EXPECT_TRUE(loadInto(loadMesh(kMeshPath, opts), mesh));
     EXPECT_FALSE(mesh.isEmpty());
 
     EXPECT_GT(mesh.getVertexCount(), 0u);
@@ -221,28 +230,27 @@ TEST_F(MeshLoaderTest, LoadTeapotSTL) {
 }
 
 TEST_F(MeshLoaderTest, LoadWithOptions) {
-    AssimpLoader loader;
     Mesh mesh;
 
-    AssimpLoaderOptions safe_opts;
+    MeshLoadOptions safe_opts;
     safe_opts.triangulate = true;
     safe_opts.calc_normals_if_missing = true;
     safe_opts.pre_transform_vertices = false;
     safe_opts.flip_uvs = false;
     safe_opts.gen_tangents = false;
 
-    EXPECT_TRUE(loader.loadFile(kMeshPath, mesh, safe_opts));
+    EXPECT_TRUE(loadInto(loadMesh(kMeshPath, safe_opts), mesh));
     EXPECT_FALSE(mesh.isEmpty());
 
     Mesh mesh_custom;
-    AssimpLoaderOptions custom_opts;
+    MeshLoadOptions custom_opts;
     custom_opts.flip_uvs = false;
     custom_opts.gen_tangents = false;
     custom_opts.triangulate = true;
     custom_opts.calc_normals_if_missing = true;
     custom_opts.pre_transform_vertices = false;
 
-    EXPECT_TRUE(loader.loadFile(kMeshPath, mesh_custom, custom_opts));
+    EXPECT_TRUE(loadInto(loadMesh(kMeshPath, custom_opts), mesh_custom));
     EXPECT_FALSE(mesh_custom.isEmpty());
     EXPECT_GT(mesh_custom.getVertexCount(), 0u);
     EXPECT_GT(mesh_custom.getIndexCount(), 0u);
@@ -250,35 +258,33 @@ TEST_F(MeshLoaderTest, LoadWithOptions) {
 }
 
 TEST_F(MeshLoaderTest, LoadNonExistentFile) {
-    AssimpLoader loader;
-    Mesh mesh;
+    const auto result = loadMesh(kNonExistentPath);
 
-    EXPECT_FALSE(loader.loadFile(kNonExistentPath, mesh));
-    EXPECT_TRUE(mesh.isEmpty());
-    EXPECT_FALSE(loader.getLastError().empty());
-    EXPECT_EQ(loader.getLastErrorCode(), ErrorCode::eFileNotFound) << "a missing file is not a parse error";
+    EXPECT_FALSE(result.ok());
+    EXPECT_TRUE(result->isEmpty());
+    EXPECT_FALSE(result.status.message.empty());
+    EXPECT_EQ(result.status.path, kNonExistentPath);
+    EXPECT_EQ(result.status.code, ErrorCode::eFileNotFound) << "a missing file is not a parse error";
 }
 
 TEST_F(MeshLoaderTest, FormatSupport) {
-    AssimpLoader loader;
-    EXPECT_TRUE(loader.isExtensionSupported("test.stl"));
-    EXPECT_TRUE(loader.isExtensionSupported("test.obj"));
-    EXPECT_FALSE(loader.isExtensionSupported("test.xyz"));
-    EXPECT_FALSE(loader.isExtensionSupported("test.unknown"));
+    EXPECT_TRUE(isSupportedMeshPath("test.stl"));
+    EXPECT_TRUE(isSupportedMeshPath("test.obj"));
+    EXPECT_FALSE(isSupportedMeshPath("test.xyz"));
+    EXPECT_FALSE(isSupportedMeshPath("test.unknown"));
 }
 
 TEST_F(MeshLoaderTest, VertexAttributes) {
-    AssimpLoader loader;
     Mesh mesh;
 
-    AssimpLoaderOptions opts;
+    MeshLoadOptions opts;
     opts.triangulate = true;
     opts.calc_normals_if_missing = true;
     opts.pre_transform_vertices = false;
     opts.flip_uvs = false;
     opts.gen_tangents = false;
 
-    EXPECT_TRUE(loader.loadFile(kMeshPath, mesh, opts));
+    EXPECT_TRUE(loadInto(loadMesh(kMeshPath, opts), mesh));
     EXPECT_FALSE(mesh.isEmpty());
 
     for (const auto& vertex : mesh.vertices) {
@@ -298,17 +304,16 @@ TEST_F(MeshLoaderTest, VertexAttributes) {
 }
 
 TEST_F(MeshLoaderTest, MeshProperties) {
-    AssimpLoader loader;
     Mesh mesh;
 
-    AssimpLoaderOptions opts;
+    MeshLoadOptions opts;
     opts.triangulate = true;
     opts.calc_normals_if_missing = true;
     opts.pre_transform_vertices = false;
     opts.flip_uvs = false;
     opts.gen_tangents = false;
 
-    EXPECT_TRUE(loader.loadFile(kMeshPath, mesh, opts));
+    EXPECT_TRUE(loadInto(loadMesh(kMeshPath, opts), mesh));
     EXPECT_FALSE(mesh.isEmpty());
 
     EXPECT_EQ(mesh.name, kMeshPath);
@@ -322,33 +327,31 @@ TEST_F(MeshLoaderTest, MeshProperties) {
 }
 
 TEST_F(MeshLoaderTest, ErrorHandling) {
-    AssimpLoader loader;
-    Mesh mesh;
-
-    EXPECT_FALSE(loader.loadFile("", mesh));
-    EXPECT_TRUE(mesh.isEmpty());
-    EXPECT_FALSE(loader.getLastError().empty());
+    const auto empty_path = loadMesh("");
+    EXPECT_FALSE(empty_path.ok());
+    EXPECT_TRUE(empty_path->isEmpty());
+    EXPECT_FALSE(empty_path.status.message.empty());
 
     if (std::filesystem::exists(kInvalidMeshPath)) {
-        EXPECT_FALSE(loader.loadFile(kInvalidMeshPath, mesh));
-        EXPECT_TRUE(mesh.isEmpty());
-        EXPECT_FALSE(loader.getLastError().empty());
+        const auto invalid = loadMesh(kInvalidMeshPath);
+        EXPECT_FALSE(invalid.ok());
+        EXPECT_TRUE(invalid->isEmpty());
+        EXPECT_FALSE(invalid.status.message.empty());
     }
 }
 
 TEST_F(MeshLoaderTest, MultipleLoads) {
-    AssimpLoader loader;
     Mesh mesh1, mesh2;
 
-    AssimpLoaderOptions opts;
+    MeshLoadOptions opts;
     opts.triangulate = true;
     opts.calc_normals_if_missing = true;
     opts.pre_transform_vertices = false;
     opts.flip_uvs = false;
     opts.gen_tangents = false;
 
-    EXPECT_TRUE(loader.loadFile(kMeshPath, mesh1, opts));
-    EXPECT_TRUE(loader.loadFile(kMeshPath, mesh2, opts));
+    EXPECT_TRUE(loadInto(loadMesh(kMeshPath, opts), mesh1));
+    EXPECT_TRUE(loadInto(loadMesh(kMeshPath, opts), mesh2));
 
     EXPECT_FALSE(mesh1.isEmpty());
     EXPECT_FALSE(mesh2.isEmpty());
@@ -372,7 +375,7 @@ TEST_F(MeshLoaderTest, LoadViaAssetIO) {
 }
 
 TEST_F(MeshLoaderTest, LoadViaAssetIOWithOptions) {
-    AssimpLoaderOptions opts;
+    MeshLoadOptions opts;
     opts.generate_barycentrics = true;
 
     vne::io::AssetIO io;
@@ -414,27 +417,24 @@ TEST_F(MeshLoaderTest, AssetIOUnsupportedFormatReturnsError) {
 
 TEST_F(MeshSafetyTest, ValidObjLoadsWithInRangeIndices) {
     const std::string p = write("tri.obj", "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n");
-    AssimpLoader loader;
     Mesh mesh;
-    ASSERT_TRUE(loader.loadFile(p, mesh)) << loader.getLastError();
+    ASSERT_TRUE(loadInto(loadMesh(p), mesh));
     EXPECT_EQ(mesh.indices.size(), 3U);
     expectAllIndicesInRange(mesh);
 }
 
 TEST_F(MeshSafetyTest, ObjFaceReferencingMissingVertexIsRejected) {
     const std::string p = write("bad.obj", "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 9\n");
-    AssimpLoader loader;
-    Mesh mesh;
-    EXPECT_FALSE(loader.loadFile(p, mesh));
-    EXPECT_NE(loader.getLastErrorCode(), ErrorCode::eOk);
-    EXPECT_TRUE(mesh.indices.empty()) << "no half-filled mesh may be left behind";
+    const auto result = loadMesh(p);
+    EXPECT_FALSE(result.ok());
+    EXPECT_NE(result.status.code, ErrorCode::eOk);
+    EXPECT_TRUE(result->indices.empty()) << "no half-filled mesh may be left behind";
 }
 
 TEST_F(MeshSafetyTest, ObjNegativeIndexBeyondStartIsRejected) {
     const std::string p = write("neg.obj", "v 0 0 0\nv 1 0 0\nv 0 1 0\nf -1 -2 -7\n");
-    AssimpLoader loader;
     Mesh mesh;
-    EXPECT_FALSE(loader.loadFile(p, mesh));
+    EXPECT_FALSE(loadInto(loadMesh(p), mesh));
 }
 
 TEST_F(MeshSafetyTest, ErrorCodeIsReportedThroughLoadRequest) {
@@ -450,26 +450,23 @@ TEST_F(MeshSafetyTest, ErrorCodeIsReportedThroughLoadRequest) {
 
 TEST_F(MeshSafetyTest, EmptyFileIsRejected) {
     const std::string p = write("empty.obj", "");
-    AssimpLoader loader;
     Mesh mesh;
-    EXPECT_FALSE(loader.loadFile(p, mesh));
+    EXPECT_FALSE(loadInto(loadMesh(p), mesh));
 }
 
 TEST_F(MeshSafetyTest, FileWithOnlyVerticesAndNoFacesIsRejected) {
     const std::string p = write("points.obj", "v 0 0 0\nv 1 0 0\nv 0 1 0\n");
-    AssimpLoader loader;
     Mesh mesh;
-    EXPECT_FALSE(loader.loadFile(p, mesh));
+    EXPECT_FALSE(loadInto(loadMesh(p), mesh));
 }
 
 TEST(AssimpExtensions, CaseInsensitiveAndRejectsUnknown) {
-    vne::io::mesh::AssimpLoader loader;
-    EXPECT_TRUE(loader.isExtensionSupported("a.stl"));
-    EXPECT_TRUE(loader.isExtensionSupported("A.STL"));
-    EXPECT_TRUE(loader.isExtensionSupported("dir.with.dots/model.Obj"));
-    EXPECT_FALSE(loader.isExtensionSupported("model.xyz_unknown"));
-    EXPECT_FALSE(loader.isExtensionSupported("no_extension"));
-    EXPECT_FALSE(loader.isExtensionSupported("dir.stl/no_extension"));  // the dot belongs to a folder
+    EXPECT_TRUE(isSupportedMeshPath("a.stl"));
+    EXPECT_TRUE(isSupportedMeshPath("A.STL"));
+    EXPECT_TRUE(isSupportedMeshPath("dir.with.dots/model.Obj"));
+    EXPECT_FALSE(isSupportedMeshPath("model.xyz_unknown"));
+    EXPECT_FALSE(isSupportedMeshPath("no_extension"));
+    EXPECT_FALSE(isSupportedMeshPath("dir.stl/no_extension"));  // the dot belongs to a folder
 }
 
 // ---- Mesh helpers ----
@@ -551,14 +548,13 @@ TEST(MeshBounds, RecomputeHandlesEmptyAndFilled) {
 
 TEST(MeshSmooth, LoaderOptionSmoothsCubeOnLoad) {
     const std::string path = getTestdataPath("meshes/minimal.stl");
-    AssimpLoader loader;
-    AssimpLoaderOptions flat;
-    AssimpLoaderOptions smooth;
+    MeshLoadOptions flat;
+    MeshLoadOptions smooth;
     smooth.smooth_normals_max_angle_deg = 60.0f;
     Mesh a;
     Mesh b;
-    ASSERT_TRUE(loader.loadFile(path, a, flat)) << loader.getLastError();
-    ASSERT_TRUE(loader.loadFile(path, b, smooth)) << loader.getLastError();
+    ASSERT_TRUE(loadInto(loadMesh(path, flat), a));
+    ASSERT_TRUE(loadInto(loadMesh(path, smooth), b));
     EXPECT_EQ(a.vertices.size(), b.vertices.size());
     EXPECT_TRUE(b.has_normals);
 }
@@ -570,14 +566,14 @@ TEST_F(MeshExportTest, ObjExportRejectsOutOfRangeSubmeshAndIndices) {
     mesh.vertices.resize(3);
     mesh.indices = {0, 1, 2};
     mesh.parts.push_back(vne::io::mesh::Submesh{0, 6, 0});  // claims six indices, buffer has three
-    std::string err;
-    EXPECT_FALSE(vne::io::mesh::exportObj((dir_ / "bad_part.obj").string(), mesh, {}, &err));
-    EXPECT_FALSE(err.empty());
+    const vne::io::Status bad_part = vne::io::mesh::exportObj((dir_ / "bad_part.obj").string(), mesh, {});
+    EXPECT_EQ(bad_part.code, vne::io::ErrorCode::eInvalidArgument);
+    EXPECT_FALSE(bad_part.message.empty());
     EXPECT_FALSE(fs::exists(dir_ / "bad_part.obj"));
 
     mesh.parts.clear();
     mesh.indices = {0, 1, 7};  // vertex 7 does not exist
-    err.clear();
-    EXPECT_FALSE(vne::io::mesh::exportObj((dir_ / "bad_index.obj").string(), mesh, {}, &err));
-    EXPECT_FALSE(err.empty());
+    const vne::io::Status bad_index = vne::io::mesh::exportObj((dir_ / "bad_index.obj").string(), mesh, {});
+    EXPECT_EQ(bad_index.code, vne::io::ErrorCode::eInvalidArgument);
+    EXPECT_FALSE(bad_index.message.empty());
 }

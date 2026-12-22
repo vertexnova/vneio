@@ -9,7 +9,7 @@ The **VertexNova I/O** library (`vneio`) provides modular, production-ready asse
 - **Component-modular** - Mesh, Image/Volume, Font, Video and DICOM subsystems are independently buildable (`VNEIO_BUILD_MESH`, `VNEIO_BUILD_IMAGE`, `VNEIO_BUILD_FONT`, `VNEIO_BUILD_VIDEO`). Link only what you need via `vne::io::mesh`, `vne::io::image`, `vne::io::font`, `vne::io::video`, or the aggregate `vne::io`.
 - **Stable error model** - Every load returns a `LoadResult<T>` carrying a `Status` with a stable `ErrorCode` enum, message, file path, and subsystem string. No exceptions required.
 - **Single entry point** - `AssetIO` is the canonical API. Register loaders once, then call `loadMesh` / `loadImage` / `loadVolume` / `loadDicomSeries`. The registry routes each `LoadRequest` to the first registered loader that claims support for the extension.
-- **Options at construction** - Loader-specific options (e.g. `AssimpLoaderOptions`) are baked into the loader at construction, keeping `LoadRequest` format-agnostic.
+- **Options at construction** - Loader-specific options (e.g. `MeshLoadOptions`) are baked into the loader at construction, keeping `LoadRequest` format-agnostic.
 - **Pluggable backends** - DICOM decoding is not built in-tree; only `IDicomLoader` / `DicomSeries` headers ship. Register your own loader with `AssetIO::registerDicomLoader()`.
 
 ![System context](diagrams/context.png)
@@ -112,14 +112,14 @@ const vne::io::mesh::Mesh& mesh = result.value;
 Wraps the Assimp 3D import library. Register with `AssetIO` using `loadMesh(LoadRequest)` -> `LoadResult<Mesh>`. Pass loader options at construction so `AssetIO` callers stay format-agnostic:
 
 ```cpp
-AssimpLoaderOptions opts;
+MeshLoadOptions opts;
 opts.generate_barycentrics = true;
 io.registerMeshLoader(std::make_unique<AssimpLoader>(opts));
 ```
 
 For direct use without `AssetIO`, `loadFile(path, Mesh&)` and `loadFile(path, Mesh&, opts)` are available on the concrete class.
 
-**`AssimpLoaderOptions`** controls post-processing:
+**`MeshLoadOptions`** controls post-processing:
 
 | Option | Default | Description |
 |--------|---------|-------------|
@@ -132,7 +132,7 @@ For direct use without `AssetIO`, `loadFile(path, Mesh&)` and `loadFile(path, Me
 | `normalize_to_unit_sphere` | false | Rescale and center geometry. |
 | `generate_barycentrics` | false | Compute barycentric coordinates per vertex (see `VertexAttributes::barycentric`). |
 
-**Supported formats** - The **default vendored Assimp** build in vneio sets `ASSIMP_BUILD_ALL_IMPORTERS_BY_DEFAULT=OFF` and enables **OBJ, STL, and PLY** only. FBX, glTF 2.0, Collada, and other Assimp importers are available from upstream but require changing Assimp CMake flags or using a different Assimp build; see `AssimpLoader` / `AssimpLoaderOptions` in `assimp_loader.h`.
+**Supported formats** - The **default vendored Assimp** build in vneio sets `ASSIMP_BUILD_ALL_IMPORTERS_BY_DEFAULT=OFF` and enables **OBJ, STL, and PLY** only. FBX, glTF 2.0, Collada, and other Assimp importers are available from upstream but require changing Assimp CMake flags or using a different Assimp build; see `AssimpLoader` / `MeshLoadOptions` in `assimp_loader.h`.
 
 #### `MeshExporter`
 
@@ -253,7 +253,7 @@ if (!result.ok()) {
 With custom options:
 
 ```cpp
-vne::io::mesh::AssimpLoaderOptions opts;
+vne::io::mesh::MeshLoadOptions opts;
 opts.generate_barycentrics = true;
 opts.normalize_to_unit_sphere = true;
 io.registerMeshLoader(std::make_unique<vne::io::mesh::AssimpLoader>(opts));

@@ -48,7 +48,7 @@ CREATE_VNE_LOGGER_CATEGORY("vne.io.mesh.assimp_loader")
  * @param opts Loading options
  * @return Assimp processing flags
  */
-uint32_t buildAssimpFlags(const vne::io::mesh::AssimpLoaderOptions& opts) {
+uint32_t buildAssimpFlags(const vne::io::mesh::MeshLoadOptions& opts) {
     unsigned int flags = 0;
 
     if (opts.triangulate) {
@@ -116,22 +116,24 @@ const std::vector<std::string>& supportedExtensions() {
 
 namespace vne::io::mesh {
 
-vne::io::LoadResult<Mesh> AssimpLoader::loadMesh(const vne::io::LoadRequest& request) {
-    vne::io::LoadResult<Mesh> result;
-    if (!loadFile(request.uri, result.value, options_)) {
-        result.status =
-            vne::io::Status::make(vne::io::failureCode(last_error_code_), getLastError(), request.uri, "AssimpLoader");
-        return result;
-    }
-    result.status = vne::io::Status::okStatus();
-    return result;
-}
+namespace detail {
 
-bool AssimpLoader::loadFile(const std::string& path, Mesh& out_mesh) {
-    return loadFile(path, out_mesh, options_);
-}
+/** Keeps the error of its last call so the long import code can report through one place. */
+class AssimpReader {
+   public:
+    [[nodiscard]] bool loadFile(const std::string& path, Mesh& out_mesh, const MeshLoadOptions& opts);
+    [[nodiscard]] const std::string& getLastError() const noexcept { return last_error_; }
+    [[nodiscard]] vne::io::ErrorCode getLastErrorCode() const noexcept { return last_error_code_; }
 
-bool AssimpLoader::loadFile(const std::string& path, Mesh& out_mesh, const AssimpLoaderOptions& opts) {
+   private:
+    [[nodiscard]] bool loadFileImpl(const std::string& path, Mesh& out_mesh, const MeshLoadOptions& opts);
+    std::string last_error_;
+    vne::io::ErrorCode last_error_code_ = vne::io::ErrorCode::eOk;
+};
+
+}  // namespace detail
+
+bool detail::AssimpReader::loadFile(const std::string& path, Mesh& out_mesh, const MeshLoadOptions& opts) {
     last_error_.clear();
     last_error_code_ = vne::io::ErrorCode::eOk;
     try {
@@ -164,7 +166,7 @@ bool AssimpLoader::loadFile(const std::string& path, Mesh& out_mesh, const Assim
     return false;
 }
 
-bool AssimpLoader::loadFileImpl(const std::string& path, Mesh& out_mesh, const AssimpLoaderOptions& opts) {
+bool detail::AssimpReader::loadFileImpl(const std::string& path, Mesh& out_mesh, const MeshLoadOptions& opts) {
     Assimp::Importer importer;
     const unsigned int flags = buildAssimpFlags(opts);
 
@@ -527,10 +529,30 @@ bool AssimpLoader::loadFileImpl(const std::string& path, Mesh& out_mesh, const A
     return has_geometry;
 }
 
-bool AssimpLoader::isExtensionSupported(const std::string& path) const {
+vne::io::Result<Mesh> loadMesh(const std::string& path, const MeshLoadOptions& options) {
+    detail::AssimpReader reader;
+    Mesh mesh;
+    if (!reader.loadFile(path, mesh, options)) {
+        return vne::io::Result<Mesh>::failure(vne::io::Status::make(vne::io::failureCode(reader.getLastErrorCode()),
+                                                                    reader.getLastError(),
+                                                                    path,
+                                                                    "AssimpLoader"));
+    }
+    return vne::io::Result<Mesh>::success(std::move(mesh));
+}
+
+bool isSupportedMeshPath(const std::string& path) {
     const std::string ext = vne::io::extensionLower(path);
     const auto& supported = supportedExtensions();
     return !ext.empty() && std::find(supported.begin(), supported.end(), ext) != supported.end();
+}
+
+bool AssimpLoader::canLoad(const vne::io::LoadRequest& request) const {
+    return request.asset_type == vne::io::AssetType::eMesh && isSupportedMeshPath(request.uri);
+}
+
+vne::io::LoadResult<Mesh> AssimpLoader::loadMesh(const vne::io::LoadRequest& request) {
+    return vne::io::mesh::loadMesh(request.uri, options_);
 }
 
 }  // namespace vne::io::mesh

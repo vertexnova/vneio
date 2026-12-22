@@ -37,6 +37,7 @@
 
 using namespace vne::io::video;
 using vne::io::test::getTestdataPath;
+using vne::io::test::loadInto;
 using Clock = std::chrono::steady_clock;
 namespace fs = std::filesystem;
 
@@ -92,7 +93,8 @@ TEST(VideoDecode, FirstFrameMatchesAnIndependentDecode) {
     // The reference PNG was decoded by the FFmpeg command line. Backends use different YUV->RGB matrices, so a small
     // average difference is expected; a swapped red/blue channel or a vertically flipped frame differs by far more.
     vne::io::image::Image reference;
-    ASSERT_TRUE(reference.loadFromFile(getTestdataPath("videos/tiny_64x64_1s_frame0.png"), false, 4));
+    ASSERT_TRUE(
+        loadInto(loadImage(getTestdataPath("videos/tiny_64x64_1s_frame0.png"), ImageLoadOptions{false, 4}), reference));
     ASSERT_EQ(reference.getWidth(), 64);
     ASSERT_EQ(reference.getHeight(), 64);
 

@@ -25,30 +25,29 @@
 
 using namespace vne::io::mesh;
 using vne::io::test::getTestdataPath;
+using vne::io::test::loadInto;
 
 namespace {
 const std::string kUsdMeshPath = getTestdataPath("meshes/minimal.usd");
 }  // namespace
 
 TEST(MeshUsd, UsdExtensionsAreSupported) {
-    AssimpLoader loader;
-    EXPECT_TRUE(loader.isExtensionSupported("robot.usd"));
-    EXPECT_TRUE(loader.isExtensionSupported("robot.usda"));
-    EXPECT_TRUE(loader.isExtensionSupported("robot.usdc"));
-    EXPECT_TRUE(loader.isExtensionSupported("robot.usdz"));
+    EXPECT_TRUE(isSupportedMeshPath("robot.usd"));
+    EXPECT_TRUE(isSupportedMeshPath("robot.usda"));
+    EXPECT_TRUE(isSupportedMeshPath("robot.usdc"));
+    EXPECT_TRUE(isSupportedMeshPath("robot.usdz"));
 }
 
 TEST(MeshUsd, LoadMinimalUsdaTriangle) {
     ASSERT_TRUE(std::filesystem::exists(kUsdMeshPath)) << "missing fixture " << kUsdMeshPath;
-    AssimpLoader loader;
     Mesh mesh;
 
     // minimal.usd has no normals or UVs; leave the defaults on so Assimp generates them,
     // and keep the raw coordinates so the three known points can be checked directly.
-    AssimpLoaderOptions opts;
+    MeshLoadOptions opts;
     opts.normalize_to_unit_sphere = false;
 
-    ASSERT_TRUE(loader.loadFile(kUsdMeshPath, mesh, opts)) << loader.getLastError();
+    ASSERT_TRUE(loadInto(loadMesh(kUsdMeshPath, opts), mesh));
     EXPECT_EQ(mesh.getVertexCount(), 3u);
     EXPECT_EQ(mesh.getIndexCount(), 3u);
 }

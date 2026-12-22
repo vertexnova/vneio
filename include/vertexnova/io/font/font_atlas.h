@@ -22,7 +22,7 @@
 
 #include "vertexnova/io/export.h"
 #include "vertexnova/io/image/image.h"
-#include "vertexnova/io/load_request.h"
+#include "vertexnova/io/common/status.h"
 
 #include <cstdint>
 #include <span>
@@ -136,7 +136,7 @@ struct MsdfAtlasPaths {
  * atlas, unique codepoints, at most 200000 glyphs and 4,000,000 kerning pairs. Errors: eParseError (malformed JSON
  * or a wrong field), eInvalidDimensions, eDataCorrupt (limits, duplicate codepoints, bounds outside the atlas).
  */
-[[nodiscard]] VNEIO_API vne::io::LoadResult<FontAtlas> parseMsdfAtlasJson(std::string_view json_text);
+[[nodiscard]] VNEIO_API vne::io::Result<FontAtlas> parseMsdfAtlasJson(std::string_view json_text);
 
 /**
  * @brief Loads the JSON layout and the PNG bitmap, and checks that the PNG matches the size the JSON declares.
@@ -145,8 +145,8 @@ struct MsdfAtlasPaths {
  * the PNG size differs from the JSON's.
  * @threadsafe The function holds no state; call it from any thread.
  */
-[[nodiscard]] VNEIO_API vne::io::LoadResult<FontAtlas> loadMsdfAtlas(const std::string& json_path,
-                                                                     const std::string& png_path);
+[[nodiscard]] VNEIO_API vne::io::Result<FontAtlas> loadMsdfAtlas(const std::string& json_path,
+                                                                 const std::string& png_path);
 
 // ---- TTF to SDF baker ------------------------------------------------------------------------------------
 
@@ -185,11 +185,11 @@ struct SdfBakeOptions {
  * eDataTruncated (a table runs past the end), eOutOfMemory, eInvalidDimensions (glyphs do not fit
  * @c max_atlas_height).
  */
-[[nodiscard]] VNEIO_API vne::io::LoadResult<FontAtlas> bakeSdfAtlas(std::span<const std::uint8_t> ttf,
-                                                                    const SdfBakeOptions& options = {});
+[[nodiscard]] VNEIO_API vne::io::Result<FontAtlas> bakeSdfAtlas(std::span<const std::uint8_t> ttf,
+                                                                const SdfBakeOptions& options = {});
 
 /** @brief Reads @p path (at most 64 MiB) and bakes it. Adds eFileNotFound to the errors above. */
-[[nodiscard]] VNEIO_API vne::io::LoadResult<FontAtlas> loadTtfSdfAtlas(const std::string& path,
-                                                                       const SdfBakeOptions& options = {});
+[[nodiscard]] VNEIO_API vne::io::Result<FontAtlas> loadTtfSdfAtlas(const std::string& path,
+                                                                   const SdfBakeOptions& options = {});
 
 }  // namespace vne::io::font

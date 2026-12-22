@@ -247,8 +247,8 @@ MsdfAtlasPaths findMsdfAtlas(const std::string& dir, const std::string& basename
     return paths;
 }
 
-vne::io::LoadResult<FontAtlas> parseMsdfAtlasJson(std::string_view json_text) {
-    vne::io::LoadResult<FontAtlas> result;
+vne::io::Result<FontAtlas> parseMsdfAtlasJson(std::string_view json_text) {
+    vne::io::Result<FontAtlas> result;
     Failure err{vne::io::ErrorCode::eParseError, {}};
     auto fail = [&](const Failure& f) {
         result.value = FontAtlas{};
@@ -445,8 +445,8 @@ vne::io::LoadResult<FontAtlas> parseMsdfAtlasJson(std::string_view json_text) {
     return result;
 }
 
-vne::io::LoadResult<FontAtlas> loadMsdfAtlas(const std::string& json_path, const std::string& png_path) {
-    vne::io::LoadResult<FontAtlas> result;
+vne::io::Result<FontAtlas> loadMsdfAtlas(const std::string& json_path, const std::string& png_path) {
+    vne::io::Result<FontAtlas> result;
     try {
         vne::io::Status status;
         const std::string text = readWholeFile(json_path, status);
@@ -469,8 +469,8 @@ vne::io::LoadResult<FontAtlas> loadMsdfAtlas(const std::string& json_path, const
                                                   "MsdfAtlasLoader");
             return result;
         }
-        vne::io::image::Image image;
-        if (!image.loadFromFile(png_path, false)) {
+        const vne::io::Result<vne::io::image::Image> decoded = vne::io::image::loadImage(png_path);
+        if (!decoded.ok()) {
             result.value = FontAtlas{};
             result.status = vne::io::Status::make(vne::io::ErrorCode::eParseError,
                                                   "cannot decode the atlas image",
@@ -478,6 +478,7 @@ vne::io::LoadResult<FontAtlas> loadMsdfAtlas(const std::string& json_path, const
                                                   "MsdfAtlasLoader");
             return result;
         }
+        const vne::io::image::Image& image = decoded.value;
         FontAtlas& atlas = result.value;
         if (image.getWidth() != atlas.width || image.getHeight() != atlas.height) {
             const std::string message = "atlas image is " + std::to_string(image.getWidth()) + "x"

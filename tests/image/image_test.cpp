@@ -56,6 +56,7 @@ using namespace vne::io::image;
 using namespace vne::io::volume;
 using vne::io::ErrorCode;
 using vne::io::test::getTestdataPath;
+using vne::io::test::loadInto;
 namespace fs = std::filesystem;
 using namespace vne::io::mesh;
 using vne::io::test::TempDirTest;
@@ -68,6 +69,12 @@ const std::string kNonExistentPath = getTestdataPath("textures/does_not_exist.pn
 const std::string kTestOutputDir = VNEIO_TEST_OUTPUT_DIR;
 
 class ImageFormatTest : public TempDirTest {};
+
+/** Decodes @p path, or returns an empty image when that fails (tests that check emptiness afterwards). */
+Image loadOrEmpty(const std::string& path, const ImageLoadOptions& options = {}) {
+    auto result = loadImage(path, options);
+    return result.ok() ? std::move(result.value) : Image{};
+}
 
 }  // namespace
 
@@ -110,20 +117,23 @@ TEST_F(ImageTest, DefaultConstructor) {
     EXPECT_EQ(image.getData(), nullptr);
 }
 
-TEST_F(ImageTest, FileConstructor) {
+TEST_F(ImageTest, LoadImageReturnsPixelsOrAFailure) {
     std::string path = getTestImagePath();
     if (path.empty()) {
         return;
     }
 
-    Image valid_image(path);
-    EXPECT_FALSE(valid_image.isEmpty());
-    EXPECT_GT(valid_image.getWidth(), 0);
-    EXPECT_GT(valid_image.getHeight(), 0);
-    EXPECT_NE(valid_image.getData(), nullptr);
+    const auto valid = loadImage(path);
+    ASSERT_TRUE(valid.ok()) << valid.status.toString();
+    EXPECT_FALSE(valid->isEmpty());
+    EXPECT_GT(valid->getWidth(), 0);
+    EXPECT_GT(valid->getHeight(), 0);
+    EXPECT_NE(valid->getData(), nullptr);
 
-    Image non_existent(kNonExistentPath);
-    EXPECT_TRUE(non_existent.isEmpty());
+    const auto missing = loadImage(kNonExistentPath);
+    EXPECT_FALSE(missing.ok());
+    EXPECT_EQ(missing.status.code, ErrorCode::eFileNotFound);
+    EXPECT_TRUE(missing->isEmpty());
 }
 
 TEST_F(ImageTest, DataConstructor) {
@@ -157,14 +167,14 @@ TEST_F(ImageTest, LoadFromFile) {
     }
 
     Image image;
-    EXPECT_TRUE(image.loadFromFile(path));
+    EXPECT_TRUE(loadInto(loadImage(path), image));
     EXPECT_FALSE(image.isEmpty());
     EXPECT_GT(image.getWidth(), 0);
     EXPECT_GT(image.getHeight(), 0);
     EXPECT_NE(image.getData(), nullptr);
 
     Image no_file;
-    EXPECT_FALSE(no_file.loadFromFile(kNonExistentPath));
+    EXPECT_FALSE(loadInto(loadImage(kNonExistentPath), no_file));
     EXPECT_TRUE(no_file.isEmpty());
 }
 
@@ -174,7 +184,7 @@ TEST_F(ImageTest, SaveToFile) {
         return;
     }
 
-    Image image(path);
+    Image image = loadOrEmpty(path);
     ASSERT_FALSE(image.isEmpty());
 
     std::filesystem::create_directories(kTestOutputDir);
@@ -182,17 +192,17 @@ TEST_F(ImageTest, SaveToFile) {
     for (const auto& format : formats) {
         std::string out = kTestOutputDir + "/test_save." + format;
         temp_files_to_delete_.push_back(out);
-        EXPECT_TRUE(image.saveToFile(out, format));
+        EXPECT_TRUE(saveImage(out, image, *imageFormatFromName(format)).ok());
         EXPECT_TRUE(std::filesystem::exists(out));
 
-        Image loaded(out);
+        Image loaded = loadOrEmpty(out);
         EXPECT_FALSE(loaded.isEmpty());
         EXPECT_EQ(loaded.getWidth(), image.getWidth());
         EXPECT_EQ(loaded.getHeight(), image.getHeight());
     }
 
     Image empty;
-    EXPECT_FALSE(empty.saveToFile(kTestOutputDir + "/empty.png"));
+    EXPECT_FALSE(saveImage(kTestOutputDir + "/empty.png", empty).ok());
 }
 
 TEST_F(ImageTest, Resize) {
@@ -201,7 +211,7 @@ TEST_F(ImageTest, Resize) {
         return;
     }
 
-    Image image(path);
+    Image image = loadOrEmpty(path);
     ASSERT_FALSE(image.isEmpty());
 
     EXPECT_TRUE(image.resize(32, 32));
@@ -251,36 +261,24 @@ TEST_F(ImageTest, FlipVertically) {
     EXPECT_TRUE(empty.isEmpty());
 }
 
-TEST_F(ImageTest, ImageUtils) {
-    std::string path = getTestImagePath();
-    if (path.empty()) {
-        return;
-    }
-
-    int width = 0;
-    int height = 0;
-    int channels = 0;
-    uint8_t* data = image_utils::loadImage(path, &width, &height, &channels);
-    ASSERT_NE(data, nullptr);
-    EXPECT_GT(width, 0);
-    EXPECT_GT(height, 0);
-    EXPECT_GE(channels, 1);
-    image_utils::freeImage(data);
-
+TEST_F(ImageTest, SaveImageWritesAFileAndRejectsEmptyImages) {
     const int tw = 16;
     const int th = 16;
     const int tc = 4;
-    std::vector<uint8_t> test_data = createTestData(tw, th, tc);
+    const std::vector<uint8_t> test_data = createTestData(tw, th, tc);
     std::filesystem::create_directories(kTestOutputDir);
-    std::string save_path = kTestOutputDir + "/test_direct_save.png";
+    const std::string save_path = kTestOutputDir + "/test_direct_save.png";
     temp_files_to_delete_.push_back(save_path);
 
-    EXPECT_TRUE(image_utils::saveImage(save_path, test_data.data(), tw, th, tc));
+    const Image image(test_data.data(), tw, th, tc);
+    ASSERT_FALSE(image.isEmpty());
+    EXPECT_TRUE(saveImage(save_path, image).ok());
     EXPECT_TRUE(std::filesystem::exists(save_path));
 
-    EXPECT_FALSE(image_utils::saveImage(save_path, nullptr, tw, th, tc));
-    EXPECT_FALSE(image_utils::saveImage(save_path, test_data.data(), 0, th, tc));
-    EXPECT_FALSE(image_utils::saveImage(save_path, test_data.data(), tw, 0, tc));
+    // An image built from unusable arguments is empty, and an empty image is refused with a reason.
+    EXPECT_EQ(saveImage(save_path, Image(nullptr, tw, th, tc)).code, ErrorCode::eInvalidArgument);
+    EXPECT_EQ(saveImage(save_path, Image(test_data.data(), 0, th, tc)).code, ErrorCode::eInvalidArgument);
+    EXPECT_EQ(saveImage(save_path, Image(test_data.data(), tw, 0, tc)).code, ErrorCode::eInvalidArgument);
 }
 
 class ImageFileTest : public TempDirTest {};
@@ -318,7 +316,7 @@ TEST(StbLoaderErrors, MissingFileIsNotFoundAndKeepsMessage) {
     const auto result = loader.loadImage(req);
     EXPECT_FALSE(result.ok());
     EXPECT_EQ(result.status.code, ErrorCode::eFileNotFound);
-    EXPECT_FALSE(loader.getLastError().empty());
+    EXPECT_FALSE(result.status.message.empty());
 }
 
 TEST(StbLoaderErrors, GarbageFileIsParseError) {
@@ -397,10 +395,10 @@ TEST(ImageChannels, InvalidRequestsLeaveImageUnchanged) {
 TEST(ImageChannels, LoadWithDesiredChannelsMatchesLoadThenConvert) {
     const std::string path = getTestdataPath("textures/sample.png");
     Image direct;
-    ASSERT_TRUE(direct.loadFromFile(path, false, 4));
+    ASSERT_TRUE(loadInto(loadImage(path, ImageLoadOptions{false, 4}), direct));
     EXPECT_EQ(direct.getChannels(), 4);
     Image converted;
-    ASSERT_TRUE(converted.loadFromFile(path, false));
+    ASSERT_TRUE(loadInto(loadImage(path, ImageLoadOptions{false, 0}), converted));
     ASSERT_TRUE(converted.convertChannels(4));
     ASSERT_EQ(direct.getWidth(), converted.getWidth());
     const std::size_t bytes =
@@ -408,7 +406,7 @@ TEST(ImageChannels, LoadWithDesiredChannelsMatchesLoadThenConvert) {
     EXPECT_EQ(std::memcmp(direct.getData(), converted.getData(), bytes), 0);
 
     Image bad;
-    EXPECT_FALSE(bad.loadFromFile(path, false, 5));
+    EXPECT_FALSE(loadInto(loadImage(path, ImageLoadOptions{false, 5}), bad));
 }
 
 TEST(ImageBounds, RawConstructorWithNullDataStaysEmpty) {
@@ -421,7 +419,7 @@ TEST(ImageBounds, RawConstructorWithNullDataStaysEmpty) {
 TEST_F(ImageFileTest, ImageSaveRejectsUnknownFormat) {
     const std::vector<std::uint8_t> px(4 * 4 * 3, 128);
     Image img(px.data(), 4, 4, 3);
-    EXPECT_FALSE(img.saveToFile((dir_ / "out.xyz").string(), "xyz"));
+    EXPECT_FALSE(saveImage((dir_ / "out.xyz").string(), img, *imageFormatFromName("xyz")).ok());
     EXPECT_FALSE(fs::exists(dir_ / "out.xyz"));
 }
 
@@ -429,8 +427,8 @@ TEST(Concurrency, ImageLoadsWithDifferentFlipFlagsDoNotInterfere) {
     const std::string path = getTestdataPath("textures/sample.png");
     Image upright;
     Image flipped;
-    ASSERT_TRUE(upright.loadFromFile(path, false));
-    ASSERT_TRUE(flipped.loadFromFile(path, true));
+    ASSERT_TRUE(loadInto(loadImage(path, ImageLoadOptions{false, 0}), upright));
+    ASSERT_TRUE(loadInto(loadImage(path, ImageLoadOptions{true, 0}), flipped));
     ASSERT_NE(upright.getHeight(), 1);  // a one-row image would not show a flip
     const std::size_t bytes = static_cast<std::size_t>(upright.getWidth())
                               * static_cast<std::size_t>(upright.getHeight())
@@ -446,7 +444,7 @@ TEST(Concurrency, ImageLoadsWithDifferentFlipFlagsDoNotInterfere) {
             const bool flip = (t % 2) == 1;
             for (int i = 0; i < 25; ++i) {
                 Image img;
-                if (!img.loadFromFile(path, flip)) {
+                if (!loadInto(loadImage(path, ImageLoadOptions{flip, 0}), img)) {
                     ++failures;
                     continue;
                 }
@@ -475,18 +473,18 @@ TEST_F(ImageFormatTest, DocumentedFormatsRoundTripThroughTheirWriters) {
     for (const char* format : {"png", "bmp", "tga"}) {
         Image writable = original;
         const std::string file = path(std::string("img.") + format);
-        ASSERT_TRUE(writable.saveToFile(file, format)) << format;
+        ASSERT_TRUE(saveImage(file, writable, *imageFormatFromName(format)).ok()) << format;
         Image back;
-        ASSERT_TRUE(back.loadFromFile(file, false)) << format;
+        ASSERT_TRUE(loadInto(loadImage(file, ImageLoadOptions{false, 0}), back)) << format;
         ASSERT_EQ(back.getWidth(), 8) << format;
         ASSERT_EQ(back.getHeight(), 8) << format;
         ASSERT_EQ(back.getChannels(), 3) << format;
         EXPECT_EQ(std::vector<std::uint8_t>(back.getData(), back.getData() + pixels.size()), pixels) << format;
     }
     Image jpeg_source = original;
-    ASSERT_TRUE(jpeg_source.saveToFile(path("img.jpg"), "jpg"));
+    ASSERT_TRUE(saveImage(path("img.jpg"), jpeg_source, ImageFormat::eJpg).ok());
     Image jpeg;
-    ASSERT_TRUE(jpeg.loadFromFile(path("img.jpg"), false));
+    ASSERT_TRUE(loadInto(loadImage(path("img.jpg"), ImageLoadOptions{false, 0}), jpeg));
     EXPECT_EQ(jpeg.getWidth(), 8);
     EXPECT_EQ(jpeg.getChannels(), 3);
 }
@@ -495,7 +493,7 @@ TEST_F(ImageFormatTest, RadianceHdrDecodes) {
     // 1x1 pixel, flat (non-RLE) RGBE: the HDR header then one 4-byte pixel.
     const std::string hdr = "#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 1 +X 1\n" + std::string("\x80\x80\x80\x81", 4);
     Image image;
-    EXPECT_TRUE(image.loadFromFile(write("pixel.hdr", hdr), false));
+    EXPECT_TRUE(loadInto(loadImage(write("pixel.hdr", hdr), ImageLoadOptions{false, 0}), image));
     EXPECT_EQ(image.getWidth(), 1);
 }
 
@@ -508,12 +506,12 @@ TEST_F(ImageFormatTest, UndocumentedFormatsAreRefusedEvenWhenTheyAreValid) {
     for (const auto& [name, bytes] :
          std::vector<std::pair<std::string, std::string>>{{"a.gif", gif}, {"a.ppm", ppm}, {"a.pnm", ppm}}) {
         Image image;
-        EXPECT_FALSE(image.loadFromFile(write(name, bytes), false)) << name;
+        EXPECT_FALSE(loadInto(loadImage(write(name, bytes), ImageLoadOptions{false, 0}), image)) << name;
         EXPECT_TRUE(image.isEmpty()) << name;
     }
-    EXPECT_FALSE(StbImageLoader::isExtensionSupported("x.gif"));
-    EXPECT_FALSE(StbImageLoader::isExtensionSupported("x.psd"));
-    EXPECT_TRUE(StbImageLoader::isExtensionSupported("X.PNG"));
+    EXPECT_FALSE(isSupportedImagePath("x.gif"));
+    EXPECT_FALSE(isSupportedImagePath("x.psd"));
+    EXPECT_TRUE(isSupportedImagePath("X.PNG"));
 }
 
 TEST_F(ImageFormatTest, SideLengthIsCapped) {
@@ -521,20 +519,20 @@ TEST_F(ImageFormatTest, SideLengthIsCapped) {
     const std::vector<std::uint8_t> row(16385, 100);
     Image inside(row.data(), 16384, 1, 1);
     Image outside(row.data(), 16385, 1, 1);
-    ASSERT_TRUE(inside.saveToFile(path("inside.png"), "png"));
-    ASSERT_TRUE(outside.saveToFile(path("outside.png"), "png"));
+    ASSERT_TRUE(saveImage(path("inside.png"), inside, ImageFormat::ePng).ok());
+    ASSERT_TRUE(saveImage(path("outside.png"), outside, ImageFormat::ePng).ok());
     Image loaded;
-    EXPECT_TRUE(loaded.loadFromFile(path("inside.png"), false));
+    EXPECT_TRUE(loadInto(loadImage(path("inside.png"), ImageLoadOptions{false, 0}), loaded));
     EXPECT_EQ(loaded.getWidth(), 16384);
     Image refused;
-    EXPECT_FALSE(refused.loadFromFile(path("outside.png"), false));
+    EXPECT_FALSE(loadInto(loadImage(path("outside.png"), ImageLoadOptions{false, 0}), refused));
     EXPECT_TRUE(refused.isEmpty());
 }
 
 TEST_F(ImageFormatTest, TruncatedAndCorruptFilesFailCleanly) {
     std::vector<std::uint8_t> pixels(32 * 32 * 4, 77);
     Image source(pixels.data(), 32, 32, 4);
-    ASSERT_TRUE(source.saveToFile(path("good.png"), "png"));
+    ASSERT_TRUE(saveImage(path("good.png"), source, ImageFormat::ePng).ok());
     std::ifstream in(path("good.png"), std::ios::binary);
     const std::string bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
     ASSERT_GT(bytes.size(), 100U);
@@ -542,7 +540,7 @@ TEST_F(ImageFormatTest, TruncatedAndCorruptFilesFailCleanly) {
     for (std::size_t cut :
          {std::size_t{0}, std::size_t{1}, std::size_t{8}, std::size_t{20}, bytes.size() / 2, bytes.size() - 1}) {
         Image image;
-        const bool ok = image.loadFromFile(write("cut.png", bytes.substr(0, cut)), false);
+        const bool ok = loadInto(loadImage(write("cut.png", bytes.substr(0, cut)), ImageLoadOptions{false, 0}), image);
         if (!ok) {
             EXPECT_TRUE(image.isEmpty()) << "cut at " << cut;
         }
@@ -550,6 +548,7 @@ TEST_F(ImageFormatTest, TruncatedAndCorruptFilesFailCleanly) {
     std::string corrupt = bytes;
     corrupt[corrupt.size() / 2] = static_cast<char>(corrupt[corrupt.size() / 2] ^ 0xFF);
     Image image;
-    (void)image.loadFromFile(write("corrupt.png", corrupt), false);  // either outcome is fine, it must simply return
+    (void)loadInto(loadImage(write("corrupt.png", corrupt), ImageLoadOptions{false, 0}),
+                   image);  // either outcome is fine, it must simply return
     SUCCEED();
 }

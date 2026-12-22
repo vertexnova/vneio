@@ -14,6 +14,7 @@
  */
 
 #include "vertexnova/io/volume/gzip_flat_volume_loader.h"
+#include "gzip_flat_volume_reader.h"
 #include "vertexnova/io/common/paths.h"
 
 #include "vertexnova/io/common/binary_io.h"
@@ -184,7 +185,7 @@ CREATE_VNE_LOGGER_CATEGORY("vne.io.image.gzip_flat_volume_loader")
 
 namespace vne::io::volume {
 
-bool GzipFlatVolumeLoader::parseLayoutHint(const std::string& hint_format, FlatVolumeLayout& out_layout) {
+bool GzipFlatVolumeReader::parseLayoutHint(const std::string& hint_format, FlatVolumeLayout& out_layout) {
     if (hint_format.empty()) {
         return false;
     }
@@ -205,46 +206,11 @@ bool GzipFlatVolumeLoader::parseLayoutHint(const std::string& hint_format, FlatV
     return parseDimensions(dims, out_layout);
 }
 
-bool GzipFlatVolumeLoader::isExtensionSupported(const std::string& path) const {
+bool GzipFlatVolumeReader::isExtensionSupported(const std::string& path) const {
     return isGzipFlatPath(path);
 }
 
-bool GzipFlatVolumeLoader::canLoad(const vne::io::LoadRequest& request) const {
-    if (request.asset_type != vne::io::AssetType::eVolume) {
-        return false;
-    }
-    if (!request.hint_format.empty() && request.hint_format != "bin-gz" && request.hint_format != "gzip-flat"
-        && request.hint_format.find('x') == std::string::npos) {
-        return false;
-    }
-    return isExtensionSupported(request.uri);
-}
-
-vne::io::LoadResult<Volume> GzipFlatVolumeLoader::loadVolume(const vne::io::LoadRequest& request) {
-    vne::io::LoadResult<Volume> result;
-    bool is_loaded = false;
-    if (!request.hint_format.empty() && request.hint_format != "bin-gz" && request.hint_format != "gzip-flat") {
-        FlatVolumeLayout layout;
-        if (!parseLayoutHint(request.hint_format, layout)) {
-            result.status = vne::io::Status::make(vne::io::ErrorCode::eInvalidArgument,
-                                                  "hint_format must be WxHxD or uint8:WxHxD for gzip flat volumes",
-                                                  request.uri,
-                                                  "GzipFlatVolumeLoader");
-            return result;
-        }
-        is_loaded = load(request.uri, layout, result.value);
-    } else {
-        is_loaded = load(request.uri, result.value);
-    }
-    result.status = is_loaded ? vne::io::Status::okStatus()
-                              : vne::io::Status::make(vne::io::failureCode(last_error_code_),
-                                                      getLastError(),
-                                                      request.uri,
-                                                      "GzipFlatVolumeLoader");
-    return result;
-}
-
-bool GzipFlatVolumeLoader::detectLayout(const std::string& path, FlatVolumeLayout& out_layout) const {
+bool GzipFlatVolumeReader::detectLayout(const std::string& path, FlatVolumeLayout& out_layout) const {
     if (!isExtensionSupported(path)) {
         return false;
     }
@@ -296,7 +262,7 @@ bool GzipFlatVolumeLoader::detectLayout(const std::string& path, FlatVolumeLayou
     return false;
 }
 
-bool GzipFlatVolumeLoader::load(const std::string& path, Volume& out_volume) {
+bool GzipFlatVolumeReader::load(const std::string& path, Volume& out_volume) {
     FlatVolumeLayout layout;
     if (!detectLayout(path, layout)) {
         out_volume = Volume{};
@@ -310,7 +276,7 @@ bool GzipFlatVolumeLoader::load(const std::string& path, Volume& out_volume) {
     return load(path, layout, out_volume);
 }
 
-bool GzipFlatVolumeLoader::load(const std::string& path, const FlatVolumeLayout& layout, Volume& out_volume) {
+bool GzipFlatVolumeReader::load(const std::string& path, const FlatVolumeLayout& layout, Volume& out_volume) {
     last_error_.clear();
     last_error_code_ = vne::io::ErrorCode::eOk;
     out_volume = Volume{};
@@ -329,7 +295,7 @@ bool GzipFlatVolumeLoader::load(const std::string& path, const FlatVolumeLayout&
     }
 }
 
-bool GzipFlatVolumeLoader::loadImpl(const std::string& path, const FlatVolumeLayout& layout, Volume& out_volume) {
+bool GzipFlatVolumeReader::loadImpl(const std::string& path, const FlatVolumeLayout& layout, Volume& out_volume) {
     if (!isExtensionSupported(path)) {
         return fail(vne::io::ErrorCode::eUnsupportedFormat,
                     "GzipFlatVolumeLoader: expected .bin-gz (gzip-wrapped dense grid; bare .gz is ambiguous)");
@@ -388,11 +354,51 @@ bool GzipFlatVolumeLoader::loadImpl(const std::string& path, const FlatVolumeLay
     return true;
 }
 
-bool GzipFlatVolumeLoader::fail(vne::io::ErrorCode code, std::string message) {
+bool GzipFlatVolumeReader::fail(vne::io::ErrorCode code, std::string message) {
     last_error_ = std::move(message);
     last_error_code_ = code;
     VNE_LOG_DEBUG << last_error_;
     return false;
+}
+
+vne::io::Result<Volume> loadGzipFlatVolume(const std::string& path) {
+    GzipFlatVolumeReader reader;
+    Volume value;
+    if (!reader.load(path, value)) {
+        return vne::io::Result<Volume>::failure(vne::io::Status::make(vne::io::failureCode(reader.getLastErrorCode()),
+                                                                      reader.getLastError(),
+                                                                      path,
+                                                                      "GzipFlatVolumeLoader"));
+    }
+    return vne::io::Result<Volume>::success(std::move(value));
+}
+
+vne::io::Result<Volume> loadGzipFlatVolume(const std::string& path, const FlatVolumeLayout& layout) {
+    GzipFlatVolumeReader reader;
+    Volume value;
+    if (!reader.load(path, layout, value)) {
+        return vne::io::Result<Volume>::failure(vne::io::Status::make(vne::io::failureCode(reader.getLastErrorCode()),
+                                                                      reader.getLastError(),
+                                                                      path,
+                                                                      "GzipFlatVolumeLoader"));
+    }
+    return vne::io::Result<Volume>::success(std::move(value));
+}
+
+vne::io::Result<FlatVolumeLayout> detectFlatLayout(const std::string& path, FlatVolumeLayout layout) {
+    const GzipFlatVolumeReader reader;
+    if (!reader.detectLayout(path, layout)) {
+        return vne::io::Result<FlatVolumeLayout>::failure(
+            vne::io::Status::make(vne::io::ErrorCode::eInvalidDimensions,
+                                  "cannot determine the dimensions of the gzip dense grid",
+                                  path,
+                                  "GzipFlatVolumeLoader"));
+    }
+    return vne::io::Result<FlatVolumeLayout>::success(std::move(layout));
+}
+
+bool parseFlatLayoutHint(const std::string& hint, FlatVolumeLayout& layout) {
+    return GzipFlatVolumeReader::parseLayoutHint(hint, layout);
 }
 
 }  // namespace vne::io::volume

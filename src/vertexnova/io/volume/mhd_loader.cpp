@@ -14,6 +14,7 @@
  */
 
 #include "vertexnova/io/volume/mhd_loader.h"
+#include "mhd_reader.h"
 #include "vertexnova/io/common/paths.h"
 #include "vertexnova/io/common/binary_io.h"
 #include "vertexnova/io/common/compression.h"
@@ -216,37 +217,19 @@ vne::io::volume::VolumePixelType parseElementType(const std::string& t) {
 
 namespace vne::io::volume {
 
-bool MhdLoader::canLoad(const vne::io::LoadRequest& request) const {
-    if (request.asset_type != vne::io::AssetType::eVolume) {
-        return false;
-    }
-    return isExtensionSupported(request.uri);
-}
-
-vne::io::LoadResult<vne::io::volume::Volume> MhdLoader::loadVolume(const vne::io::LoadRequest& request) {
-    vne::io::LoadResult<vne::io::volume::Volume> result;
-    if (!load(request.uri, result.value)) {
-        result.status =
-            vne::io::Status::make(vne::io::failureCode(last_error_code_), getLastError(), request.uri, "MhdLoader");
-        return result;
-    }
-    result.status = vne::io::Status::okStatus();
-    return result;
-}
-
-bool MhdLoader::isExtensionSupported(const std::string& path) const {
+bool MhdReader::isExtensionSupported(const std::string& path) const {
     const std::string ext = vne::io::extensionLower(path);
     return ext == ".mhd" || ext == ".mha";
 }
 
-bool MhdLoader::fail(vne::io::ErrorCode code, std::string message) {
+bool MhdReader::fail(vne::io::ErrorCode code, std::string message) {
     last_error_ = std::move(message);
     last_error_code_ = code;
     VNE_LOG_DEBUG << last_error_;
     return false;
 }
 
-bool MhdLoader::load(const std::string& path, Volume& out_volume) {
+bool MhdReader::load(const std::string& path, Volume& out_volume) {
     last_error_.clear();
     last_error_code_ = vne::io::ErrorCode::eOk;
     out_volume = Volume{};
@@ -262,7 +245,7 @@ bool MhdLoader::load(const std::string& path, Volume& out_volume) {
     }
 }
 
-bool MhdLoader::loadImpl(const std::string& path, Volume& out_volume) {
+bool MhdReader::loadImpl(const std::string& path, Volume& out_volume) {
     using vne::io::ErrorCode;
 
     std::ifstream f(path, std::ios::binary);
@@ -567,6 +550,22 @@ bool MhdLoader::loadImpl(const std::string& path, Volume& out_volume) {
                   << "x" << out_volume.dims[2] << " data=\"" << data_path << "\""
                   << (is_compressed ? " (compressed)" : "");
     return true;
+}
+
+bool isMhdPath(const std::string& path) {
+    return MhdReader().isExtensionSupported(path);
+}
+
+vne::io::Result<Volume> loadMhd(const std::string& path) {
+    MhdReader reader;
+    Volume value;
+    if (!reader.load(path, value)) {
+        return vne::io::Result<Volume>::failure(vne::io::Status::make(vne::io::failureCode(reader.getLastErrorCode()),
+                                                                      reader.getLastError(),
+                                                                      path,
+                                                                      "MhdLoader"));
+    }
+    return vne::io::Result<Volume>::success(std::move(value));
 }
 
 }  // namespace vne::io::volume

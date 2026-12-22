@@ -14,6 +14,7 @@
  */
 
 #include "vertexnova/io/volume/nrrd_loader.h"
+#include "nrrd_reader.h"
 #include "vertexnova/io/common/paths.h"
 #include "vertexnova/io/common/referenced_path.h"
 #include "vertexnova/io/common/safe_size.h"
@@ -87,30 +88,12 @@ constexpr float kIdentityDirection3x3[kDirMatElems] = {
 
 namespace vne::io::volume {
 
-bool NrrdLoader::canLoad(const vne::io::LoadRequest& request) const {
-    if (request.asset_type != vne::io::AssetType::eVolume) {
-        return false;
-    }
-    return isExtensionSupported(request.uri);
-}
-
-vne::io::LoadResult<vne::io::volume::Volume> NrrdLoader::loadVolume(const vne::io::LoadRequest& request) {
-    vne::io::LoadResult<vne::io::volume::Volume> result;
-    if (!load(request.uri, result.value)) {
-        result.status =
-            vne::io::Status::make(vne::io::failureCode(last_error_code_), getLastError(), request.uri, "NrrdLoader");
-        return result;
-    }
-    result.status = vne::io::Status::okStatus();
-    return result;
-}
-
-bool NrrdLoader::isExtensionSupported(const std::string& path) const {
+bool NrrdReader::isExtensionSupported(const std::string& path) const {
     const std::string ext = vne::io::extensionLower(path);
     return ext == ".nrrd" || ext == ".nhdr";
 }
 
-bool NrrdLoader::precheck(const std::string& path) {
+bool NrrdReader::precheck(const std::string& path) {
     using vne::io::ErrorCode;
     auto fail = [this](ErrorCode code, std::string message) {
         last_error_ = std::move(message);
@@ -169,7 +152,7 @@ bool NrrdLoader::precheck(const std::string& path) {
     return true;
 }
 
-bool NrrdLoader::load(const std::string& path, Volume& out_volume) {
+bool NrrdReader::load(const std::string& path, Volume& out_volume) {
     last_error_.clear();
     last_error_code_ = vne::io::ErrorCode::eOk;
     out_volume = Volume{};
@@ -202,7 +185,7 @@ bool NrrdLoader::load(const std::string& path, Volume& out_volume) {
     }
 }
 
-bool NrrdLoader::loadImpl(const std::string& path, Volume& out_volume) {
+bool NrrdReader::loadImpl(const std::string& path, Volume& out_volume) {
     NrrdPtr nin_owner(nrrdNew());
     if (!nin_owner) {
         last_error_ = "NrrdLoader: failed to create Nrrd struct";
@@ -395,6 +378,22 @@ bool NrrdLoader::loadImpl(const std::string& path, Volume& out_volume) {
                   << ")";
 
     return true;
+}
+
+bool isNrrdPath(const std::string& path) {
+    return NrrdReader().isExtensionSupported(path);
+}
+
+vne::io::Result<Volume> loadNrrd(const std::string& path) {
+    NrrdReader reader;
+    Volume value;
+    if (!reader.load(path, value)) {
+        return vne::io::Result<Volume>::failure(vne::io::Status::make(vne::io::failureCode(reader.getLastErrorCode()),
+                                                                      reader.getLastError(),
+                                                                      path,
+                                                                      "NrrdLoader"));
+    }
+    return vne::io::Result<Volume>::success(std::move(value));
 }
 
 }  // namespace vne::io::volume

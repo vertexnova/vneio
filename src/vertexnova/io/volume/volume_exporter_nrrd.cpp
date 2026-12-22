@@ -71,10 +71,10 @@ std::string dirname(const std::string& p) {
 
 namespace vne::io::volume {
 
-bool exportNrrd(const std::string& nrrd_or_nhdr_path,
-                const Volume& vol,
-                const NrrdExportOptions& opts,
-                std::string* out_error) {
+static bool exportNrrdImpl(const std::string& nrrd_or_nhdr_path,
+                           const Volume& vol,
+                           const NrrdExportOptions& opts,
+                           std::string* out_error) {
     if (vol.isEmpty()) {
         setError(out_error, "exportNrrd: volume is empty");
         VNE_LOG_DEBUG << "exportNrrd: volume is empty (path=\"" << nrrd_or_nhdr_path << "\")";
@@ -183,6 +183,32 @@ bool exportNrrd(const std::string& nrrd_or_nhdr_path,
     }
     VNE_LOG_DEBUG << "exportNrrd: finished \"" << nrrd_or_nhdr_path << "\" (attached raw)";
     return true;
+}
+
+namespace {
+
+/** Maps the reason a volume cannot be exported to an error code. */
+vne::io::ErrorCode volumeExportFailureCode(const Volume& vol) {
+    if (vol.isEmpty() || vol.components != 1) {
+        return vne::io::ErrorCode::eInvalidArgument;
+    }
+    if (vol.pixel_type == VolumePixelType::eUnknown) {
+        return vne::io::ErrorCode::eInvalidPixelType;
+    }
+    return vne::io::ErrorCode::eFileWriteFailed;
+}
+
+}  // namespace
+
+vne::io::Status exportNrrd(const std::string& path, const Volume& vol, const NrrdExportOptions& opts) {
+    std::string error;
+    if (exportNrrdImpl(path, vol, opts, &error)) {
+        return vne::io::Status::okStatus();
+    }
+    return vne::io::Status::make(volumeExportFailureCode(vol),
+                                 error.empty() ? "export failed" : std::move(error),
+                                 path,
+                                 "NrrdExporter");
 }
 
 }  // namespace vne::io::volume

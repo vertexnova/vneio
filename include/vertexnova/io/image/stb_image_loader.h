@@ -27,28 +27,13 @@ namespace vne::io::image {
  * @class StbImageLoader
  * @brief Loader for 2D images using stb_image (implements IImageLoader).
  *
- * @warning Not thread-safe: a loader instance keeps its last error, so one instance must not be used from two threads
- *       at once. Separate instances may load concurrently (stb's flip flag is thread-local).
+ * Stateless, so one instance may be used from several threads. Images are loaded without a vertical flip; call
+ * vne::io::image::loadImage() directly for other options.
  */
-class VNEIO_API StbImageLoader : public IImageLoader {
+class VNEIO_API StbImageLoader final : public IImageLoader {
    public:
-    StbImageLoader() = default;
-
     [[nodiscard]] bool canLoad(const vne::io::LoadRequest& request) const override;
     [[nodiscard]] vne::io::LoadResult<Image> loadImage(const vne::io::LoadRequest& request) override;
-
-    /**
-     * @brief Check if the given path has a supported image extension.
-     * @param path File path or filename.
-     * @return true if the extension is supported.
-     */
-    [[nodiscard]] static bool isExtensionSupported(const std::string& path);
-
-    /** @brief Message of the last failed load (empty after a success). */
-    [[nodiscard]] const std::string& getLastError() const noexcept { return last_error_; }
-
-   private:
-    std::string last_error_;
 };
 
 }  // namespace vne::io::image
