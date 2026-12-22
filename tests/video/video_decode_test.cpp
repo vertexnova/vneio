@@ -36,9 +36,9 @@
 #include <gtest/gtest.h>
 
 using namespace vne::io::video;
-using vne::io::test::getTestdataPath;
 using vne::io::image::ImageLoadOptions;
 using vne::io::image::loadImage;
+using vne::io::test::getTestdataPath;
 using vne::io::test::loadInto;
 using Clock = std::chrono::steady_clock;
 namespace fs = std::filesystem;

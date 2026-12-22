@@ -94,8 +94,7 @@ struct VNEIO_API Status {
      *
      * The code is set first; the message, path and subsystem are added only if there is memory for them.
      */
-    [[nodiscard]] static Status createOutOfMemory(const std::string& file_path,
-                                                  const char* subsystem_name) noexcept {
+    [[nodiscard]] static Status createOutOfMemory(const std::string& file_path, const char* subsystem_name) noexcept {
         Status status;
         status.code = ErrorCode::eOutOfMemory;
         try {

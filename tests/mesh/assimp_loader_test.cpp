@@ -352,8 +352,11 @@ TEST_F(AssimpLoaderTest, SupportedPathIsCaseInsensitiveAndRejectsUnknown) {
 // ---- Mesh helpers ----
 
 TEST_F(AssimpLoaderTest, SmoothNormalsOptionAveragesAcrossAFoldOnLoad) {
-    // Two triangles sharing the edge (0,0,0)-(1,0,0), folded 90 degrees: face normals +z and -y.
-    const std::string p = write("fold.obj", "v 0 0 0\nv 1 0 0\nv 0 1 0\nv 0 0 -1\nf 1 2 3\nf 2 1 4\n");
+    // Two triangles sharing the edge (0,0,0)-(1,0,0), folded 90 degrees, each with its own face normal (+z, -y).
+    // Distinct normals keep the shared corners apart (identical vertices would be merged and smoothed by Assimp).
+    const std::string p = write("fold.obj",
+                                "v 0 0 0\nv 1 0 0\nv 0 1 0\nv 0 0 -1\nvn 0 0 1\nvn 0 -1 0\n"
+                                "f 1//1 2//1 3//1\nf 2//2 1//2 4//2\n");
     MeshLoadOptions flat;
     flat.calc_normals_if_missing = true;
     flat.gen_tangents = false;
