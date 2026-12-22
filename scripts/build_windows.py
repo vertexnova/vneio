@@ -301,13 +301,15 @@ def main():
     if args.ffmpeg_root:
         # A later -D FFMPEG_ROOT=... overrides --ffmpeg-root, so check the root CMake will actually use.
         effective_root = args.ffmpeg_root
+        root_source = "--ffmpeg-root"
         for arg in config.extra_cmake_args:
             match = re.match(r"-DFFMPEG_ROOT(?::\w+)?=(.*)$", arg)
             if match:
                 effective_root = match.group(1)
+                root_source = "-D FFMPEG_ROOT"
         ffmpeg_root = Path(effective_root).resolve()
         if not (ffmpeg_root / "include" / "libavformat" / "avformat.h").exists():
-            parser.error(f"FFmpeg root {ffmpeg_root}: no include/libavformat/avformat.h there")
+            parser.error(f"FFmpeg root {ffmpeg_root} (from {root_source}): no include/libavformat/avformat.h there")
         # Before the -D entries, so an explicit -D still wins. Asking for the ffmpeg backend makes CMake stop with an
         # error when the install is incomplete, instead of quietly building the null backend.
         config.extra_cmake_args[:0] = [
