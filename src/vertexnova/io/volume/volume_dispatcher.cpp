@@ -131,12 +131,7 @@ bool VolumeDispatcher::load(const std::string& path, Volume& out_volume, const V
 
     switch (route) {
         case VolumeLoadRoute::eDenseGridGzip: {
-            if (detected == VolumeLoadRoute::eSliceStackArchive) {
-                last_error_ = "VolumeLoader: '" + path + "' is tar + slice-stack layout, not a .bin-gz dense grid";
-                last_error_code_ = vne::io::ErrorCode::eInvalidArgument;
-                VNE_LOG_DEBUG << last_error_;
-                return false;
-            }
+            // route == detected here: a hint that disagrees with the path was refused above.
             GzipFlatVolumeReader loader;
             FlatVolumeLayout layout = hints.flat;
             if (layout.width <= 0 || layout.height <= 0 || layout.depth <= 0) {
@@ -153,12 +148,6 @@ bool VolumeDispatcher::load(const std::string& path, Volume& out_volume, const V
             return true;
         }
         case VolumeLoadRoute::eSliceStackArchive: {
-            if (detected == VolumeLoadRoute::eDenseGridGzip) {
-                last_error_ = "VolumeLoader: '" + path + "' is a .bin-gz dense grid, not tar + slice-stack layout";
-                last_error_code_ = vne::io::ErrorCode::eInvalidArgument;
-                VNE_LOG_DEBUG << last_error_;
-                return false;
-            }
             TarSliceVolumeReader loader;
             TarSliceVolumeLayout layout = hints.tar_slice;
             const bool has_partial_hints =
