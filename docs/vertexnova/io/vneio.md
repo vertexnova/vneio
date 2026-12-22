@@ -8,7 +8,7 @@ The **VertexNova I/O** library (`vneio`) provides modular asset loading and expo
 
 - **Component-modular** - Mesh, Image (with Volume), Font and Video are independently buildable (`VNEIO_BUILD_MESH`, `VNEIO_BUILD_IMAGE`, `VNEIO_BUILD_FONT`, `VNEIO_BUILD_VIDEO`). Link only what you need via `vne::io::mesh`, `vne::io::image`, `vne::io::font`, `vne::io::video`, or the aggregate `vne::io`. The volume code is part of the image library.
 - **Free functions first** - Loading is a plain function call that returns a value: `loadImage`, `loadMesh`, `loadVolume`, `loadMsdfAtlas`, `generateSdfAtlas`. Nothing needs to be constructed or registered, and the functions keep no state, so they are safe to call from several threads.
-- **Stable error model** - Every load returns a `Result<T>` (`LoadResult<T>` through `AssetIO`) carrying a `Status` with a stable `ErrorCode` enum, message, file path, and subsystem string. No exception leaves the library.
+- **Stable error model** - Every load returns a `Result<T>` (`LoadResult<T>` through `AssetIO`) carrying a `Status` with a stable `ErrorCode` enum, message, file path, and subsystem string. Decode failures, including allocation failures inside the format readers, are reported through the `Result<T>`; one exception: `loadVolume()` can propagate `std::bad_alloc` raised while classifying the path, before a reader runs.
 - **Optional registry** - `AssetIO` is a thin registry for applications that route requests by asset type and extension. Register `StbImageLoader`, `AssimpLoader` and `VolumeFileLoader` once, then call `loadImage` / `loadMesh` / `loadVolume` with a `LoadRequest`. The registry tries the registered loaders whose `canLoad` accepts the request, in registration order, and returns the first success. Font and video are outside the registry.
 - **Options at construction** - Loader-specific options (e.g. `MeshLoadOptions`) are given to the adapter when it is built, which keeps `LoadRequest` format-agnostic.
 
@@ -20,7 +20,7 @@ The **VertexNova I/O** library (`vneio`) provides modular asset loading and expo
 |---------|-------------|
 | C++ Application | Your renderer, viewer, tool, or pipeline: calls the free functions (`loadMesh`, `loadImage`, `loadVolume`, ...) or the `AssetIO` registry. |
 | vneio | This library: free-function loaders, `AssetIO` adapters, data structs, exporters, font atlas loading and baking, and video frame sources. |
-| Assimp | Third-party 3D model import library; consumed by `AssimpLoader`. The vendored build enables OBJ, STL and PLY (USD optional); other importers need different Assimp flags. |
+| Assimp | Third-party 3D model import library; consumed by `AssimpLoader`. The vendored build enables OBJ, STL, PLY and glTF / GLB (USD optional); other importers need different Assimp flags. |
 | stb_image, stb_truetype | Vendored single-header libraries: image decode/encode for `StbImageLoader` and `Image` (PNG, JPG, BMP, TGA, HDR), and TTF rasterising for `generateSdfAtlas`. |
 | RapidJSON | Vendored; parses the msdf-atlas-gen JSON in `loadMsdfAtlas`. |
 | FFmpeg / AVFoundation | Video backends for `IVideoSource` (one per build, chosen by CMake). FFmpeg is optional. |
@@ -161,7 +161,7 @@ Helpers: `readVoxelAt<T>(linear_index)` (bounds-checked `memcpy`; returns a zero
 
 #### Loading
 
-- **`loadVolume(path, VolumeLoadHints)`** in `volume_file_loader.h` picks the format from the path and returns `Result<Volume>`: NRRD (`.nrrd`, `.nhdr`), MetaImage (`.mhd`, `.mha`), `.tar` / `.tar.gz` / `.tgz` slice stacks and `.bin-gz` dense grids. `VolumeLoadHints` forces a route and supplies the layout that tar and flat files cannot describe themselves (`TarSliceVolumeLayout`, `FlatVolumeLayout`).
+- **`loadVolume(path, VolumeLoadHints)`** in `volume_file_loader.h` picks the format from the path and returns `Result<Volume>`: NRRD (`.nrrd`, `.nhdr`), MetaImage (`.mhd`, `.mha`), `.tar` / `.tar.gz` / `.tgz` slice stacks and `.bin-gz` dense grids. `VolumeLoadHints` supplies the layout that tar and flat files cannot describe themselves (`TarSliceVolumeLayout`, `FlatVolumeLayout`). A forced route (`VolumeLoadHints::format`) must match the route classified from the path; a mismatch, such as a slice-stack hint on a `.bin-gz` path, returns `eInvalidArgument`.
 - **One function per format**, for callers that already know the format: `loadNrrd(path)` / `isNrrdPath` (Teem NrrdIO, including gzip-encoded data), `loadMhd(path)` / `isMhdPath` (MetaImage header plus its paired raw file, or a `.mha`), `loadTarSliceVolume(path[, layout])` with `detectTarSliceLayout`, and `loadGzipFlatVolume(path[, layout])` with `detectFlatLayout` and `parseFlatLayoutHint`.
 - **`volume_format.h`** classifies a path without opening it: `parseVolumePath` -> `VolumePathDescriptor` (compression, archive, layout, semantic format), `volumeLoadRouteFromPath` -> `VolumeLoadRoute`, `describeVolumePath`, `volumeLoadRouteName`.
 - **`VolumeFileLoader`** is the `IVolumeLoader` adapter. `canLoad` accepts `AssetType::eVolume` requests whose path maps to a known route; `LoadRequest::hint_format` can be `tar`, `tar.gz`, `tgz`, `tar-slice`, `bin-gz`, `gzip-flat` or a flat-layout string understood by `parseFlatLayoutHint`.
@@ -199,7 +199,7 @@ io.registerMeshLoader(std::make_unique<vne::io::mesh::AssimpLoader>(opts));
 | `generate_barycentrics` | false | Compute barycentric coordinates per vertex (see `VertexAttributes::barycentric`). |
 | `smooth_normals_max_angle_deg` | 0 | Crease angle for smoothing on load (0 = off). |
 
-**Supported formats** - The **default vendored Assimp** build in vneio sets `ASSIMP_BUILD_ALL_IMPORTERS_BY_DEFAULT=OFF` and enables **OBJ, STL, and PLY**, plus USD (`.usd`, `.usda`, `.usdc`, `.usdz`) when `VNEIO_BUILD_USD` is ON. FBX, glTF 2.0, Collada, and other Assimp importers are available from upstream but require changing Assimp CMake flags or using a different Assimp build; `isSupportedMeshPath` reports what the linked Assimp accepts.
+**Supported formats** - The **default vendored Assimp** build in vneio sets `ASSIMP_BUILD_ALL_IMPORTERS_BY_DEFAULT=OFF` and enables **OBJ, STL, PLY and glTF 2.0 (`.gltf`, `.glb`)**, plus USD (`.usd`, `.usda`, `.usdc`, `.usdz`) when `VNEIO_BUILD_USD` is ON. FBX, Collada, and other Assimp importers are available from upstream but require changing Assimp CMake flags or using a different Assimp build; `isSupportedMeshPath` reports what the linked Assimp accepts.
 
 #### Export and helpers
 
@@ -356,8 +356,11 @@ if (atlas.ok()) {
 
 auto video = vne::io::video::createVideoSource();
 if (video->openFile("clip.mp4")) {
-    if (auto frame = video->pollFrame()) {   // call once per frame; never blocks
-        // frame->width, frame->height, frame->rgba, frame->timestamp_s
+    while (app_is_running && video->isOpen()) {   // the application's frame loop
+        if (auto frame = video->pollFrame()) {    // never blocks; empty until a frame is due
+            // frame->width, frame->height, frame->rgba, frame->timestamp_s
+        }
+        renderFrame();
     }
 }
 ```

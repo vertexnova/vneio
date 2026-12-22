@@ -10,7 +10,7 @@
                 <mxCell id="vne" value="vneio&#10;Mesh / Image / Volume / Font / Video I/O" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#2E1A07;strokeColor=#E8622A;strokeWidth=3;fontStyle=1;fontSize=14;fontColor=#EBEBF0;" parent="1" vertex="1">
                     <mxGeometry x="440" y="300" width="320" height="120" as="geometry"/>
                 </mxCell>
-                <mxCell id="assimp" value="Assimp&#10;3D model import&#10;(OBJ / STL / PLY, USD)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#2C2C2E;strokeColor=#48484A;strokeWidth=2;fontSize=11;fontColor=#EBEBF0;" parent="1" vertex="1">
+                <mxCell id="assimp" value="Assimp&#10;3D model import&#10;(OBJ / STL / PLY / glTF / GLB, USD)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#2C2C2E;strokeColor=#48484A;strokeWidth=2;fontSize=11;fontColor=#EBEBF0;" parent="1" vertex="1">
                     <mxGeometry x="40" y="560" width="170" height="70" as="geometry"/>
                 </mxCell>
                 <mxCell id="stb" value="stb_image&#10;PNG / JPG / BMP / TGA / HDR" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#2C2C2E;strokeColor=#48484A;strokeWidth=2;fontSize=11;fontColor=#EBEBF0;" parent="1" vertex="1">

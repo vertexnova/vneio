@@ -49,7 +49,7 @@
           <mxGeometry relative="1" as="geometry"/>
         </mxCell>
 
-        <mxCell id="runtime_pipeline_e2l" value="first accepting loader, in registration order" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontSize=10;fontColor=#AEAEB2;labelBackgroundColor=#2C2C2E;" parent="runtime_pipeline_e2" connectable="0" vertex="1">
+        <mxCell id="runtime_pipeline_e2l" value="tries accepting loaders in registration order; first success wins" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontSize=10;fontColor=#AEAEB2;labelBackgroundColor=#2C2C2E;" parent="runtime_pipeline_e2" connectable="0" vertex="1">
           <mxGeometry x="-0.05" relative="1" as="geometry"><mxPoint y="-8" as="offset"/></mxGeometry>
         </mxCell>
 
@@ -110,7 +110,7 @@
           <mxGeometry x="385" y="176" width="360" height="64" as="geometry"/>
         </mxCell>
 
-        <mxCell id="mesh_sequence_s3" value="3. Assimp (external)&#10;Importer::ReadFile(path, flags) -&gt; aiScene&#10;OBJ / STL / PLY (USD with VNEIO_BUILD_USD)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#2C2C2E;strokeColor=#48484A;strokeWidth=2;fontSize=11;fontColor=#EBEBF0;" parent="1" vertex="1">
+        <mxCell id="mesh_sequence_s3" value="3. Assimp (external)&#10;Importer::ReadFile(path, flags) -&gt; aiScene&#10;OBJ / STL / PLY / glTF / GLB (USD with VNEIO_BUILD_USD)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#2C2C2E;strokeColor=#48484A;strokeWidth=2;fontSize=11;fontColor=#EBEBF0;" parent="1" vertex="1">
           <mxGeometry x="385" y="272" width="360" height="64" as="geometry"/>
         </mxCell>
 
@@ -229,31 +229,31 @@
         </mxCell>
 
         <mxCell id="video_sequence_s1" value="1. App&#10;createVideoSource()  (backend: videoBackendName())" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#3A3A3C;strokeColor=#48484A;strokeWidth=2;fontSize=11;fontColor=#EBEBF0;" parent="1" vertex="1">
-          <mxGeometry x="385" y="80" width="360" height="60" as="geometry"/>
+          <mxGeometry x="380" y="80" width="520" height="60" as="geometry"/>
         </mxCell>
 
         <mxCell id="video_sequence_s2" value="2. listCameras()  (optional)&#10;returns CameraInfo{id, name} for a picker" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#2E1A07;strokeColor=#E8622A;strokeWidth=2;fontSize=11;fontColor=#EBEBF0;" parent="1" vertex="1">
-          <mxGeometry x="385" y="168" width="360" height="60" as="geometry"/>
+          <mxGeometry x="380" y="168" width="520" height="60" as="geometry"/>
         </mxCell>
 
         <mxCell id="video_sequence_s3" value="3. Open one input&#10;openFile(path) / openCameraDevice(id) / openCamera()" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#2E1A07;strokeColor=#E8622A;strokeWidth=2;fontSize=11;fontColor=#EBEBF0;" parent="1" vertex="1">
-          <mxGeometry x="385" y="256" width="360" height="60" as="geometry"/>
+          <mxGeometry x="380" y="256" width="520" height="60" as="geometry"/>
         </mxCell>
 
-        <mxCell id="video_sequence_s4" value="4. Backend decode thread&#10;FFmpeg, AVFoundation or HTML video; converts to RGBA8,&#10;keeps the newest frame that is due" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#2C2C2E;strokeColor=#48484A;strokeWidth=2;fontSize=11;fontColor=#EBEBF0;" parent="1" vertex="1">
-          <mxGeometry x="385" y="344" width="360" height="60" as="geometry"/>
+        <mxCell id="video_sequence_s4" value="4. Decode (per backend)&#10;FFmpeg: worker thread decodes, converts to RGBA8, keeps the newest due frame&#10;AVFoundation / Web: frames are read in pollFrame (step 5)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#2C2C2E;strokeColor=#48484A;strokeWidth=2;fontSize=11;fontColor=#EBEBF0;" parent="1" vertex="1">
+          <mxGeometry x="380" y="344" width="520" height="72" as="geometry"/>
         </mxCell>
 
-        <mxCell id="video_sequence_s5" value="5. App update loop (once per frame)&#10;pollFrame() -&gt; optional&lt;VideoFrame&gt;  (never blocks)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#2C2C2E;strokeColor=#E8622A;strokeWidth=2;fontSize=11;fontColor=#EBEBF0;" parent="1" vertex="1">
-          <mxGeometry x="385" y="432" width="360" height="60" as="geometry"/>
+        <mxCell id="video_sequence_s5" value="5. App update loop: pollFrame() -&gt; optional&lt;VideoFrame&gt;&#10;FFmpeg: takes the worker's frame. AVFoundation: reads the next sample&#10;(file) or latest capture buffer, converts pixels. Web: canvas readback" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#2C2C2E;strokeColor=#E8622A;strokeWidth=2;fontSize=11;fontColor=#EBEBF0;" parent="1" vertex="1">
+          <mxGeometry x="380" y="432" width="520" height="72" as="geometry"/>
         </mxCell>
 
         <mxCell id="video_sequence_s6" value="6. VideoFrame&#10;width, height, rgba (top row first), timestamp_s" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#3A3A3C;strokeColor=#F28C5E;strokeWidth=2;fontSize=11;fontColor=#EBEBF0;" parent="1" vertex="1">
-          <mxGeometry x="385" y="520" width="360" height="60" as="geometry"/>
+          <mxGeometry x="380" y="520" width="520" height="60" as="geometry"/>
         </mxCell>
 
-        <mxCell id="video_sequence_s7" value="7. close() / destructor&#10;interrupts stalled input, joins the decode thread" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#2E1A07;strokeColor=#F28C5E;strokeWidth=2;fontSize=11;fontColor=#EBEBF0;" parent="1" vertex="1">
-          <mxGeometry x="385" y="608" width="360" height="60" as="geometry"/>
+        <mxCell id="video_sequence_s7" value="7. close() / destructor&#10;FFmpeg: interrupts stalled I/O, joins the worker. AVFoundation: stops the&#10;capture session, drains its queue, releases the reader. Web: stops tracks, revokes URL" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#2E1A07;strokeColor=#F28C5E;strokeWidth=2;fontSize=11;fontColor=#EBEBF0;" parent="1" vertex="1">
+          <mxGeometry x="380" y="608" width="520" height="72" as="geometry"/>
         </mxCell>
 
         <mxCell id="video_sequence_e1" style="endArrow=blockThin;endFill=1;html=1;strokeWidth=2;strokeColor=#48484A;" parent="1" source="video_sequence_s1" target="video_sequence_s2" edge="1">
@@ -268,7 +268,7 @@
           <mxGeometry relative="1" as="geometry"/>
         </mxCell>
 
-        <mxCell id="video_sequence_e3l" value="starts decoding" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontSize=10;fontColor=#AEAEB2;labelBackgroundColor=#2C2C2E;" parent="video_sequence_e3" connectable="0" vertex="1">
+        <mxCell id="video_sequence_e3l" value="opens the input" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontSize=10;fontColor=#AEAEB2;labelBackgroundColor=#2C2C2E;" parent="video_sequence_e3" connectable="0" vertex="1">
           <mxGeometry x="-0.05" relative="1" as="geometry"><mxPoint y="-8" as="offset"/></mxGeometry>
         </mxCell>
 
@@ -276,7 +276,7 @@
           <mxGeometry relative="1" as="geometry"/>
         </mxCell>
 
-        <mxCell id="video_sequence_e4l" value="latest frame handoff" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontSize=10;fontColor=#AEAEB2;labelBackgroundColor=#2C2C2E;" parent="video_sequence_e4" connectable="0" vertex="1">
+        <mxCell id="video_sequence_e4l" value="frame ready" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontSize=10;fontColor=#AEAEB2;labelBackgroundColor=#2C2C2E;" parent="video_sequence_e4" connectable="0" vertex="1">
           <mxGeometry x="-0.05" relative="1" as="geometry"><mxPoint y="-8" as="offset"/></mxGeometry>
         </mxCell>
 
