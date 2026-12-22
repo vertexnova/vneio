@@ -194,7 +194,8 @@ bash scripts/ci/verify_vneio_package.sh /tmp/vneio-prefix Release
 ```
 
 `VNEIO_EXTRA_PREFIX_PATH` adds more `CMAKE_PREFIX_PATH` entries (CI passes the Homebrew prefix
-on macOS). On Windows the script adds `<prefix>/bin` to `PATH` so the DLLs are found.
+on macOS). On Windows the script copies the installed DLLs next to the consumer executable and
+adds `<prefix>/bin` to `PATH` so the DLLs are found. The consumer test fails after 120 seconds.
 
 ### `artifact_detail.sh`
 

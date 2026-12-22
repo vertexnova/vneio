@@ -137,8 +137,8 @@ bool NrrdLoader::precheck(const std::string& path) {
     }
 
     // Declared size of the voxels: checked against the same cap as every other loader, before NrrdIO allocates them.
-    const auto elements = static_cast<std::uint64_t>(nrrdElementNumber(header.get()));
-    const auto element_size = static_cast<std::uint64_t>(nrrdElementSize(header.get()));
+    const std::uint64_t elements = nrrdElementNumber(header.get());
+    const std::uint64_t element_size = nrrdElementSize(header.get());
     std::uint64_t bytes = 0;
     const bool is_size_ok = elements > 0U && element_size > 0U && elements <= vne::io::kMaxVolumeBytes / element_size
                             && (bytes = elements * element_size) <= vne::io::kMaxVolumeBytes;

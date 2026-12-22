@@ -296,9 +296,10 @@ int runPerformanceExample() {
         reportBench("NrrdLoader (direct)", direct_times, vol_bytes);
         reportBench("AssetIO registry (NRRD)", registry_times, vol_bytes);
 
-        double direct_avg = std::accumulate(direct_times.begin(), direct_times.end(), 0.0) / direct_times.size();
-        double registry_avg =
-            std::accumulate(registry_times.begin(), registry_times.end(), 0.0) / registry_times.size();
+        double direct_avg =
+            std::accumulate(direct_times.begin(), direct_times.end(), 0.0) / static_cast<double>(direct_times.size());
+        double registry_avg = std::accumulate(registry_times.begin(), registry_times.end(), 0.0)
+                              / static_cast<double>(registry_times.size());
         double overhead_pct = (registry_avg - direct_avg) / direct_avg * 100.0;
         VNE_LOG_INFO << "  registry dispatch overhead: " << std::fixed << std::setprecision(1) << overhead_pct << "%"
                      << "  (expected ~0 - dominated by I/O)";

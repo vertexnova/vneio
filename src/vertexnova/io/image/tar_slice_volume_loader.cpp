@@ -120,7 +120,11 @@ struct TarArchive {
         if ((typeflag == '0' || typeflag == '\0') && file_size > 0) {
             out_index[entry_name] = TarEntry{offset, file_size};
         }
-        offset += static_cast<std::size_t>(data_bytes);
+        std::size_t data_size = 0;
+        if (!vne::io::toSizeT(data_bytes, data_size)) {
+            return false;
+        }
+        offset += data_size;
     }
     return true;
 }
@@ -404,7 +408,11 @@ bool TarSliceVolumeLoader::loadImpl(const std::string& path,
         slice_offsets[static_cast<std::size_t>(z)] = it->second.offset;
     }
 
-    std::vector<std::uint8_t> volume_data(static_cast<std::size_t>(total_bytes));
+    std::size_t volume_bytes = 0;
+    if (!vne::io::toSizeT(total_bytes, volume_bytes)) {
+        return fail(vne::io::ErrorCode::eInvalidDimensions, "TarSliceVolumeLoader: invalid or too large layout");
+    }
+    std::vector<std::uint8_t> volume_data(volume_bytes);
     for (std::size_t z = 0; z < slice_offsets.size(); ++z) {
         std::uint8_t* dst = volume_data.data() + z * slice_bytes;
         std::memcpy(dst, archive.bytes.data() + slice_offsets[z], slice_bytes);

@@ -358,8 +358,14 @@ bool GzipFlatVolumeLoader::loadImpl(const std::string& path, const FlatVolumeLay
     }
     // Decompress straight into a buffer of the declared size: the gzip trailer's size field is not trusted,
     // and a stream that would produce more (or less) than the dimensions say is rejected.
+    std::size_t expected_bytes = 0;
+    if (!vne::io::toSizeT(expected, expected_bytes)) {
+        return fail(vne::io::ErrorCode::eInvalidDimensions,
+                    "GzipFlatVolumeLoader: invalid or too large volume dimensions " + std::to_string(layout.width) + "x"
+                        + std::to_string(layout.height) + "x" + std::to_string(layout.depth));
+    }
     vne::io::LoadResult<std::vector<std::uint8_t>> voxels =
-        vne::io::compression::inflateExact(compressed, static_cast<std::size_t>(expected));
+        vne::io::compression::inflateExact(compressed, expected_bytes);
     if (!voxels.ok()) {
         return fail(voxels.status.code, "GzipFlatVolumeLoader: " + voxels.status.message);
     }

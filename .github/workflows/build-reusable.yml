@@ -266,6 +266,7 @@ jobs:
       # Skipped for coverage / sanitizer builds, whose instrumented libraries a plain consumer cannot link.
       - name: Package consumer test (install + find_package)
         if: ${{ !inputs.enable_coverage && !contains(inputs.extra_cmake_flags, 'ENABLE_ASAN=ON') && !contains(inputs.extra_cmake_flags, 'ENABLE_TSAN=ON') }}
+        timeout-minutes: 10
         shell: bash
         run: |
           PREFIX="$RUNNER_TEMP/vneio-prefix"

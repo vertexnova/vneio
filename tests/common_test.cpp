@@ -273,10 +273,10 @@ TEST(GzipProperty, CorruptionNeverProducesWrongDataSilently) {
         std::vector<std::uint8_t> bad = gz;
         switch (rng.below(3)) {
             case 0:
-                bad[static_cast<std::size_t>(rng.below(bad.size()))] ^= static_cast<std::uint8_t>(1U << rng.below(8));
+                bad[rng.below(bad.size())] ^= static_cast<std::uint8_t>(1U << rng.below(8));
                 break;
             case 1:
-                bad.resize(static_cast<std::size_t>(rng.below(bad.size())));
+                bad.resize(rng.below(bad.size()));
                 break;
             default:
                 bad.insert(bad.begin() + static_cast<std::ptrdiff_t>(rng.below(bad.size())),
@@ -301,7 +301,7 @@ TEST(ReferencedPathProperty, AcceptsExactlyThePlainRelativeNames) {
     int accepted = 0;
     for (int i = 0; i < 20000; ++i) {
         std::string name;
-        const std::size_t length = static_cast<std::size_t>(rng.below(9));
+        const std::size_t length = rng.below(std::size_t{9});
         for (std::size_t k = 0; k < length; ++k) {
             name.push_back(alphabet[rng.below(sizeof alphabet)]);
         }

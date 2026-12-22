@@ -405,7 +405,12 @@ bool MhdLoader::loadImpl(const std::string& path, Volume& out_volume) {
                     "MhdLoader: DimSize " + std::to_string(dims[0]) + "x" + std::to_string(dims[1]) + "x"
                         + std::to_string(dims[2]) + " is too large or overflows");
     }
-    const auto num_bytes = static_cast<size_t>(payload_bytes);
+    std::size_t num_bytes = 0;
+    if (!vne::io::toSizeT(payload_bytes, num_bytes)) {
+        return fail(ErrorCode::eInvalidDimensions,
+                    "MhdLoader: DimSize " + std::to_string(dims[0]) + "x" + std::to_string(dims[1]) + "x"
+                        + std::to_string(dims[2]) + " is too large or overflows");
+    }
 
     out_volume.dims[0] = dims[0];
     out_volume.dims[1] = dims[1];
@@ -522,7 +527,12 @@ bool MhdLoader::loadImpl(const std::string& path, Volume& out_volume) {
                         "MhdLoader: compressed data in \"" + data_path + "\" is larger than any valid stream for "
                             + std::to_string(payload_bytes) + " bytes");
         }
-        std::vector<std::uint8_t> packed(static_cast<size_t>(avail()));
+        std::size_t packed_bytes = 0;
+        if (!vne::io::toSizeT(avail(), packed_bytes)) {
+            return fail(ErrorCode::eDataCorrupt,
+                        "MhdLoader: compressed data in \"" + data_path + "\" is too large for this platform");
+        }
+        std::vector<std::uint8_t> packed(packed_bytes);
         df.read(reinterpret_cast<char*>(packed.data()), static_cast<std::streamsize>(packed.size()));
         if (static_cast<std::uint64_t>(df.gcount()) != packed.size()) {
             return fail(ErrorCode::eFileReadFailed, "MhdLoader: failed to read data file \"" + data_path + "\"");
