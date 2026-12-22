@@ -117,7 +117,7 @@ opts.generate_barycentrics = true;
 io.registerMeshLoader(std::make_unique<AssimpLoader>(opts));
 ```
 
-For direct use without `AssetIO`, `loadFile(path, Mesh&)` and `loadFile(path, Mesh&, opts)` are available on the concrete class.
+For direct use without `AssetIO`, call the free function `loadMesh(path, options)` from `assimp_loader.h`. It returns `Result<Mesh>`: check `ok()`, then use `value` (or `*result`); on failure `status` carries the code, message and path.
 
 **`MeshLoadOptions`** controls post-processing:
 
@@ -180,7 +180,7 @@ Contains a reconstructed `Volume` plus DICOM metadata: `series_uid`, `study_uid`
 
 #### Volume loaders and helpers
 
-Besides `NrrdLoader` and `MhdLoader`, `VolumeLoader` (in `volume_file_loader.h`) picks the right loader from the path: NRRD, MetaImage, `.tar` / `.tar.gz` slice stacks (`TarSliceVolumeLoader`) and gzip-compressed flat binaries (`GzipFlatVolumeLoader`). Every volume loader checks the header before it allocates: overflow-safe size products with a 4 GiB cap, sidecar files must stay beside the header, and decompression is bounded. `volume_utils.h` adds `computeValueRange`, `windowToUint8` / `autoWindowToUint8`, `resolveVolumeArchiveVariant` and the `volume_presets` layouts (Stanford CThead and MRbrain, BrainWeb T1).
+Besides `NrrdLoader` and `MhdLoader`, `VolumeFileLoader` (in `volume_file_loader.h`) picks the right loader from the path: NRRD, MetaImage, `.tar` / `.tar.gz` slice stacks (`TarSliceVolumeLoader`) and gzip-compressed flat binaries (`GzipFlatVolumeLoader`). Every volume loader checks the header before it allocates: overflow-safe size products with a 4 GiB cap, sidecar files must stay beside the header, and decompression is bounded. `volume_utils.h` adds `computeValueRange`, `windowToUint8` / `autoWindowToUint8`, `resolveVolumeArchiveVariant` and the `volume_presets` layouts (Stanford CThead and MRbrain, BrainWeb T1).
 
 #### Mesh helpers
 
@@ -228,7 +228,9 @@ auto volume = io.loadVolume(LoadRequest{AssetType::eVolume, "ct.nrrd"});
 | `dicom/dicom_series.h` | `DicomSeries` struct. |
 | `image/volume_utils.h` | `computeValueRange`, `windowToUint8`, `resolveVolumeArchiveVariant`, `volume_presets` (Stanford CThead / MRbrain, BrainWeb). |
 | `mesh/mesh_utils.h` | `smoothNormals`, `filterByMaterial` / `extractMaterial` / `excludeMaterials`, `recomputeBounds`. |
-| `font/font_atlas.h` | Font atlas data model, msdf-atlas-gen loader, TTF SDF atlas generator. |
+| `font/font_atlas.h` | Font atlas data model (`FontAtlas`, `FontGlyph`, `FontMetrics`, `KerningPair`). |
+| `font/msdf_atlas_loader.h` | msdf-atlas-gen JSON + PNG loader (`loadMsdfAtlas`, `parseMsdfAtlasJson`, `findMsdfAtlas`). |
+| `font/sdf_atlas_generator.h` | TTF SDF atlas generator (`generateSdfAtlas`, `generateSdfAtlasFromFile`, `SdfAtlasOptions`). |
 | `video/video_source.h` | Video file and camera source producing RGBA frames. |
 | `version.h` | Generated: `VNEIO_VERSION_STRING`, `kVersionMajor/Minor/Patch`. |
 

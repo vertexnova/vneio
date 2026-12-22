@@ -6,7 +6,7 @@ Every example follows the same shape:
 
 - an optional input path as the first argument, defaulting to a file under [`testdata/`](../testdata/) (see [`testdata/README.md`](../testdata/README.md));
 - it logs what it did, and any failure as a one-line `Status`;
-- it exits with a non-zero code when something fails;
+- it exits with a non-zero code when something fails. One exception: `10_VideoFrames` built with the null video backend cannot open the clip and decodes and saves no frames, yet exits with zero, because failing to open is the null backend's correct behaviour. A zero exit there does not mean video decoding worked;
 - files it writes go to `VNEIO_TEST_OUTPUT_DIR` (`<build>/test_output`).
 
 ## Building

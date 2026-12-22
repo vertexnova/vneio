@@ -28,6 +28,10 @@
 
 #include <algorithm>
 #include <cctype>
+#include <filesystem>
+#include <string>
+#include <system_error>
+#include <utility>
 
 namespace {
 
@@ -70,7 +74,7 @@ void mergeTarSliceHints(vne::io::volume::TarSliceVolumeLayout& layout,
     if (!hints.member_subdirectory.empty()) {
         layout.member_subdirectory = hints.member_subdirectory;
     }
-    if (hints.first_slice_index > 0) {
+    if (hints.first_slice_index >= 0) {
         layout.first_slice_index = hints.first_slice_index;
     }
     if (hints.width > 0 && hints.height > 0 && hints.depth > 0) {
@@ -137,10 +141,7 @@ bool VolumeDispatcher::load(const std::string& path, Volume& out_volume, const V
             FlatVolumeLayout layout = hints.flat;
             if (layout.width <= 0 || layout.height <= 0 || layout.depth <= 0) {
                 if (!loader.detectLayout(path, layout)) {
-                    last_error_ = loader.getLastError().empty() ? "VolumeLoader: gzip-flat layout detection failed"
-                                                                : loader.getLastError();
-                    last_error_code_ = vne::io::ErrorCode::eInvalidDimensions;
-                    return false;
+                    return failDetection(path, "VolumeLoader: gzip-flat layout detection failed");
                 }
                 mergeFlatHints(layout, hints.flat);
             }
@@ -162,7 +163,7 @@ bool VolumeDispatcher::load(const std::string& path, Volume& out_volume, const V
             TarSliceVolumeLayout layout = hints.tar_slice;
             const bool has_partial_hints =
                 layout.width > 0 || layout.height > 0 || layout.depth > 0 || !layout.member_prefix.empty()
-                || !layout.member_subdirectory.empty() || layout.first_slice_index != 1
+                || !layout.member_subdirectory.empty() || layout.first_slice_index >= 0
                 || layout.pixel_type != VolumePixelType::eUint16 || !layout.big_endian || layout.spacing[0] != 1.0f
                 || layout.spacing[1] != 1.0f || layout.spacing[2] != 1.0f;
             if (!has_partial_hints) {
@@ -175,9 +176,7 @@ bool VolumeDispatcher::load(const std::string& path, Volume& out_volume, const V
             }
             if (layout.width <= 0 || layout.height <= 0 || layout.depth <= 0) {
                 if (!loader.detectLayout(path, layout)) {
-                    last_error_ = "VolumeLoader: tar-slice layout detection failed";
-                    last_error_code_ = vne::io::ErrorCode::eInvalidDimensions;
-                    return false;
+                    return failDetection(path, "VolumeLoader: tar-slice layout detection failed");
                 }
             }
             mergeTarSliceHints(layout, hints.tar_slice);
@@ -212,6 +211,19 @@ bool VolumeDispatcher::load(const std::string& path, Volume& out_volume, const V
 
     last_error_ = "VolumeLoader: unhandled load route";
     last_error_code_ = vne::io::ErrorCode::eUnsupportedFormat;
+    return false;
+}
+
+bool VolumeDispatcher::failDetection(const std::string& path, std::string message) {
+    // Detection also fails when there is no file at all; report that as what it is.
+    std::error_code ec;
+    if (!std::filesystem::exists(path, ec)) {
+        last_error_ = "VolumeLoader: file not found";
+        last_error_code_ = vne::io::ErrorCode::eFileNotFound;
+        return false;
+    }
+    last_error_ = std::move(message);
+    last_error_code_ = vne::io::ErrorCode::eInvalidDimensions;
     return false;
 }
 

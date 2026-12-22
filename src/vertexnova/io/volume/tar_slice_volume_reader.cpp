@@ -203,20 +203,36 @@ struct SliceGroup {
     return true;
 }
 
-[[nodiscard]] bool inferSquareDimensions(const std::uint64_t slice_bytes,
-                                         const std::size_t bytes_per_voxel,
-                                         int& out_width,
-                                         int& out_height) {
+/**
+ * Fills whichever of @p inout_width / @p inout_height is unset (<= 0) from the slice size. A dimension that is set
+ * is never changed: with one set the other is the quotient, with neither set the slice is assumed square.
+ */
+[[nodiscard]] bool inferSliceDimensions(const std::uint64_t slice_bytes,
+                                        const std::size_t bytes_per_voxel,
+                                        int& inout_width,
+                                        int& inout_height) {
     if (bytes_per_voxel == 0U || slice_bytes % bytes_per_voxel != 0U) {
         return false;
     }
     const std::uint64_t voxel_count = slice_bytes / bytes_per_voxel;
+    if (inout_width > 0 && inout_height > 0) {
+        return true;
+    }
+    if (inout_width > 0 || inout_height > 0) {
+        const auto known = static_cast<std::uint64_t>(inout_width > 0 ? inout_width : inout_height);
+        const std::uint64_t other = voxel_count / known;
+        if (voxel_count % known != 0U || other == 0U || other > static_cast<std::uint64_t>(INT_MAX)) {
+            return false;
+        }
+        (inout_width > 0 ? inout_height : inout_width) = static_cast<int>(other);
+        return true;
+    }
     const auto side = static_cast<std::uint64_t>(std::sqrt(static_cast<double>(voxel_count)));
     if (side == 0U || side > static_cast<std::uint64_t>(INT_MAX) || side * side != voxel_count) {
         return false;
     }
-    out_width = static_cast<int>(side);
-    out_height = static_cast<int>(side);
+    inout_width = static_cast<int>(side);
+    inout_height = static_cast<int>(side);
     return true;
 }
 
@@ -278,7 +294,7 @@ struct SliceGroup {
     }
     const auto bpp = static_cast<std::size_t>(vne::io::volume::bytesPerVoxel(inout_layout.pixel_type));
     if (inout_layout.width <= 0 || inout_layout.height <= 0) {
-        if (!inferSquareDimensions(best->slice_bytes, bpp, inout_layout.width, inout_layout.height)) {
+        if (!inferSliceDimensions(best->slice_bytes, bpp, inout_layout.width, inout_layout.height)) {
             return false;
         }
     }
@@ -311,7 +327,6 @@ bool TarSliceVolumeReader::detectLayout(const std::string& path, TarSliceVolumeL
 
 bool TarSliceVolumeReader::load(const std::string& path, Volume& out_volume) {
     TarSliceVolumeLayout layout;
-    layout.first_slice_index = -1;  // detect from the archive
     return load(path, layout, out_volume);
 }
 

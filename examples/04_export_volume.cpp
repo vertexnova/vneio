@@ -27,6 +27,9 @@
 
 namespace {
 
+/** Relative tolerance for a reloaded spacing: a few float ulps, far below any real voxel size difference. */
+constexpr float kSpacingTolerance = 1e-5f;
+
 /** A 32^3 uint16 sphere with 0.5 x 0.5 x 1 mm voxels and an origin away from zero. */
 vne::io::volume::Volume createSphereVolume() {
     vne::io::volume::Volume v;
@@ -59,9 +62,15 @@ bool roundTrips(const std::string& path, const vne::io::volume::Volume& original
         return false;
     }
     const auto& v = *reloaded;
+    // Spacing is stored as the length of each direction column, so an oblique direction rounds it slightly.
+    bool is_same_spacing = true;
+    for (int axis = 0; axis < 3; ++axis) {
+        const float want = original.spacing[axis];
+        is_same_spacing = is_same_spacing && std::fabs(v.spacing[axis] - want) <= kSpacingTolerance * std::fabs(want);
+    }
     return vne::io::examples::check(v.data == original.data && v.dims[0] == original.dims[0]
                                         && v.dims[1] == original.dims[1] && v.dims[2] == original.dims[2]
-                                        && v.spacing[2] == original.spacing[2] && v.origin[0] == original.origin[0],
+                                        && is_same_spacing && v.origin[0] == original.origin[0],
                                     "voxels and geometry survive the round trip");
 }
 

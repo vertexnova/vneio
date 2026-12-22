@@ -273,12 +273,12 @@ TEST_F(NrrdLoaderTest, CheckerboardNrrdLoads) {
 }
 
 TEST_F(NrrdLoaderTest, ParallelLoadsAreIndependent) {
-    vne::io::Status last;
     const std::string path = getTestdataPath("volumes/small3d.nrrd");
     std::atomic<int> failures{0};
     std::vector<std::thread> threads;
     for (int t = 0; t < 8; ++t) {
         threads.emplace_back([&] {
+            vne::io::Status last;  // one per worker: the loads run concurrently, their reports must not share state
             for (int i = 0; i < 20; ++i) {
                 Volume v;
                 if (!loadInto(loadNrrd(path), v, &last) || v.data.empty()) {

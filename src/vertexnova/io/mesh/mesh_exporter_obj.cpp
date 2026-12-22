@@ -39,38 +39,37 @@ std::string stem(const std::string& p) {
     return pp.stem().string();
 }
 
-void setError(std::string* out_error, const std::string& msg) {
-    if (out_error) {
-        *out_error = msg;
-    }
+constexpr const char* kSubsystem = "ObjExporter";
+
+/** Input the caller got wrong: nothing is written. */
+vne::io::Status invalidInput(const std::string& obj_path, const char* message) {
+    return vne::io::Status::create(vne::io::ErrorCode::eInvalidArgument, message, obj_path, kSubsystem);
 }
 
-bool exportObjImpl(const std::string& obj_path,
-                   const Mesh& mesh,
-                   const ObjExportOptions& opts,
-                   std::string* out_error) {
+/** The mesh was fine but the file system refused it. */
+vne::io::Status writeFailed(const std::string& obj_path, const char* message) {
+    return vne::io::Status::create(vne::io::ErrorCode::eFileWriteFailed, message, obj_path, kSubsystem);
+}
+
+vne::io::Status exportObjImpl(const std::string& obj_path, const Mesh& mesh, const ObjExportOptions& opts) {
     if (mesh.vertices.empty() || mesh.indices.empty()) {
-        setError(out_error, "ExportObj: mesh is empty");
-        return false;
+        return invalidInput(obj_path, "ExportObj: mesh is empty");
     }
     // Validate before opening the file, so a bad mesh never leaves a half-written OBJ behind.
     for (const auto& part : mesh.parts) {
         if (static_cast<std::uint64_t>(part.first_index) + part.index_count > mesh.indices.size()) {
-            setError(out_error, "ExportObj: submesh index range exceeds the index buffer");
-            return false;
+            return invalidInput(obj_path, "ExportObj: submesh index range exceeds the index buffer");
         }
     }
     for (const uint32_t index : mesh.indices) {
         if (index >= mesh.vertices.size()) {
-            setError(out_error, "ExportObj: index refers past the vertex buffer");
-            return false;
+            return invalidInput(obj_path, "ExportObj: index refers past the vertex buffer");
         }
     }
 
     std::ofstream f(obj_path, std::ios::out | std::ios::trunc);
     if (!f) {
-        setError(out_error, "ExportObj: cannot open output file");
-        return false;
+        return writeFailed(obj_path, "ExportObj: cannot open output file");
     }
     f.imbue(std::locale::classic());  // "." decimal point whatever the global locale
     f << std::setprecision(std::numeric_limits<float>::max_digits10);
@@ -152,8 +151,7 @@ bool exportObjImpl(const std::string& obj_path,
     }
 
     if (!f) {
-        setError(out_error, "ExportObj: failed while writing");
-        return false;
+        return writeFailed(obj_path, "ExportObj: failed while writing");
     }
 
     // MTL file
@@ -161,8 +159,7 @@ bool exportObjImpl(const std::string& obj_path,
         const std::string mtl_path = (dirname(obj_path).empty() ? mtl_name : (dirname(obj_path) + "/" + mtl_name));
         std::ofstream m(mtl_path, std::ios::out | std::ios::trunc);
         if (!m) {
-            setError(out_error, "ExportObj: cannot open MTL output file");
-            return false;
+            return writeFailed(obj_path, "ExportObj: cannot open MTL output file");
         }
         m << "# Exported by vneio\n";
         for (uint32_t i = 0; i < static_cast<uint32_t>(mesh.materials.size()); ++i) {
@@ -178,12 +175,11 @@ bool exportObjImpl(const std::string& obj_path,
             m << "\n";
         }
         if (!m) {
-            setError(out_error, "ExportObj: failed while writing MTL");
-            return false;
+            return writeFailed(obj_path, "ExportObj: failed while writing MTL");
         }
     }
 
-    return true;
+    return vne::io::Status::okStatus();
 }
 
 }  // namespace
@@ -191,18 +187,7 @@ bool exportObjImpl(const std::string& obj_path,
 namespace vne::io::mesh {
 
 vne::io::Status exportObj(const std::string& obj_path, const Mesh& mesh, const ObjExportOptions& opts) {
-    std::string error;
-    if (exportObjImpl(obj_path, mesh, opts, &error)) {
-        return vne::io::Status::okStatus();
-    }
-    // Everything checked before the file is opened (empty mesh, ranges) is the caller's mistake; the rest is I/O.
-    const bool bad_input = mesh.vertices.empty() || mesh.indices.empty() || error.find("range") != std::string::npos
-                           || error.find("past the vertex buffer") != std::string::npos;
-    return vne::io::Status::create(
-        bad_input ? vne::io::ErrorCode::eInvalidArgument : vne::io::ErrorCode::eFileWriteFailed,
-        error.empty() ? "export failed" : std::move(error),
-        obj_path,
-        "ObjExporter");
+    return exportObjImpl(obj_path, mesh, opts);
 }
 
 }  // namespace vne::io::mesh

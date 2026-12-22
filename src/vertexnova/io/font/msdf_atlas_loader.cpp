@@ -427,11 +427,9 @@ vne::io::Result<FontAtlas> loadMsdfAtlas(const std::string& json_path, const std
         }
         const vne::io::Result<vne::io::image::Image> decoded = vne::io::image::loadImage(png_path);
         if (!decoded.ok()) {
+            // Keep the image loader's own status, so out-of-memory stays distinguishable from a corrupt PNG.
             result.value = FontAtlas{};
-            result.status = vne::io::Status::create(vne::io::ErrorCode::eParseError,
-                                                    "cannot decode the atlas image",
-                                                    png_path,
-                                                    "MsdfAtlasLoader");
+            result.status = decoded.status;
             return result;
         }
         const vne::io::image::Image& image = decoded.value;

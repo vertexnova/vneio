@@ -36,7 +36,8 @@ bool referenceVolumeBytes(std::int64_t w, std::int64_t h, std::int64_t d, std::i
         std::uint64_t hi = 0;
         std::uint64_t lo = 0;
         vne::io::test::mulFull(total, static_cast<std::uint64_t>(factor), hi, lo);
-        if (hi != 0U || lo > vne::io::kMaxVolumeBytes) {
+        // volumeByteCount also refuses a size that does not fit in size_t (the cap does not, on 32-bit targets).
+        if (hi != 0U || lo > vne::io::kMaxVolumeBytes || lo > std::numeric_limits<std::size_t>::max()) {
             return false;
         }
         total = lo;
@@ -114,8 +115,13 @@ TEST(SafeSizeTest, MatchesAnIndependentReferenceOnRandomAndBoundaryInputs) {
 
 TEST(SafeSizeTest, TheCapIsExactlyInclusive) {
     std::uint64_t out = 0;
-    EXPECT_TRUE(vne::io::volumeByteCount(65536, 65536, 1, 1, out));
-    EXPECT_EQ(out, vne::io::kMaxVolumeBytes);
+    // 65536^2 bytes is exactly the cap, which only fits in size_t on 64-bit targets.
+    if (kMaxVolumeBytes <= std::numeric_limits<std::size_t>::max()) {
+        EXPECT_TRUE(vne::io::volumeByteCount(65536, 65536, 1, 1, out));
+        EXPECT_EQ(out, vne::io::kMaxVolumeBytes);
+    } else {
+        EXPECT_FALSE(vne::io::volumeByteCount(65536, 65536, 1, 1, out));
+    }
     EXPECT_FALSE(vne::io::volumeByteCount(65536, 65536, 1, 2, out));
     EXPECT_FALSE(vne::io::volumeByteCount(65537, 65536, 1, 1, out));
     EXPECT_TRUE(vne::io::volumeByteCount(1, 1, 1, 1, out));

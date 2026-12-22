@@ -28,6 +28,7 @@
 #include <cstdint>
 #include <fstream>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -95,6 +96,9 @@ TEST_F(VolumeFileLoaderTest, EveryRouteLoadsItsFixture) {
                           Case{"volumes/archives/slices_4x4x4_u16be.tar", 4},
                           Case{"volumes/archives/slices_4x4x4_u16be.tar.gz", 4},
                           Case{"volumes/archives/flat_4x4x4_uint8.bin-gz", 4}}) {
+        if (!vne::io::compression::gzipSupported() && std::string_view(c.path).find("gz") != std::string_view::npos) {
+            continue;  // built without zlib: the compressed fixtures cannot load
+        }
         Volume v;
         EXPECT_TRUE(loadInto(loadVolume(getTestdataPath(c.path)), v, &last)) << c.path << ": ";
         EXPECT_FALSE(v.isEmpty()) << c.path;
@@ -106,6 +110,9 @@ TEST_F(VolumeFileLoaderTest, EveryRouteLoadsItsFixture) {
 }
 
 TEST_F(VolumeFileLoaderTest, LoadRequestHintsSelectTheRoute) {
+    if (!vne::io::compression::gzipSupported()) {
+        GTEST_SKIP() << "built without zlib";
+    }
     VolumeFileLoader loader;
     vne::io::LoadRequest req;
     req.asset_type = vne::io::AssetType::eVolume;
@@ -128,7 +135,8 @@ TEST_F(VolumeFileLoaderTest, MissingFileIsNotFoundOnEveryRoute) {
                              "missing.mha",
                              "missing.tar",
                              "missing.tar.gz",
-                             "missing_4x4x4_uint8.bin-gz"}) {
+                             "missing_4x4x4_uint8.bin-gz",
+                             "missing.bin-gz"}) {  // no dimensions in the name: detection fails before any read
         Volume v;
         EXPECT_FALSE(loadInto(loadVolume(getTestdataPath(std::string("volumes/") + name)), v, &last)) << name;
         EXPECT_EQ(last.code, ErrorCode::eFileNotFound) << name << ": ";

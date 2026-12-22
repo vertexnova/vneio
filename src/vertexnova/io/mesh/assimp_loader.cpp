@@ -24,6 +24,7 @@
 #include <assimp/Importer.hpp>
 
 #include <algorithm>
+#include <new>
 #include <string>
 #include <utility>
 #include <vector>
@@ -60,15 +61,21 @@ const std::vector<std::string>& supportedExtensions() {
 namespace vne::io::mesh {
 
 vne::io::Result<Mesh> loadMesh(const std::string& path, const MeshLoadOptions& options) {
-    AssimpReader reader;
-    Mesh mesh;
-    if (!reader.loadFile(path, mesh, options)) {
-        return vne::io::Result<Mesh>::failure(vne::io::Status::create(vne::io::failureCode(reader.getLastErrorCode()),
-                                                                      reader.getLastError(),
-                                                                      path,
-                                                                      "AssimpLoader"));
+    try {
+        AssimpReader reader;
+        Mesh mesh;
+        if (!reader.loadFile(path, mesh, options)) {
+            return vne::io::Result<Mesh>::failure(
+                vne::io::Status::create(vne::io::failureCode(reader.getLastErrorCode()),
+                                        reader.getLastError(),
+                                        path,
+                                        "AssimpLoader"));
+        }
+        return vne::io::Result<Mesh>::success(std::move(mesh));
+    } catch (const std::bad_alloc&) {
+        // Building the error report itself can run out of memory; the code-only status cannot.
+        return vne::io::Result<Mesh>::failure(vne::io::Status::createOutOfMemory(path, "AssimpLoader"));
     }
-    return vne::io::Result<Mesh>::success(std::move(mesh));
 }
 
 bool isSupportedMeshPath(const std::string& path) {

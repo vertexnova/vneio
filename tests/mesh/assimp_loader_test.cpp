@@ -20,10 +20,13 @@
 #include "vertexnova/io/mesh/assimp_loader.h"
 #include "vertexnova/io/mesh/mesh.h"
 
+#include <array>
+#include <cmath>
 #include <cstdint>
 #include <filesystem>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include <gtest/gtest.h>
 
@@ -348,15 +351,48 @@ TEST_F(AssimpLoaderTest, SupportedPathIsCaseInsensitiveAndRejectsUnknown) {
 
 // ---- Mesh helpers ----
 
-TEST_F(AssimpLoaderTest, SmoothNormalsOptionAppliesOnLoad) {
-    const std::string path = getTestdataPath("meshes/minimal.stl");
+TEST_F(AssimpLoaderTest, SmoothNormalsOptionAveragesAcrossAFoldOnLoad) {
+    // Two triangles sharing the edge (0,0,0)-(1,0,0), folded 90 degrees: face normals +z and -y.
+    const std::string p = write("fold.obj", "v 0 0 0\nv 1 0 0\nv 0 1 0\nv 0 0 -1\nf 1 2 3\nf 2 1 4\n");
     MeshLoadOptions flat;
-    MeshLoadOptions smooth;
-    smooth.smooth_normals_max_angle_deg = 60.0f;
-    Mesh a;
-    Mesh b;
-    ASSERT_TRUE(loadInto(loadMesh(path, flat), a));
-    ASSERT_TRUE(loadInto(loadMesh(path, smooth), b));
-    EXPECT_EQ(a.vertices.size(), b.vertices.size());
-    EXPECT_TRUE(b.has_normals);
+    flat.calc_normals_if_missing = true;
+    flat.gen_tangents = false;
+    MeshLoadOptions smooth = flat;
+    smooth.smooth_normals_max_angle_deg = 120.0f;  // wider than the 90 degree fold
+    MeshLoadOptions creased = flat;
+    creased.smooth_normals_max_angle_deg = 45.0f;  // narrower: the fold stays a hard edge
+
+    auto normalsAtOrigin = [&](const MeshLoadOptions& options) {
+        Mesh mesh;
+        EXPECT_TRUE(loadInto(loadMesh(p, options), mesh));
+        std::vector<std::array<float, 3>> normals;
+        for (const auto& v : mesh.vertices) {
+            if (v.position[0] == 0.0f && v.position[1] == 0.0f && v.position[2] == 0.0f) {
+                normals.push_back({v.normal[0], v.normal[1], v.normal[2]});
+            }
+        }
+        return normals;
+    };
+    const auto face = normalsAtOrigin(flat);
+    ASSERT_EQ(face.size(), 2U) << "each triangle keeps its own corner at the origin";
+    ASSERT_GT(std::fabs(face[0][0] * face[1][0] + face[0][1] * face[1][1] + face[0][2] * face[1][2] - 1.0f), 0.5f)
+        << "without smoothing the two corners carry different face normals";
+
+    std::array<float, 3> want = {face[0][0] + face[1][0], face[0][1] + face[1][1], face[0][2] + face[1][2]};
+    const float length = std::sqrt(want[0] * want[0] + want[1] * want[1] + want[2] * want[2]);
+    for (float& c : want) {
+        c /= length;
+    }
+    for (const auto& n : normalsAtOrigin(smooth)) {
+        EXPECT_NEAR(n[0], want[0], 1e-4f);
+        EXPECT_NEAR(n[1], want[1], 1e-4f);
+        EXPECT_NEAR(n[2], want[2], 1e-4f);
+    }
+    const auto kept = normalsAtOrigin(creased);
+    ASSERT_EQ(kept.size(), 2U);
+    for (std::size_t i = 0; i < 2; ++i) {
+        EXPECT_NEAR(kept[i][0], face[i][0], 1e-4f);
+        EXPECT_NEAR(kept[i][1], face[i][1], 1e-4f);
+        EXPECT_NEAR(kept[i][2], face[i][2], 1e-4f);
+    }
 }

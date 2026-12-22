@@ -33,6 +33,9 @@ class VolumeDispatcher {
     [[nodiscard]] vne::io::ErrorCode getLastErrorCode() const noexcept { return last_error_code_; }
 
    private:
+    /** Records a failed layout detection: eFileNotFound when @p path does not exist, else eInvalidDimensions. */
+    bool failDetection(const std::string& path, std::string message);
+
     std::string last_error_;
     vne::io::ErrorCode last_error_code_ = vne::io::ErrorCode::eOk;
 };

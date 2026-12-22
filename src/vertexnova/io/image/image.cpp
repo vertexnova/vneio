@@ -200,14 +200,14 @@ bool Image::isEmpty() const noexcept {
 }
 
 vne::io::Result<Image> loadImage(const std::string& path, const ImageLoadOptions& options) {
-    if (options.desired_channels < 0 || options.desired_channels > 4) {
-        return failLoad(vne::io::ErrorCode::eInvalidArgument, "desired_channels must be 0 to 4", path);
-    }
-    std::error_code ec;
-    if (!std::filesystem::is_regular_file(path, ec)) {
-        return failLoad(vne::io::ErrorCode::eFileNotFound, "file not found", path);
-    }
     try {
+        if (options.desired_channels < 0 || options.desired_channels > 4) {
+            return failLoad(vne::io::ErrorCode::eInvalidArgument, "desired_channels must be 0 to 4", path);
+        }
+        std::error_code ec;
+        if (!std::filesystem::is_regular_file(path, ec)) {
+            return failLoad(vne::io::ErrorCode::eFileNotFound, "file not found", path);
+        }
         int width = 0;
         int height = 0;
         int channels = 0;
@@ -230,7 +230,7 @@ vne::io::Result<Image> loadImage(const std::string& path, const ImageLoadOptions
         }
         return vne::io::Result<Image>::success(std::move(image));
     } catch (const std::bad_alloc&) {
-        return failLoad(vne::io::ErrorCode::eOutOfMemory, "out of memory while decoding", path);
+        return vne::io::Result<Image>::failure(vne::io::Status::createOutOfMemory(path, kSubsystem));
     }
 }
 

@@ -34,8 +34,17 @@ namespace vne::io::volume {
  * override the detected values (useful for spacing or known dataset presets in applications).
  */
 struct VolumeLoadHints {
-    VolumeLoadRoute format = VolumeLoadRoute::eUnknown;
+    VolumeLoadRoute format = VolumeLoadRoute::eUnknown;  //!< Forced route; must agree with the path when set.
+    /**
+     * Layout for a .bin-gz dense grid. Width, height and depth that are set (> 0) and positive spacings override
+     * what is detected. @c pixel_type is used only when all three dimensions are set; with a partial layout the
+     * voxel type is inferred from the file size and @c pixel_type is ignored.
+     */
     FlatVolumeLayout flat{};
+    /**
+     * Layout for a tar slice stack. Fields that are set override detection. @c pixel_type and @c big_endian are
+     * used only when width, height and depth are all set; with a partial layout they are ignored.
+     */
     TarSliceVolumeLayout tar_slice{};
 };
 

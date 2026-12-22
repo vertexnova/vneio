@@ -28,8 +28,8 @@ namespace vne::io::volume {
  * @brief Layout for a tar/tar.gz archive of numbered 2D slice files stacked into a 3D volume.
  *
  * Slice members are resolved as @c member_subdirectory + member_prefix + index, where @p index
- * runs from @c first_slice_index for @c depth slices. Unspecified fields (0 or empty) can be
- * inferred via @ref TarSliceVolumeLoader::detectLayout.
+ * runs from @c first_slice_index for @c depth slices. Unspecified fields (0, empty, or a negative
+ * @c first_slice_index) can be inferred with detectTarSliceLayout(); fields that are set are kept.
  */
 struct TarSliceVolumeLayout {
     int width = 0;
@@ -37,7 +37,7 @@ struct TarSliceVolumeLayout {
     int depth = 0;
     std::string member_prefix;
     std::string member_subdirectory;
-    int first_slice_index = 1;  //!< Number of the first slice member; negative = detect from the archive.
+    int first_slice_index = -1;  //!< Number of the first slice member; negative = detect from the archive.
     VolumePixelType pixel_type = VolumePixelType::eUint16;
     bool big_endian = true;
     float spacing[3] = {1.0f, 1.0f, 1.0f};
@@ -59,7 +59,11 @@ struct TarSliceVolumeLayout {
 
 /**
  * @brief Completes a partial @p layout from the archive's member index.
- * @return The completed layout, or eInvalidDimensions when the archive does not describe a slice stack.
+ *
+ * Only unset fields are filled in. A width or height that is set is kept: when just one of them is set the other
+ * is derived from the slice size, and when neither is set the slice is assumed square.
+ * @return The completed layout, or eInvalidDimensions when the archive does not describe a slice stack, or its
+ *         slice size does not fit the dimensions that were given.
  */
 [[nodiscard]] VNEIO_API vne::io::Result<TarSliceVolumeLayout> detectTarSliceLayout(const std::string& path,
                                                                                    TarSliceVolumeLayout layout = {});

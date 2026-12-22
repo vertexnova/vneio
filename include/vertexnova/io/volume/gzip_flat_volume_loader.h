@@ -47,7 +47,11 @@ struct FlatVolumeLayout {
                                                                    const FlatVolumeLayout& layout);
 
 /**
- * @brief Completes a partial @p layout from the file name and the gzip trailer (see loadGzipFlatVolume).
+ * @brief Fills in a layout from the file name and the gzip trailer (see loadGzipFlatVolume).
+ *
+ * What the file says wins: dimensions found in the file name, and the voxel type implied by the trailer's size,
+ * replace the matching fields of @p layout. Fields the file says nothing about (the spacing, and the dimensions when
+ * the name has none and the size is not a cube) are kept from @p layout.
  * @return The completed layout, or eInvalidDimensions when the dimensions cannot be determined.
  */
 [[nodiscard]] VNEIO_API vne::io::Result<FlatVolumeLayout> detectFlatLayout(const std::string& path,

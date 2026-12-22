@@ -19,6 +19,7 @@
 
 #include "vertexnova/io/image/image.h"
 
+#include <algorithm>
 #include <string>
 
 int main(int argc, char** argv) {
@@ -43,7 +44,10 @@ int main(int argc, char** argv) {
     }
 
     examples::printSection("Edit");
-    if (!examples::check(img.resize(img.getWidth() / 2, img.getHeight() / 2), "resize to half size")
+    // Halve each side, but never below one pixel, so a 1-pixel-wide or -high input still resizes.
+    const int half_width = std::max(1, img.getWidth() / 2);
+    const int half_height = std::max(1, img.getHeight() / 2);
+    if (!examples::check(img.resize(half_width, half_height), "resize to half size")
         || !examples::check(img.convertChannels(1), "convert to grayscale")) {
         return 1;
     }

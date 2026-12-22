@@ -90,6 +90,24 @@ struct VNEIO_API Status {
     }
 
     /**
+     * @brief An eOutOfMemory status that never throws: for use inside a std::bad_alloc handler.
+     *
+     * The code is set first; the message, path and subsystem are added only if there is memory for them.
+     */
+    [[nodiscard]] static Status createOutOfMemory(const std::string& file_path,
+                                                  const char* subsystem_name) noexcept {
+        Status status;
+        status.code = ErrorCode::eOutOfMemory;
+        try {
+            status.message = "out of memory";
+            status.path = file_path;
+            status.subsystem = subsystem_name;
+        } catch (...) {  // NOLINT(bugprone-empty-catch): a code-only status is still a correct report
+        }
+        return status;
+    }
+
+    /**
      * @brief One-line description for logs: "[subsystem] message (path) [error name]", or "ok".
      */
     [[nodiscard]] std::string toString() const;  // defined below, after errorCodeName
