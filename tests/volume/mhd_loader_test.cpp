@@ -510,11 +510,11 @@ TEST_F(MhdLoaderTest, CompressedMhdWithTruncatedDataFileIsRejected) {
         GTEST_SKIP() << "built without zlib";
     }
     std::ifstream in(kCheckerMhd, std::ios::binary);
-    const std::string metaImageHeader((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    const std::string header_text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
     std::ifstream zin(getTestdataPath("volumes/checkerboard/checkerboard.zraw"), std::ios::binary);
     const std::string packed((std::istreambuf_iterator<char>(zin)), std::istreambuf_iterator<char>());
     ASSERT_GT(packed.size(), 100U);
-    write("t.mhd", header);
+    write("t.mhd", header_text);
     write("checkerboard.zraw", packed.substr(0, packed.size() / 2));
     Volume vol;
     EXPECT_FALSE(loadInto(loadMhd(path("t.mhd")), vol, &last));
@@ -526,10 +526,10 @@ TEST_F(MhdLoaderTest, CompressedMhdWithOversizedDataFileIsRejectedBeforeReadingI
     if (!vne::io::compression::gzipSupported()) {
         GTEST_SKIP() << "built without zlib";
     }
-    // The header declares 32^3 int16 (64 KiB). A compressed stream far larger than that is not a valid payload.
+    // The header_text declares 32^3 int16 (64 KiB). A compressed stream far larger than that is not a valid payload.
     std::ifstream in(kCheckerMhd, std::ios::binary);
-    const std::string metaImageHeader((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    write("big.mhd", header);
+    const std::string header_text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    write("big.mhd", header_text);
     write("checkerboard.zraw", std::string(1U << 20U, 'x'));
     Volume vol;
     EXPECT_FALSE(loadInto(loadMhd(path("big.mhd")), vol, &last));
@@ -543,11 +543,11 @@ TEST_F(MhdLoaderTest, CompressedMhdWithCorruptedDataIsRejected) {
         GTEST_SKIP() << "built without zlib";
     }
     std::ifstream in(kCheckerMhd, std::ios::binary);
-    const std::string metaImageHeader((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    const std::string header_text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
     std::ifstream zin(getTestdataPath("volumes/checkerboard/checkerboard.zraw"), std::ios::binary);
     std::string packed((std::istreambuf_iterator<char>(zin)), std::istreambuf_iterator<char>());
     packed[packed.size() / 2] = static_cast<char>(packed[packed.size() / 2] ^ 0xFF);
-    write("c.mhd", header);
+    write("c.mhd", header_text);
     write("checkerboard.zraw", packed);
     Volume vol;
     EXPECT_FALSE(loadInto(loadMhd(path("c.mhd")), vol));
@@ -558,11 +558,11 @@ TEST_F(MhdLoaderTest, CompressedMhdDeclaringMoreVoxelsThanItHoldsIsRejected) {
     if (!vne::io::compression::gzipSupported()) {
         GTEST_SKIP() << "built without zlib";
     }
-    // Same compressed data, header claims 64^3 instead of 32^3.
+    // Same compressed data, header_text claims 64^3 instead of 32^3.
     std::ifstream in(kCheckerMhd, std::ios::binary);
-    std::string metaImageHeader((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    header.replace(header.find("DimSize = 32 32 32"), std::string("DimSize = 32 32 32").size(), "DimSize = 64 64 64");
-    write("more.mhd", header);
+    std::string header_text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    header_text.replace(header_text.find("DimSize = 32 32 32"), std::string("DimSize = 32 32 32").size(), "DimSize = 64 64 64");
+    write("more.mhd", header_text);
     std::filesystem::copy_file(getTestdataPath("volumes/checkerboard/checkerboard.zraw"), path("checkerboard.zraw"));
     Volume vol;
     EXPECT_FALSE(loadInto(loadMhd(path("more.mhd")), vol, &last));
@@ -576,9 +576,9 @@ TEST_F(MhdLoaderTest, CompressedMhdDeclaringFewerVoxelsThanItHoldsIsRejected) {
     }
     // Header claims 16^3: the stream would keep going past the declared size, which must not be written anywhere.
     std::ifstream in(kCheckerMhd, std::ios::binary);
-    std::string metaImageHeader((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    header.replace(header.find("DimSize = 32 32 32"), std::string("DimSize = 32 32 32").size(), "DimSize = 16 16 16");
-    write("less.mhd", header);
+    std::string header_text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    header_text.replace(header_text.find("DimSize = 32 32 32"), std::string("DimSize = 32 32 32").size(), "DimSize = 16 16 16");
+    write("less.mhd", header_text);
     std::filesystem::copy_file(getTestdataPath("volumes/checkerboard/checkerboard.zraw"), path("checkerboard.zraw"));
     Volume vol;
     EXPECT_FALSE(loadInto(loadMhd(path("less.mhd")), vol, &last));

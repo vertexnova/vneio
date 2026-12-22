@@ -17,6 +17,7 @@
 #include "volume_test_support.h"
 
 #include "vertexnova/io/common/compression.h"
+#include "vertexnova/io/common/safe_size.h"
 #include "vertexnova/io/common/status.h"
 #include "vertexnova/io/load_request.h"
 #include "vertexnova/io/volume/volume.h"
