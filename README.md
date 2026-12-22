@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <strong>Mesh, image, volume, and DICOM I/O library for the VertexNova ecosystem</strong>
+  <strong>Mesh, image, volume, font and video I/O library for the VertexNova samples, tools and tests</strong>
 </p>
 
 <p align="center">
@@ -27,16 +27,15 @@ It is independent of **vnescene**, **vnemath**, and **vneevents**. **vnelogging*
 
 ## Features
 
-- **Mesh** - `AssimpLoader` wraps the [Assimp](https://github.com/assimp/assimp) import library. The **default vendored Assimp** build disables all importers by default and enables **OBJ, STL, and PLY** only (see root `CMakeLists.txt` Assimp flags). FBX, glTF 2.0, Collada, and other formats require enabling additional Assimp importers or linking another Assimp build. `MeshLoadOptions` (`assimp_loader.h`) controls triangulation, normals/tangents, UV flip, winding, barycentrics, and normalization. OBJ export included.
-- **Image** - `StbImageLoader` and the `Image` class wrap [stb_image](https://github.com/nothings/stb); supports PNG, JPG, BMP, TGA, HDR. `Image` provides resize, flip, and raw pixel access for GPU upload.
-- **Volume** - `NrrdLoader` and `MhdLoader` implement `IVolumeLoader` using [Teem NrrdIO](https://teem.sourceforge.net/nrrd/lib.html); loads 3D voxel data with full spatial metadata (dims, spacing, origin, direction matrix, pixel type). NRRD export and MHD export included.
-- **DICOM** - `vneio` ships the `IDicomLoader` interface and `DicomSeries` type (Volume + metadata map). No GDCM/DCMTK or other DICOM decoder is built in-tree. Use `AssetIO::registerDicomLoader()` to register an externally provided backend if your project supplies one.
-- **Font** - `vne::io::font` (`VNEIO_BUILD_FONT`, on by default): `loadMsdfAtlas` reads the JSON + PNG pair written by [msdf-atlas-gen](https://github.com/Chlumsky/msdf-atlas-gen) (glyph metrics, kerning, bottom- or top-origin atlases, all validated), and `generateSdfAtlas` rasterizes a TTF/OTF into a signed-distance-field atlas with stb_truetype. **Trusted fonts only** for the baker: stb_truetype does no range checking of the font's internal offsets.
+- **Mesh** - `loadMesh()` wraps the [Assimp](https://github.com/assimp/assimp) import library. The **default vendored Assimp** build disables all importers by default and enables **OBJ, STL, and PLY** only (see root `CMakeLists.txt` Assimp flags). FBX, glTF 2.0, Collada, and other formats require enabling additional Assimp importers or linking another Assimp build. `MeshLoadOptions` (`assimp_loader.h`) controls triangulation, normals/tangents, UV flip, winding, barycentrics, and normalization. `AssimpLoader` adapts it for `AssetIO`. `exportObj()` writes OBJ + MTL.
+- **Image** - `loadImage()`, `loadImageRgba8()` and `saveImage()` wrap [stb_image](https://github.com/nothings/stb); PNG, JPG, BMP, TGA, HDR. `Image` provides resize, flip, channel conversion and raw pixel access for GPU upload; `StbImageLoader` adapts loading for `AssetIO`.
+- **Volume** - `loadVolume()` reads NRRD (through [Teem NrrdIO](https://teem.sourceforge.net/nrrd/lib.html)), MetaImage, `.tar`/`.tar.gz` slice stacks and `.bin-gz` dense grids with full spatial metadata (dims, spacing, origin, direction matrix, pixel type); `loadNrrd()`, `loadMhd()`, `loadTarSliceVolume()` and `loadGzipFlatVolume()` read one format each. `exportNrrd()` and `exportMhd()` write volumes; `VolumeFileLoader` adapts loading for `AssetIO`.
+- **Font** - `vne::io::font` (`VNEIO_BUILD_FONT`, on by default): `loadMsdfAtlas` reads the JSON + PNG pair written by [msdf-atlas-gen](https://github.com/Chlumsky/msdf-atlas-gen) (glyph metrics, kerning, bottom- or top-origin atlases, all validated), and `generateSdfAtlas()` rasterizes a TTF/OTF into a signed-distance-field atlas with stb_truetype. **Trusted fonts only** for the generator: stb_truetype does no range checking of the font's internal offsets.
 - **Video** - `vne::io::video` (`VNEIO_BUILD_VIDEO`, **off** by default): `IVideoSource` decodes a file or captures the default camera into RGBA frames. One backend per build, chosen by CMake: AVFoundation (Apple), the HTML video element (Emscripten), or FFmpeg (elsewhere, when found; LGPL, link dynamically).
 - **Helpers** - `Image::convertChannels`, `volume_utils.h` (value range, windowing to 8 bits, `.tar`/`.tar.gz` lookup, Stanford CThead / MRbrain / BrainWeb layouts) and `mesh_utils.h` (crease-angle normal smoothing, split by material, bounds), so applications do not each re-implement them.
 - **Hostile input** - Volume headers and archives are checked before anything is allocated (overflow-safe size products, a 4 GiB cap, sidecar files must stay beside the header, decompression is bounded).
 - **Unified registry** - `AssetIO` registers any combination of loaders and routes `LoadRequest` by asset type and file extension.
-- **Stable error model** - Every call returns `LoadResult<T>` with `Status` (stable `ErrorCode` enum, message, path, subsystem). No exception leaves a loader; allocation failures become `eOutOfMemory`.
+- **Stable error model** - Loaders return `Result<T>` (value plus `Status`: stable `ErrorCode`, message, path, subsystem) and writers return `Status`. Loaders keep no state, so they are thread-safe. No exception leaves a loader; allocation failures become `eOutOfMemory`.
 - **Cross-platform** - Linux, macOS, Windows; mobile and Web follow vnescene / vnemath toolchains where those targets are enabled.
 
 System, class, component, and runtime pipeline diagrams live in [Architecture & usage](docs/vertexnova/io/vneio.md) (sources under [`docs/vertexnova/io/diagrams/`](docs/vertexnova/io/diagrams/)).
@@ -55,7 +54,7 @@ In your `CMakeLists.txt`:
 ```cmake
 add_subdirectory(deps/vneio)
 target_link_libraries(your_target PRIVATE vne::io)
-# Or selectively: vne::io::mesh, vne::io::image, vne::io::font, vne::io::video, vne::io::AssetIO, vne::io::dicom
+# Or selectively: vne::io::mesh, vne::io::image, vne::io::font, vne::io::video, vne::io::AssetIO
 ```
 
 Adding vneio twice in one build (for example through two libraries that both depend on it) is safe: the second
@@ -169,26 +168,21 @@ vneio keeps what those projects set and reference: the `VNEIO_*` cache options (
 
 ## Quick Start
 
+Loaders are free functions that return `vne::io::Result<T>` (the value plus a `Status`); writers return a `Status`.
+They hold no state, so they are safe to call from several threads.
+
 ### Mesh
 
 ```cpp
-#include <vertexnova/io/vneio.h>
+#include <vertexnova/io/mesh/assimp_loader.h>
 
-vne::io::AssetIO io;
-io.registerMeshLoader(std::make_unique<vne::io::mesh::AssimpLoader>());
-
-auto result = io.loadMesh(vne::io::LoadRequest{vne::io::AssetType::eMesh, "model.obj"});
-if (result.ok()) {
-    // result.value: mesh.vertices, mesh.indices, mesh.parts, mesh.materials
+vne::io::mesh::MeshLoadOptions options;
+options.generate_barycentrics = true;
+auto mesh = vne::io::mesh::loadMesh("model.obj", options);
+if (!mesh.ok()) {
+    std::cerr << mesh.status.toString() << "\n";   // "[AssimpLoader] ... (model.obj) [eFileNotFound]"
 }
-```
-
-With loader options:
-
-```cpp
-vne::io::mesh::MeshLoadOptions opts;
-opts.generate_barycentrics = true;
-io.registerMeshLoader(std::make_unique<vne::io::mesh::AssimpLoader>(opts));
+// mesh->vertices, mesh->indices, mesh->parts, mesh->materials
 ```
 
 ### Image
@@ -196,23 +190,23 @@ io.registerMeshLoader(std::make_unique<vne::io::mesh::AssimpLoader>(opts));
 ```cpp
 #include <vertexnova/io/image/image.h>
 
-vne::io::image::Image img("texture.png");
-if (!img.isEmpty()) {
-    int w = img.getWidth(), h = img.getHeight();
-    const uint8_t* data = img.getData(); // ready for GPU upload
+auto img = vne::io::image::loadImageRgba8("texture.png");   // 4 channels, top row first: ready for upload
+if (img.ok()) {
+    const std::uint8_t* pixels = img->getData();
 }
+vne::io::Status saved = vne::io::image::saveImage("copy.jpg", *img, vne::io::image::ImageFormat::eJpg);
 ```
 
 ### Volume
 
 ```cpp
-#include <vertexnova/io/volume/nrrd_loader.h>
+#include <vertexnova/io/volume/volume_file_loader.h>
+#include <vertexnova/io/volume/volume_exporter.h>
 
-vne::io::volume::NrrdLoader loader;
-auto result = loader.loadVolume(vne::io::LoadRequest{vne::io::AssetType::eVolume, "scan.nrrd"});
-if (result.ok()) {
-    const auto& vol = result.value;
-    float voxel = vol.readVoxelAt<float>(x, y, z);
+// NRRD, MetaImage, .tar/.tar.gz slice stacks and .bin-gz dense grids, picked by the path.
+auto vol = vne::io::volume::loadVolume("scan.nrrd");
+if (vol.ok()) {
+    vne::io::Status st = vne::io::volume::exportMhd("scan.mha", *vol, {.inline_data = true});
 }
 ```
 
@@ -223,30 +217,28 @@ if (result.ok()) {
 #include <vertexnova/io/mesh/mesh_utils.h>
 
 // Volume: value range, window to 8 bits for a preview, find a .tar or .tar.gz sibling, dataset layouts.
-auto range  = vne::io::volume::computeValueRange(vol);                 // std::optional<ValueRange>
-auto bytes  = vne::io::volume::autoWindowToUint8(vol);                 // one byte per voxel
+auto range  = vne::io::volume::computeValueRange(*vol);               // std::optional<ValueRange>
+auto bytes  = vne::io::volume::autoWindowToUint8(*vol);               // one byte per voxel
 auto layout = vne::io::volume::volume_presets::stanfordCTHead();
 
-// Mesh: smooth normals below a crease angle, split by material, keep the bounds right.
-vne::io::mesh::smoothNormals(mesh, 60.0F);
-vne::io::mesh::Mesh glass = vne::io::mesh::extractMaterial(mesh, "glass");
-
-// Image: convert between 1 (gray), 2, 3 (RGB) and 4 (RGBA) channels, or do it while decoding.
-img.convertChannels(4);
+// Mesh: smooth normals below a crease angle, split by material.
+vne::io::mesh::smoothNormals(*mesh, 60.0F);
+vne::io::mesh::Mesh glass = vne::io::mesh::extractMaterial(*mesh, "glass");
 ```
 
 ### Font
 
 ```cpp
-#include <vertexnova/io/font/font_atlas.h>
+#include <vertexnova/io/font/msdf_atlas_loader.h>
+#include <vertexnova/io/font/sdf_atlas_generator.h>
 
 // A pre-generated msdf-atlas-gen atlas (JSON + PNG) ...
 auto atlas = vne::io::font::loadMsdfAtlas("roboto.json", "roboto.png");
-// ... or bake an SDF atlas from a trusted TTF at load time.
-auto baked = vne::io::font::generateSdfAtlasFromFile("karla.ttf");
-if (baked.ok()) {
-    const auto* g = baked.value.findGlyph('A');   // advance, plane and atlas bounds
-    // baked.value.pixels: top row first, ready for GPU upload; baked.value.toImage() for a PNG
+// ... or generate an SDF atlas from a trusted TTF at run time.
+auto sdf = vne::io::font::generateSdfAtlasFromFile("karla.ttf");
+if (sdf.ok()) {
+    const auto* glyph = sdf->findGlyph('A');   // advance, plane and atlas bounds
+    // sdf->pixels: top row first, ready for upload; sdf->toImage() for a PNG
 }
 ```
 
@@ -272,34 +264,33 @@ void update() {
 ```cpp
 #include <vertexnova/io/vneio.h>
 
-vne::io::AssetIO io;
+vne::io::AssetIO io;   // register during setup; loads may then run from several threads
 io.registerMeshLoader(std::make_unique<vne::io::mesh::AssimpLoader>());
 io.registerImageLoader(std::make_unique<vne::io::image::StbImageLoader>());
-io.registerVolumeLoader(std::make_unique<vne::io::volume::NrrdLoader>());
+io.registerVolumeLoader(std::make_unique<vne::io::volume::VolumeFileLoader>());
 
 auto mesh  = io.loadMesh(vne::io::LoadRequest{vne::io::AssetType::eMesh,  "robot.glb"});
 auto image = io.loadImage(vne::io::LoadRequest{vne::io::AssetType::eImage, "albedo.png"});
 ```
 
-See [examples/01_library_info](examples/01_library_info) for format and capability listing, and [examples/README.md](examples/README.md) for the full numbered index.
+See [examples/README.md](examples/README.md) for the numbered examples.
 
 ## Examples (headless)
 
-All examples are **headless** (no window or GPU required). Each folder has its own `main.cpp` and a shared header.
+All examples are **headless** (no window or GPU required). Each takes an optional input path and defaults to a file under `testdata/`.
 
 | Example | Description |
 |---------|-------------|
-| [01_library_info](examples/01_library_info) | Enumerate supported formats, pixel types, and error codes |
-| [02_image_loading](examples/02_image_loading) | Load, inspect, resize, and save 2D images |
-| [03_volume_loading](examples/03_volume_loading) | Load NRRD/MHD volumes and inspect metadata |
-| [04_volume_export](examples/04_volume_export) | Save volumes to NRRD and MHD formats |
-| [05_mesh_loading](examples/05_mesh_loading) | Load meshes, inspect geometry, export OBJ, round-trip |
-| [06_asset_registry](examples/06_asset_registry) | Multi-loader `AssetIO` registry pattern |
-| [07_performance](examples/07_performance) | Benchmarking load times across formats |
-| [08_volume_preview](examples/08_volume_preview.cpp) | Load the checkerboard from NRRD and MetaImage, compare, write slice and MIP previews as PNG |
-| [09_mesh_processing](examples/09_mesh_processing.cpp) | Smooth normals, split by material, export OBJ |
-| [10_font_atlas](examples/10_font_atlas.cpp) | Bake an SDF atlas from a TTF; load an msdf-atlas-gen atlas |
-| [11_video_frames](examples/11_video_frames.cpp) | Poll frames from a clip and save one as PNG (`VNEIO_BUILD_VIDEO=ON`) |
+| [01_library_info](examples/01_library_info.cpp) | Library version, which module accepts which path, error codes |
+| [02_load_image](examples/02_load_image.cpp) | Load as RGBA8, resize, convert channels, save in every format |
+| [03_load_volume](examples/03_load_volume.cpp) | `loadVolume` for NRRD, MetaImage, tar slice stacks and gzip grids |
+| [04_export_volume](examples/04_export_volume.cpp) | Export NRRD and MetaImage in every layout and reload each file |
+| [05_load_mesh](examples/05_load_mesh.cpp) | `loadMesh` with default and tuned options |
+| [06_asset_io](examples/06_asset_io.cpp) | One `AssetIO` registry for images, meshes and volumes |
+| [07_volume_windowing](examples/07_volume_windowing.cpp) | Window to 8 bits; mid-slices and a maximum-intensity projection as PNG |
+| [08_mesh_processing](examples/08_mesh_processing.cpp) | Smooth normals, split by material, export OBJ |
+| [09_font_atlas](examples/09_font_atlas.cpp) | Generate an SDF atlas from a TTF; load an msdf-atlas-gen atlas |
+| [10_video_frames](examples/10_video_frames.cpp) | Poll frames from a clip and save one as PNG (`VNEIO_BUILD_VIDEO=ON`) |
 
 Examples write their output (PNG previews, OBJ) under `VNEIO_TEST_OUTPUT_DIR` (`<build>/test_output`). Build them with:
 

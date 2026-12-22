@@ -7,7 +7,7 @@ Small, committed fixtures for **VneIo** unit tests (`TestVneIo`) and **examples*
 | Directory | Role |
 |-----------|------|
 | `textures/` | Raster images (several formats) for `StbImageLoader` and image pipeline demos. |
-| `volumes/` | NRRD and MetaImage (MHD + RAW, MHA) volumes for `NrrdLoader` / `MhdLoader` and volume tests. |
+| `volumes/` | NRRD and MetaImage (MHD + RAW, MHA) volumes for `loadNrrd` / `loadMhd` / `loadVolume` and the volume tests. |
 | `meshes/` | Tiny meshes (STL, PLY, USD) for `AssimpLoader` and mesh examples. |
 
 ## Files
