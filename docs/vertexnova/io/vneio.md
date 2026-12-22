@@ -8,7 +8,7 @@ The **VertexNova I/O** library (`vneio`) provides modular asset loading and expo
 
 - **Component-modular** - Mesh, Image (with Volume), Font and Video are independently buildable (`VNEIO_BUILD_MESH`, `VNEIO_BUILD_IMAGE`, `VNEIO_BUILD_FONT`, `VNEIO_BUILD_VIDEO`). Link only what you need via `vne::io::mesh`, `vne::io::image`, `vne::io::font`, `vne::io::video`, or the aggregate `vne::io`. The volume code is part of the image library.
 - **Free functions first** - Loading is a plain function call that returns a value: `loadImage`, `loadMesh`, `loadVolume`, `loadMsdfAtlas`, `generateSdfAtlas`. Nothing needs to be constructed or registered, and the functions keep no state, so they are safe to call from several threads.
-- **Stable error model** - Every load returns a `Result<T>` (`LoadResult<T>` through `AssetIO`) carrying a `Status` with a stable `ErrorCode` enum, message, file path, and subsystem string. Decode failures, including allocation failures inside the format readers, are reported through the `Result<T>`; one exception: `loadVolume()` can propagate `std::bad_alloc` raised while classifying the path, before a reader runs.
+- **Stable error model** - Every load returns a `Result<T>` (`LoadResult<T>` through `AssetIO`) carrying a `Status` with a stable `ErrorCode` enum, message, file path, and subsystem string. Decode failures, including allocation failures inside the format readers, are reported through the `Result<T>`; two exceptions: `loadVolume()` can propagate `std::bad_alloc` raised while classifying the path, before a reader runs, and `AssetIO` can propagate it while building the error message for a request that no loader accepts.
 - **Optional registry** - `AssetIO` is a thin registry for applications that route requests by asset type and extension. Register `StbImageLoader`, `AssimpLoader` and `VolumeFileLoader` once, then call `loadImage` / `loadMesh` / `loadVolume` with a `LoadRequest`. The registry tries the registered loaders whose `canLoad` accepts the request, in registration order, and returns the first success. Font and video are outside the registry.
 - **Options at construction** - Loader-specific options (e.g. `MeshLoadOptions`) are given to the adapter when it is built, which keeps `LoadRequest` format-agnostic.
 
@@ -264,7 +264,7 @@ auto image  = io.loadImage(vne::io::LoadRequest{vne::io::AssetType::eImage, "alb
 auto volume = io.loadVolume(vne::io::LoadRequest{vne::io::AssetType::eVolume, "ct.nrrd"});
 ```
 
-If every accepting loader fails, the last failure is returned; if none accepts the request, the result is `eUnsupportedFormat`. `AssetIO` is built only when both the mesh and image components are (`vne::io::AssetIO`).
+If every accepting loader fails, the last failure is returned; if none accepts the request, the result is `eUnsupportedFormat` (building that message allocates, so `std::bad_alloc` can propagate from this path). `AssetIO` is built only when both the mesh and image components are (`vne::io::AssetIO`).
 
 ### Shared headers and types
 
@@ -354,14 +354,20 @@ if (atlas.ok()) {
     const auto* glyph = atlas->findGlyph('A');
 }
 
-auto video = vne::io::video::createVideoSource();
-if (video->openFile("clip.mp4")) {
-    while (app_is_running && video->isOpen()) {   // the application's frame loop
-        if (auto frame = video->pollFrame()) {    // never blocks; empty until a frame is due
-            // frame->width, frame->height, frame->rgba, frame->timestamp_s
-        }
-        renderFrame();
+// Owned by the application and kept alive across frame callbacks.
+std::unique_ptr<vne::io::video::IVideoSource> video = vne::io::video::createVideoSource();
+const bool is_open = video->openFile("clip.mp4");
+
+// One iteration per frame, called from the application's frame loop. On Emscripten, register it with
+// emscripten_set_main_loop() instead of looping, so the browser can process media events between polls.
+void onFrame() {
+    if (!app_is_running || !is_open || !video->isOpen()) {
+        return;
     }
+    if (auto frame = video->pollFrame()) {   // never blocks; empty until a frame is due
+        // frame->width, frame->height, frame->rgba, frame->timestamp_s
+    }
+    renderFrame();
 }
 ```
 
