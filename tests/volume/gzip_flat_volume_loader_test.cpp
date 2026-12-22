@@ -22,8 +22,10 @@
 #include "vertexnova/io/volume/volume.h"
 
 #include <cstdint>
+#include <filesystem>
 #include <limits>
 #include <string>
+#include <system_error>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -38,6 +40,7 @@ using vne::io::test::loadInto;
 using vne::io::test::readAll;
 using vne::io::test::Rng;
 using vne::io::test::TempDirTest;
+namespace fs = std::filesystem;
 
 namespace {
 
@@ -112,6 +115,22 @@ TEST_F(GzipFlatVolumeLoaderTest, MissingFileReportsNotFound) {
     // Layout detection alone reports the same, with or without dimensions in the name.
     EXPECT_EQ(detectFlatLayout(path("missing.bin-gz")).status.code, ErrorCode::eFileNotFound);
     EXPECT_EQ(detectFlatLayout(path("missing_4x4x4_uint8.bin-gz")).status.code, ErrorCode::eFileNotFound);
+}
+
+TEST_F(GzipFlatVolumeLoaderTest, AnUnreadableFolderIsNotReportedAsMissing) {
+    // A folder without search permission: the file system cannot say whether the file exists.
+    fs::create_directories(dir_ / "locked");
+    write("locked/v_4x4x4_uint8.bin-gz", "x");
+    fs::permissions(dir_ / "locked", fs::perms::none);
+    std::error_code probe;
+    const bool can_still_see = fs::exists(dir_ / "locked" / "v_4x4x4_uint8.bin-gz", probe) || !probe;
+    if (can_still_see) {
+        fs::permissions(dir_ / "locked", fs::perms::owner_all);
+        GTEST_SKIP() << "permissions are not enforced here (running as root, or on this file system)";
+    }
+    const auto result = detectFlatLayout(path("locked/v_4x4x4_uint8.bin-gz"));
+    fs::permissions(dir_ / "locked", fs::perms::owner_all);  // let the fixture clean up
+    EXPECT_EQ(result.status.code, ErrorCode::eFileOpenFailed) << result.status.toString();
 }
 
 TEST_F(GzipFlatVolumeLoaderTest, RejectsBadSpacingFromTheCaller) {

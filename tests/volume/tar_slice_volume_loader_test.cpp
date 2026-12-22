@@ -155,6 +155,27 @@ TEST_F(TarSliceVolumeLoaderTest, DetectionHonoursAGivenPrefixAndReportsReadError
     EXPECT_EQ(detectTarSliceLayout(path("missing.tar")).status.code, ErrorCode::eFileNotFound);
 }
 
+TEST_F(TarSliceVolumeLoaderTest, AnExplicitPrefixEndingInADigitStillMatches) {
+    // Members "s01", "s02": with the prefix "s0" the indices are 1 and 2, so the stack loads without a depth.
+    std::string tar;
+    appendTarMember(tar, "s01", std::string(4, '\x01'));
+    appendTarMember(tar, "s02", std::string(4, '\x02'));
+    appendTarMember(tar, "t01", std::string(4, '\x09'));  // unrelated prefix: must be ignored
+    tar.append(1024, '\0');
+    const std::string p = write("s0.tar", tar);
+    TarSliceVolumeLayout layout;
+    layout.member_prefix = "s0";
+    layout.pixel_type = VolumePixelType::eUint8;
+    layout.width = 2;
+    layout.height = 2;
+    Volume v;
+    ASSERT_TRUE(loadInto(loadTarSliceVolume(p, layout), v));
+    EXPECT_EQ(v.dims[2], 2);
+    ASSERT_EQ(v.data.size(), 8U);
+    EXPECT_EQ(v.data[0], 1);
+    EXPECT_EQ(v.data[4], 2);
+}
+
 TEST_F(TarSliceVolumeLoaderTest, MissingFileReportsNotFound) {
     vne::io::Status last;
     Volume v;
