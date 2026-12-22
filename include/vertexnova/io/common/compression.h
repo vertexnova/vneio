@@ -11,7 +11,7 @@
 
 /**
  * @file compression.h
- * @brief Gzip/zlib decompression API (implemented by compression_zlib.cpp or, without zlib, compression_none.cpp).
+ * @brief Gzip/zlib decompression API (implemented by compression_zlib.cpp or, without zlib, compression_null.cpp).
  */
 
 #include "vertexnova/io/common/binary_io.h"

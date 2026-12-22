@@ -9,7 +9,7 @@
  * ---------------------------------------------------------------------- */
 
 /**
- * @file probe_video_none.cpp
+ * @file probe_video_null.cpp
  * @brief Package consumer: vne::io::video is not part of this install.
  */
 

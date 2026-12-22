@@ -13,7 +13,7 @@
 #
 #   1. No preprocessor conditionals (#if, #ifdef, #ifndef, #elif) in include/, src/, tests/ or examples/.
 #      Build options and platforms are handled by CMake compiling different files (for example
-#      compression_zlib.cpp or compression_none.cpp). The one exception is include/vertexnova/io/export.h,
+#      compression_zlib.cpp or compression_null.cpp). The one exception is include/vertexnova/io/export.h,
 #      which picks the DLL linkage attribute.
 #   2. Every C++ file has the standard banner (copyright, license, Author, Created, Autodoc, single-line
 #      close) and a @file doc block. Same format as vnegfx.
@@ -61,7 +61,7 @@ done < <(find include src tests examples ci \( -name '*.h' -o -name '*.cpp' -o -
 
 # 3. Plain ASCII ------------------------------------------------------------------------------------------
 # LC_ALL=C makes every byte above 127 a non-printable character for grep.
-ascii_hits="$(git ls-files -co --exclude-standard include src tests examples ci scripts cmake/*.in cmake/*.cmake CMakeLists.txt README.md \
+ascii_hits="$(git ls-files -co --exclude-standard include src tests examples ci scripts cmake/*.in cmake/*.cmake cmake/README.md CMakeLists.txt README.md \
     CONTRIBUTING.md CODING_GUIDELINES.md docs .github testdata/*/README.md deps/external/*/README.md 2>/dev/null \
     | grep -v -E '\.(png|ttf|mp4|nrrd|mhd|mha|raw|zraw|tar|gz|stl|ply|usd|json)$|\.bin-gz$' \
     | while IFS= read -r f; do

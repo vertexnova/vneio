@@ -9,7 +9,7 @@
  * ---------------------------------------------------------------------- */
 
 /**
- * @file compression_none.cpp
+ * @file compression_null.cpp
  * @brief Compression stubs for builds without zlib (CMake compiles this instead of compression_zlib.cpp).
  */
 

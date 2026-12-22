@@ -34,7 +34,7 @@
                 <mxCell id="bg_impl" value="Implementation Layer (src/vertexnova/io/)" style="swimlane;startSize=30;fillColor=#2E1A07;strokeColor=#7A3315;strokeWidth=2;fontStyle=1;fontSize=12;fontColor=#EBEBF0;" parent="1" vertex="1">
                     <mxGeometry x="30" y="370" width="1320" height="300" as="geometry"/>
                 </mxCell>
-                <mxCell id="common_cpp" value="common/&#10;compression_zlib.cpp or&#10;compression_none.cpp" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#3A3A3C;strokeColor=#48484A;fontSize=11;fontColor=#EBEBF0;" parent="bg_impl" vertex="1">
+                <mxCell id="common_cpp" value="common/&#10;compression_zlib.cpp or&#10;compression_null.cpp" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#3A3A3C;strokeColor=#48484A;fontSize=11;fontColor=#EBEBF0;" parent="bg_impl" vertex="1">
                     <mxGeometry x="20" y="50" width="200" height="100" as="geometry"/>
                 </mxCell>
                 <mxCell id="image_cpp" value="image/&#10;image.cpp&#10;stb_image_loader.cpp" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#3A3A3C;strokeColor=#48484A;fontSize=11;fontColor=#EBEBF0;" parent="bg_impl" vertex="1">

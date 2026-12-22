@@ -32,7 +32,7 @@ HTML output directory is set to **`${CMAKE_BINARY_DIR}/docs`** in the template (
 1. Install [Doxygen](https://www.doxygen.nl/) (and [Graphviz](https://graphviz.org/) `dot` for call graphs; the template reads `@DOXYGEN_HAVE_DOT@`).
 2. Run `./scripts/tools/generate-docs.sh --api-only`. It configures `build/docs` with **`-DVNEIO_BUILD_DOCS=ON`** and builds the **`vneio_doc_doxygen`** target; the site is `build/docs/docs/html/index.html`.
 
-The top-level `CMakeLists.txt` creates that target itself rather than using `enable_doxygen()` from vnecmake: that module keys on `ENABLE_DOXYGEN`, which the embedded vnelogging reads too, and both would define `doc_doxygen`. `./scripts/tools/generate-docs.sh` without options also checks Markdown links (when `markdown-link-check` is installed) and prints a Doxygen-tag coverage heuristic.
+[cmake/VneIoDocs.cmake](../cmake/VneIoDocs.cmake) creates that target itself rather than using `enable_doxygen()` from vnecmake: that module keys on `ENABLE_DOXYGEN`, which the embedded vnelogging reads too, and both would define `doc_doxygen`. `./scripts/tools/generate-docs.sh` without options also checks Markdown links (when `markdown-link-check` is installed) and prints a Doxygen-tag coverage heuristic.
 
 ## See also
 

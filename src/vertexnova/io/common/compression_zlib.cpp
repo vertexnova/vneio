@@ -10,7 +10,7 @@
 
 /**
  * @file compression_zlib.cpp
- * @brief zlib/gzip decompression (compiled when CMake finds zlib; see compression_none.cpp otherwise).
+ * @brief zlib/gzip decompression (compiled when CMake finds zlib; see compression_null.cpp otherwise).
  */
 
 #include "vertexnova/io/common/compression.h"

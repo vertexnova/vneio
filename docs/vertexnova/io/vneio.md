@@ -84,7 +84,7 @@ The design is **layered**: the application calls a free function directly, or bu
 | Swimlane | Contents |
 |----------|----------|
 | Public API | `vneio.h` (umbrella), `asset_io.h`, `asset_loader.h`, `load_request.h`, `export.h`, and the `common/`, `image/`, `volume/`, `mesh/`, `font/` and `video/` headers. |
-| Implementation | Per-component `.cpp` files. Image: `image.cpp`, `stb_image_loader.cpp`. Volume: one `*_reader.cpp` and `*_loader.cpp` per format (NRRD, MHD, tar slices, gzip flat), `volume_dispatcher.cpp`, `volume_file_loader.cpp`, `volume_format.cpp`, `volume_exporter_{nrrd,mhd}.cpp`, `volume_utils.cpp`. Mesh: `assimp_loader.cpp`, `assimp_reader.cpp`, `mesh_exporter_obj.cpp`, `mesh_utils.cpp`. Font: `font_atlas.cpp`, `msdf_atlas_loader.cpp`, `sdf_atlas_generator.cpp`. Video: one backend (`ffmpeg_video_source.cpp` + `ffmpeg_camera_*.cpp`, `avfoundation_video_source.mm`, `web_video_source.cpp` or `null_video_backend.cpp`). Plus `asset_io.cpp`. CMake picks optional files (for example `compression_zlib.cpp` or `compression_none.cpp`). |
+| Implementation | Per-component `.cpp` files. Image: `image.cpp`, `stb_image_loader.cpp`. Volume: one `*_reader.cpp` and `*_loader.cpp` per format (NRRD, MHD, tar slices, gzip flat), `volume_dispatcher.cpp`, `volume_file_loader.cpp`, `volume_format.cpp`, `volume_exporter_{nrrd,mhd}.cpp`, `volume_utils.cpp`. Mesh: `assimp_loader.cpp`, `assimp_reader.cpp`, `mesh_exporter_obj.cpp`, `mesh_utils.cpp`. Font: `font_atlas.cpp`, `msdf_atlas_loader.cpp`, `sdf_atlas_generator.cpp`. Video: one backend (`ffmpeg_video_source.cpp` + `ffmpeg_camera_*.cpp`, `avfoundation_video_source.mm`, `web_video_source.cpp` or `null_video_backend.cpp`). Plus `asset_io.cpp`. CMake picks optional files (for example `compression_zlib.cpp` or `compression_null.cpp`). |
 | External | Assimp, stb_image, stb_truetype, RapidJSON, NrrdIO, zlib, FFmpeg or AVFoundation. |
 
 Export `diagrams/component.drawio` -> `diagrams/component.png`.
@@ -229,7 +229,7 @@ CMake compiles exactly one backend (`VNEIO_VIDEO_BACKEND`, default `auto`):
 | Web (Emscripten) | HTML video element | `web_video_source.cpp` | The browser's default camera (`getUserMedia`); no listing |
 | Anything else, or FFmpeg not found | null | `null_video_backend.cpp` | None |
 
-Without libavdevice the FFmpeg backend still plays files and uses `ffmpeg_camera_none.cpp`. `createNullVideoSource()` always returns the null source, for use in tests.
+Without libavdevice the FFmpeg backend still plays files and uses `ffmpeg_camera_null.cpp`. `createNullVideoSource()` always returns the null source, for use in tests.
 
 **Cameras.** `listCameras()` returns `CameraInfo{id, name}` for a picker, and `openCameraDevice(id)` opens one; `openCamera()` opens the first that works, in list order. The one exception is the FFmpeg backend on Apple platforms, whose avfoundation input cannot enumerate devices: `listCameras()` is empty there, yet `openCamera()` still tries device index `0`, so an empty list does not mean opening a camera is impossible. The id is backend-specific: a device node (`/dev/video0`) on Linux; on Windows the DirectShow device's moniker name with each `:` replaced by `_` (stable when an identical camera is plugged in), or, when a device has no usable moniker, its friendly name (identical cameras without a moniker then share one list entry); the `AVCaptureDevice` unique ID on Apple platforms. Show `name` to users, not the id. The FFmpeg backend asks for 640x480 at 30 fps (on Windows MJPEG first, which is light on USB bandwidth) and falls back to the device's own mode, so a camera without that mode still opens. Camera opens skip FFmpeg's long stream analysis to start capturing sooner; no first-frame latency is guaranteed.
 
@@ -382,6 +382,8 @@ vneio depends only on vnecommon and vnelogging. Loaded data (`Mesh`, `Image`, `V
 
 ## Build configuration (CMake)
 
+The root `CMakeLists.txt` includes one module per topic from `cmake/` and adds the libraries from `src/CMakeLists.txt`. [cmake/README.md](../../../cmake/README.md) describes the include order, each module, the targets and the platform defaults.
+
 | Option | Default | Description |
 |--------|---------|-------------|
 | `VNEIO_BUILD_MESH` | ON | Build mesh component (requires Assimp). |
@@ -430,11 +432,11 @@ Third-party code and where it comes from:
 | stb_truetype 1.26 | `deps/external/stb_truetype` (committed; compiled with `STBTT_STATIC`, so its symbols cannot clash with another copy). Font baking is for trusted fonts only. |
 | RapidJSON 1.1.0 | `deps/external/rapidjson` (committed copy of the version Assimp pins). Used by the font atlas loader. |
 | NrrdIO | A parent's `NrrdIO` target; else `deps/external/nrrdio`; else `find_package(nrrdio)`. |
-| zlib | System ZLIB, else Assimp's `zlibstatic`, else the Emscripten port. If none exists, `compression_none.cpp` is compiled and `gzipSupported()` is false. |
+| zlib | System ZLIB, else Assimp's `zlibstatic`, else the Emscripten port. If none exists, `compression_null.cpp` is compiled and `gzipSupported()` is false. |
 | FFmpeg (video, optional) | System install or `FFMPEG_ROOT`. LGPL (or GPL, depending on how it was built): link it dynamically. |
 | vnelogging, vnecommon | A parent's targets if present; else `deps/internal`. |
 
-**Backends are chosen by CMake, not by `#if`.** Optional behaviour is a different `.cpp` file, for example `compression_zlib.cpp` / `compression_none.cpp`, one video backend file (`ffmpeg_video_source.cpp`, `avfoundation_video_source.mm`, `web_video_source.cpp` or `null_video_backend.cpp`), and one `ffmpeg_camera_<platform>.cpp`. The only header with preprocessor conditionals is `export.h`; `scripts/ci/check_sources.sh` enforces this (plus file banners and plain-ASCII text) in CI.
+**Backends are chosen by CMake, not by `#if`.** Optional behaviour is a different `.cpp` file, for example `compression_zlib.cpp` / `compression_null.cpp`, one video backend file (`ffmpeg_video_source.cpp`, `avfoundation_video_source.mm`, `web_video_source.cpp` or `null_video_backend.cpp`), and one `ffmpeg_camera_<platform>.cpp`. The only header with preprocessor conditionals is `export.h`; `scripts/ci/check_sources.sh` enforces this (plus file banners and plain-ASCII text) in CI.
 
 ## API documentation (Doxygen)
 

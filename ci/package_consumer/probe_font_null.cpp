@@ -9,7 +9,7 @@
  * ---------------------------------------------------------------------- */
 
 /**
- * @file probe_font_none.cpp
+ * @file probe_font_null.cpp
  * @brief Package consumer: vne::io::font is not part of this install.
  */
 
