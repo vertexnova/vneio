@@ -32,7 +32,7 @@ vneio depends only on **vnelogging** and **vnecommon**, which use the same `deps
 - **Volume** - `loadVolume()` reads NRRD (through [Teem NrrdIO](https://teem.sourceforge.net/nrrd/lib.html)), MetaImage, `.tar`/`.tar.gz` slice stacks and `.bin-gz` dense grids, selecting the reader from the path. The result carries full spatial metadata: dims, spacing, origin, direction matrix, anatomical space and pixel type. `loadNrrd()`, `loadMhd()`, `loadTarSliceVolume()` and `loadGzipFlatVolume()` read a single format each, and `exportNrrd()` / `exportMhd()` write attached, detached or inline data.
 - **Font** - `loadMsdfAtlas()` loads [msdf-atlas-gen](https://github.com/Chlumsky/msdf-atlas-gen) JSON + PNG output with glyph metrics and kerning. `generateSdfAtlas()` bakes a TTF/OTF into a signed-distance-field atlas at run time with stb_truetype; use it with trusted fonts.
 - **Video** - `IVideoSource` decodes files and captures cameras into RGBA8 frames through a non-blocking `pollFrame()`, with camera enumeration (`listCameras()`, `openCameraDevice(id)`). CMake selects one backend per platform: FFmpeg on Linux (V4L2) and Windows (DirectShow), AVFoundation on Apple platforms, the HTML video element on Emscripten. Enabled with `VNEIO_BUILD_VIDEO` (default ON in dev builds); FFmpeg is linked dynamically (LGPL).
-- **Processing helpers** - `Image::convertChannels`; `volume_utils.h` for value ranges, 8-bit windowing, archive lookup and dataset layout presets (Stanford CThead / MRbrain, BrainWeb); `mesh_utils.h` for crease-angle normal smoothing, per-material extraction and bounds.
+- **Processing helpers** - `Image::convertChannels`; `volume_utils.h` for value ranges, 8-bit windowing and archive lookup (layouts of sample datasets such as Stanford CThead are in the examples); `mesh_utils.h` for crease-angle normal smoothing, per-material extraction and bounds.
 - **Validated input** - Volume headers and archives are validated before allocation: overflow-safe size arithmetic, a 4 GiB cap, same-folder sidecar files and bounded decompression.
 - **Optional registry** - `AssetIO` routes a `LoadRequest` to registered `StbImageLoader`, `AssimpLoader` and `VolumeFileLoader` adapters by asset type and extension.
 - **Error model** - Loaders return `Result<T>` (value plus `Status`: stable `ErrorCode`, message, path, subsystem); writers return `Status`. Loaders are stateless and thread-safe; decode and allocation failures are reported in the `Result` (exceptions: `loadVolume()` can propagate `std::bad_alloc` while classifying the path, and `AssetIO` can propagate it while building the error message for a request that no loader accepts).
@@ -215,10 +215,10 @@ if (vol.ok()) {
 #include <vertexnova/io/volume/volume_utils.h>
 #include <vertexnova/io/mesh/mesh_utils.h>
 
-// Volume: value range, window to 8 bits for a preview, find a .tar or .tar.gz sibling, dataset layouts.
+// Volume: value range, window to 8 bits for a preview, find a .tar or .tar.gz sibling.
 auto range  = vne::io::volume::computeValueRange(*vol);               // std::optional<ValueRange>
 auto bytes  = vne::io::volume::autoWindowToUint8(*vol);               // one byte per voxel
-auto layout = vne::io::volume::volume_presets::stanfordCTHead();
+auto path   = vne::io::volume::resolveVolumeArchiveVariant("head.tar.gz");
 
 // Mesh: smooth normals below a crease angle, split by material.
 vne::io::mesh::smoothNormals(*mesh, 60.0F);

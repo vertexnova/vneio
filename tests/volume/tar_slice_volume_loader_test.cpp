@@ -16,7 +16,7 @@
 #include "test_support.h"
 #include "volume_test_support.h"
 
-#include "vertexnova/io/common/compression.h"
+#include "vertexnova/io/archive/gzip.h"
 #include "vertexnova/io/common/status.h"
 #include "vertexnova/io/volume/tar_slice_volume_loader.h"
 #include "vertexnova/io/volume/volume.h"
@@ -66,7 +66,7 @@ TEST_F(TarSliceVolumeLoaderTest, LoadsTarWithBigEndianSwapAndSliceOrder) {
 }
 
 TEST_F(TarSliceVolumeLoaderTest, GzMatchesTar) {
-    if (!vne::io::compression::gzipSupported()) {
+    if (!vne::io::archive::gzipSupported()) {
         GTEST_SKIP() << "built without zlib";
     }
     Volume plain;
@@ -328,7 +328,7 @@ TEST_F(TarSliceVolumeLoaderTest, SliceLoadingMatchesAnIndependentConstruction) {
 
         const std::vector<std::uint8_t> want = expectedFromSlices(slices, bpv, layout.big_endian);
         for (const std::string& file : {plain, zipped}) {
-            if (file == zipped && !vne::io::compression::gzipSupported()) {
+            if (file == zipped && !vne::io::archive::gzipSupported()) {
                 continue;
             }
             Volume got;

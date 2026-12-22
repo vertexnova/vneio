@@ -25,7 +25,7 @@ The **VertexNova I/O** library (`vneio`) provides modular asset loading and expo
 | RapidJSON | Vendored; parses the msdf-atlas-gen JSON in `loadMsdfAtlas`. |
 | FFmpeg / AVFoundation | Video backends for `IVideoSource` (one per build, chosen by CMake). FFmpeg is optional. |
 | NrrdIO | Teem's NRRD I/O library; consumed by `loadNrrd` and `loadMhd` for 3D volume data with optional gzip compression. |
-| zlib | Gzip decoding for `.tar.gz` slice stacks, `.bin-gz` dense grids and `compression.h`. Optional: without it `gzipSupported()` is false. |
+| zlib | Gzip decoding for `.tar.gz` slice stacks, `.bin-gz` dense grids and MetaImage compressed data. Optional: without it `gzipSupported()` is false. |
 | vne::logging | Diagnostic logging (a required dependency, installed alongside vneio); the library uses categorized `vne.io.*` log macros. |
 | vne::common | Shared VertexNova utilities. |
 
@@ -84,7 +84,7 @@ The design is **layered**: the application calls a free function directly, or bu
 | Swimlane | Contents |
 |----------|----------|
 | Public API | `vneio.h` (umbrella), `asset_io.h`, `asset_loader.h`, `load_request.h`, `export.h`, and the `common/`, `image/`, `volume/`, `mesh/`, `font/` and `video/` headers. |
-| Implementation | Per-component `.cpp` files. Image: `image.cpp`, `stb_image_loader.cpp`. Volume: one `*_reader.cpp` and `*_loader.cpp` per format (NRRD, MHD, tar slices, gzip flat), `volume_dispatcher.cpp`, `volume_file_loader.cpp`, `volume_format.cpp`, `volume_exporter_{nrrd,mhd}.cpp`, `volume_utils.cpp`. Mesh: `assimp_loader.cpp`, `assimp_reader.cpp`, `mesh_exporter_obj.cpp`, `mesh_utils.cpp`. Font: `font_atlas.cpp`, `msdf_atlas_loader.cpp`, `sdf_atlas_generator.cpp`. Video: one backend (`ffmpeg_video_source.cpp` + `ffmpeg_camera_*.cpp`, `avfoundation_video_source.mm`, `web_video_source.cpp` or `null_video_backend.cpp`). Plus `asset_io.cpp`. CMake picks optional files (for example `compression_zlib.cpp` or `compression_null.cpp`). |
+| Implementation | Per-component `.cpp` files. Image: `image.cpp`, `stb_image_loader.cpp`. Volume: one `*_reader.cpp` and `*_loader.cpp` per format (NRRD, MHD, tar slices, gzip flat), `volume_dispatcher.cpp`, `volume_file_loader.cpp`, `volume_format.cpp`, `volume_exporter_{nrrd,mhd}.cpp`, `volume_utils.cpp`. Mesh: `assimp_loader.cpp`, `assimp_reader.cpp`, `mesh_exporter_obj.cpp`, `mesh_utils.cpp`. Font: `font_atlas.cpp`, `msdf_atlas_loader.cpp`, `sdf_atlas_generator.cpp`. Video: one backend (`ffmpeg_video_source.cpp` + `ffmpeg_camera_*.cpp`, `avfoundation_video_source.mm`, `web_video_source.cpp` or `null_video_backend.cpp`). Archive (internal, used by the volume readers today): `archive/gzip.cpp`, `archive/tar_reader.cpp` and one gzip backend. Plus `asset_io.cpp`. CMake picks optional files (for example `gzip_zlib.cpp` or `gzip_null.cpp`). |
 | External | Assimp, stb_image, stb_truetype, RapidJSON, NrrdIO, zlib, FFmpeg or AVFoundation. |
 
 Export `diagrams/component.drawio` -> `diagrams/component.png`.
@@ -115,7 +115,6 @@ Every component lives in its own namespace under `vne::io`. Loaders are free fun
 | `common/status.h` | `ErrorCode`, `Status`, `Result<T>`. |
 | `load_request.h` | `AssetType` (`eImage`, `eMesh`, `eVolume`), `LoadRequest{asset_type, uri, hint_format}`, `LoadResult<T>`. `hint_format` is read by `VolumeFileLoader` only (see below). |
 | `common/binary_io.h` | `binaryio::readFile` and bounded header-read helpers. |
-| `common/compression.h` | `compression::decompressGzip` (output capped, 16 GiB by default), `decompressGzipFile`, `inflateExact`, `gzipSupported()`. |
 | `common/safe_size.h` | `volumeByteCount` (overflow-safe size products, 4 GiB cap) and `toSizeT`. |
 | `common/referenced_path.h` | `resolveReferencedPath`: a file named by a header must sit in the same folder (no absolute path, no `..`). |
 | `common/paths.h` | `extensionLower`, `endsWithIgnoreCase`, `joinPath`. |
@@ -171,7 +170,7 @@ Every volume loader checks the header before it allocates: overflow-safe size pr
 #### Export and helpers
 
 - `volume_exporter.h`: `exportNrrd(path, volume, NrrdExportOptions)` and `exportMhd(path, volume, MhdExportOptions)` -> `Status`; the options choose attached, detached or inline data.
-- `volume_utils.h`: `computeValueRange`, `windowToUint8` / `autoWindowToUint8` (preview slices), `resolveVolumeArchiveVariant` (find a `.tar` or `.tar.gz` sibling) and the `volume_presets` layouts (`stanfordCTHead`, `stanfordMRBrain`, `brainWebT1`).
+- `volume_utils.h`: `computeValueRange`, `windowToUint8` / `autoWindowToUint8` (preview slices), `resolveVolumeArchiveVariant` (find a `.tar` or `.tar.gz` sibling). Layouts of public sample datasets (Stanford CThead and MRbrain, BrainWeb T1) are not part of the library: `examples/common/sample_volume_datasets.h` shows how an application keeps them with its data.
 
 ### Mesh component (`vne::io::mesh`)
 
@@ -276,7 +275,7 @@ All paths are relative to `include/vertexnova/io/`.
 | `asset_io.h`, `asset_loader.h`, `load_request.h` | `AssetIO`, `IAssetLoader`, `AssetType` / `LoadRequest` / `LoadResult<T>`. |
 | `export.h` | `VNEIO_API` symbol export macro (the one header with preprocessor branches). |
 | `common/status.h` | `ErrorCode`, `Status`, `Result<T>`. |
-| `common/binary_io.h`, `common/compression.h`, `common/safe_size.h`, `common/referenced_path.h`, `common/paths.h` | Binary reads, gzip, overflow-safe sizes, same-folder path rule, path string helpers. |
+| `common/binary_io.h`, `common/safe_size.h`, `common/referenced_path.h`, `common/paths.h` | Binary reads, overflow-safe sizes, same-folder path rule, path string helpers. |
 | `image/image.h` | `Image`, `ImageFormat`, `ImageLoadOptions`, `loadImage`, `loadImageRgba8`, `saveImage`. |
 | `image/image_loader.h`, `image/stb_image_loader.h` | `IImageLoader`, `StbImageLoader`. |
 | `volume/volume.h` | `Volume`, `VolumePixelType`, `AnatomicalSpace`. |
@@ -284,7 +283,7 @@ All paths are relative to `include/vertexnova/io/`.
 | `volume/volume_format.h` | `parseVolumePath`, `VolumePathDescriptor`, `VolumeLoadRoute`. |
 | `volume/nrrd_loader.h`, `volume/mhd_loader.h`, `volume/tar_slice_volume_loader.h`, `volume/gzip_flat_volume_loader.h` | `loadNrrd`, `loadMhd`, `loadTarSliceVolume`, `loadGzipFlatVolume` and their layout types. |
 | `volume/volume_exporter.h` | `exportNrrd`, `exportMhd`. |
-| `volume/volume_utils.h` | `computeValueRange`, `windowToUint8`, `autoWindowToUint8`, `resolveVolumeArchiveVariant`, `volume_presets`. |
+| `volume/volume_utils.h` | `computeValueRange`, `windowToUint8`, `autoWindowToUint8`, `resolveVolumeArchiveVariant`. |
 | `mesh/mesh.h` | `Mesh`, `VertexAttributes`, `Submesh`, `Material`. |
 | `mesh/mesh_loader.h`, `mesh/assimp_loader.h` | `IMeshLoader`, `loadMesh`, `MeshLoadOptions`, `AssimpLoader`. |
 | `mesh/mesh_exporter.h`, `mesh/mesh_utils.h` | `exportObj`; `smoothNormals`, `filterByMaterial` / `extractMaterial` / `excludeMaterials`, `recomputeBounds`. |
@@ -432,11 +431,11 @@ Third-party code and where it comes from:
 | stb_truetype 1.26 | `deps/external/stb_truetype` (committed; compiled with `STBTT_STATIC`, so its symbols cannot clash with another copy). Font baking is for trusted fonts only. |
 | RapidJSON 1.1.0 | `deps/external/rapidjson` (committed copy of the version Assimp pins). Used by the font atlas loader. |
 | NrrdIO | A parent's `NrrdIO` target; else `deps/external/nrrdio`; else `find_package(nrrdio)`. |
-| zlib | System ZLIB, else Assimp's `zlibstatic`, else the Emscripten port. If none exists, `compression_null.cpp` is compiled and `gzipSupported()` is false. |
+| zlib | System ZLIB, else Assimp's `zlibstatic`, else the Emscripten port. If none exists, `gzip_null.cpp` is compiled and `gzipSupported()` is false. |
 | FFmpeg (video, optional) | System install or `FFMPEG_ROOT`. LGPL (or GPL, depending on how it was built): link it dynamically. |
 | vnelogging, vnecommon | A parent's targets if present; else `deps/internal`. |
 
-**Backends are chosen by CMake, not by `#if`.** Optional behaviour is a different `.cpp` file, for example `compression_zlib.cpp` / `compression_null.cpp`, one video backend file (`ffmpeg_video_source.cpp`, `avfoundation_video_source.mm`, `web_video_source.cpp` or `null_video_backend.cpp`), and one `ffmpeg_camera_<platform>.cpp`. The only header with preprocessor conditionals is `export.h`; `scripts/ci/check_sources.sh` enforces this (plus file banners and plain-ASCII text) in CI.
+**Backends are chosen by CMake, not by `#if`.** Optional behaviour is a different `.cpp` file, for example `gzip_zlib.cpp` / `gzip_null.cpp`, one video backend file (`ffmpeg_video_source.cpp`, `avfoundation_video_source.mm`, `web_video_source.cpp` or `null_video_backend.cpp`), and one `ffmpeg_camera_<platform>.cpp`. The only header with preprocessor conditionals is `export.h`; `scripts/ci/check_sources.sh` enforces this (plus file banners and plain-ASCII text) in CI.
 
 ## API documentation (Doxygen)
 

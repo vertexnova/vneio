@@ -16,7 +16,7 @@
 #include "test_support.h"
 #include "volume_test_support.h"
 
-#include "vertexnova/io/common/compression.h"
+#include "vertexnova/io/archive/gzip.h"
 #include "vertexnova/io/common/status.h"
 #include "vertexnova/io/volume/mhd_loader.h"
 #include "vertexnova/io/volume/nrrd_loader.h"
@@ -228,7 +228,7 @@ TEST_F(VolumeExporterTest, MhdAnatomicalOrientationIsReadAndRoundTrips) {
 }
 
 TEST_F(VolumeExporterTest, CheckerboardSurvivesExportAndReloadInBothFormats) {
-    if (!vne::io::compression::gzipSupported()) {
+    if (!vne::io::archive::gzipSupported()) {
         GTEST_SKIP() << "built without zlib";
     }
     Volume src;

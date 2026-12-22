@@ -16,7 +16,7 @@
 #include "test_support.h"
 #include "volume_test_support.h"
 
-#include "vertexnova/io/common/compression.h"
+#include "vertexnova/io/archive/gzip.h"
 #include "vertexnova/io/common/status.h"
 #include "vertexnova/io/volume/mhd_loader.h"
 #include "vertexnova/io/volume/nrrd_loader.h"
@@ -458,7 +458,7 @@ TEST_F(MhdLoaderTest, MhdWithoutAnatomicalOrientationLeavesItEmpty) {
 }
 
 TEST_F(MhdLoaderTest, CheckerboardCompressedMhdLoads) {
-    if (!vne::io::compression::gzipSupported()) {
+    if (!vne::io::archive::gzipSupported()) {
         GTEST_SKIP() << "built without zlib";
     }
     Volume vol;
@@ -470,7 +470,7 @@ TEST_F(MhdLoaderTest, CheckerboardCompressedMhdLoads) {
 }
 
 TEST_F(MhdLoaderTest, CheckerboardNrrdAndMhdHoldTheSameVoxels) {
-    if (!vne::io::compression::gzipSupported()) {
+    if (!vne::io::archive::gzipSupported()) {
         GTEST_SKIP() << "built without zlib";
     }
     // Two independent files (different container, different compression) describe one volume.
@@ -481,7 +481,7 @@ TEST_F(MhdLoaderTest, CheckerboardNrrdAndMhdHoldTheSameVoxels) {
 }
 
 TEST_F(MhdLoaderTest, CheckerboardHasTwoValuesAndAlternatesAlongX) {
-    if (!vne::io::compression::gzipSupported()) {
+    if (!vne::io::archive::gzipSupported()) {
         GTEST_SKIP() << "built without zlib";
     }
     Volume vol;
@@ -506,7 +506,7 @@ TEST_F(MhdLoaderTest, CheckerboardHasTwoValuesAndAlternatesAlongX) {
 
 TEST_F(MhdLoaderTest, CompressedMhdWithTruncatedDataFileIsRejected) {
     vne::io::Status last;
-    if (!vne::io::compression::gzipSupported()) {
+    if (!vne::io::archive::gzipSupported()) {
         GTEST_SKIP() << "built without zlib";
     }
     std::ifstream in(kCheckerMhd, std::ios::binary);
@@ -523,7 +523,7 @@ TEST_F(MhdLoaderTest, CompressedMhdWithTruncatedDataFileIsRejected) {
 
 TEST_F(MhdLoaderTest, CompressedMhdWithOversizedDataFileIsRejectedBeforeReadingIt) {
     vne::io::Status last;
-    if (!vne::io::compression::gzipSupported()) {
+    if (!vne::io::archive::gzipSupported()) {
         GTEST_SKIP() << "built without zlib";
     }
     // The header_text declares 32^3 int16 (64 KiB). A compressed stream far larger than that is not a valid payload.
@@ -539,7 +539,7 @@ TEST_F(MhdLoaderTest, CompressedMhdWithOversizedDataFileIsRejectedBeforeReadingI
 }
 
 TEST_F(MhdLoaderTest, CompressedMhdWithCorruptedDataIsRejected) {
-    if (!vne::io::compression::gzipSupported()) {
+    if (!vne::io::archive::gzipSupported()) {
         GTEST_SKIP() << "built without zlib";
     }
     std::ifstream in(kCheckerMhd, std::ios::binary);
@@ -555,7 +555,7 @@ TEST_F(MhdLoaderTest, CompressedMhdWithCorruptedDataIsRejected) {
 
 TEST_F(MhdLoaderTest, CompressedMhdDeclaringMoreVoxelsThanItHoldsIsRejected) {
     vne::io::Status last;
-    if (!vne::io::compression::gzipSupported()) {
+    if (!vne::io::archive::gzipSupported()) {
         GTEST_SKIP() << "built without zlib";
     }
     // Same compressed data, header_text claims 64^3 instead of 32^3.
@@ -573,7 +573,7 @@ TEST_F(MhdLoaderTest, CompressedMhdDeclaringMoreVoxelsThanItHoldsIsRejected) {
 
 TEST_F(MhdLoaderTest, CompressedMhdDeclaringFewerVoxelsThanItHoldsIsRejected) {
     vne::io::Status last;
-    if (!vne::io::compression::gzipSupported()) {
+    if (!vne::io::archive::gzipSupported()) {
         GTEST_SKIP() << "built without zlib";
     }
     // Header claims 16^3: the stream would keep going past the declared size, which must not be written anywhere.
@@ -590,7 +590,7 @@ TEST_F(MhdLoaderTest, CompressedMhdDeclaringFewerVoxelsThanItHoldsIsRejected) {
 }
 
 TEST_F(MhdLoaderTest, LargeCompressedVolumeWithEmptyDataFileFailsWithoutAllocating) {
-    if (!vne::io::compression::gzipSupported()) {
+    if (!vne::io::archive::gzipSupported()) {
         GTEST_SKIP() << "built without zlib";
     }
     // Like testdata/volumes/sphere: a 512x512x275 volume whose data file is empty (72 MB would be needed).

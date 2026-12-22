@@ -17,7 +17,6 @@
 #include "volume_test_support.h"
 
 #include "vertexnova/io/common/status.h"
-#include "vertexnova/io/volume/gzip_flat_volume_loader.h"
 #include "vertexnova/io/volume/tar_slice_volume_loader.h"
 #include "vertexnova/io/volume/volume.h"
 #include "vertexnova/io/volume/volume_utils.h"
@@ -129,35 +128,22 @@ TEST_F(VolumeUtilsTest, ReturnsInputWhenNothingExists) {
     EXPECT_EQ(resolveVolumeArchiveVariant(other), other);
 }
 
-TEST_F(VolumeUtilsTest, StanfordAndBrainWebLayouts) {
-    const TarSliceVolumeLayout ct = volume_presets::stanfordCTHead();
-    EXPECT_EQ(ct.member_prefix, "CThead.");
-    EXPECT_EQ(ct.width, 256);
-    EXPECT_EQ(ct.height, 256);
-    EXPECT_EQ(ct.depth, 113);
-    EXPECT_EQ(ct.pixel_type, VolumePixelType::eUint16);
-    EXPECT_TRUE(ct.big_endian);
-    EXPECT_EQ(ct.spacing[2], 2.0f);
-    const TarSliceVolumeLayout mr = volume_presets::stanfordMRBrain();
-    EXPECT_EQ(mr.member_prefix, "MRbrain.");
-    EXPECT_EQ(mr.depth, 109);
-    const FlatVolumeLayout bw = volume_presets::brainWebT1();
-    EXPECT_EQ(bw.width, 180);
-    EXPECT_EQ(bw.height, 216);
-    EXPECT_EQ(bw.depth, 180);
-    EXPECT_EQ(bw.pixel_type, VolumePixelType::eUint8);
-}
-
-TEST_F(VolumeUtilsTest, PresetWithOverriddenSizeLoadsAnArchive) {
-    // The preset's field set is a valid, complete tar layout: only the numbers change for a smaller archive.
-    TarSliceVolumeLayout layout = volume_presets::stanfordCTHead();
+TEST_F(VolumeUtilsTest, ExplicitLayoutLoadsAnArchive) {
+    // A complete tar layout: nothing is detected, and every field is carried through.
+    TarSliceVolumeLayout layout;
     layout.member_prefix = "s";
     layout.member_subdirectory = "slices/";
+    layout.first_slice_index = 1;
     layout.width = 4;
     layout.height = 4;
     layout.depth = 4;
+    layout.pixel_type = VolumePixelType::eUint16;
+    layout.big_endian = true;
+    layout.spacing[0] = 1.0f;
+    layout.spacing[1] = 1.0f;
+    layout.spacing[2] = 2.0f;
     Volume v;
     ASSERT_TRUE(loadInto(loadTarSliceVolume(getTestdataPath("volumes/archives/slices_4x4x4_u16be.tar"), layout), v));
-    EXPECT_EQ(v.spacing[2], 2.0f);  // preset spacing carried through
+    EXPECT_EQ(v.spacing[2], 2.0f);  // the layout's spacing carried through
     EXPECT_EQ(v.pixel_type, VolumePixelType::eUint16);
 }

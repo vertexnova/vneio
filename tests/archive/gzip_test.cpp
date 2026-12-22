@@ -9,12 +9,12 @@
  * ---------------------------------------------------------------------- */
 
 /**
- * @file compression_test.cpp
- * @brief decompressGzip() and inflateExact(): output caps, truncated trailers and corrupted streams.
+ * @file gzip_test.cpp
+ * @brief vne::io::archive gzip: output caps, truncated trailers, corrupted streams and the declared-size trailer.
  */
 
 #include "test_support.h"
-#include "vertexnova/io/common/compression.h"
+#include "vertexnova/io/archive/gzip.h"
 #include "vertexnova/io/common/status.h"
 
 #include <cstdint>
@@ -38,36 +38,38 @@ std::vector<std::uint8_t> readFileBytes(const std::string& path) {
     return {std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>()};
 }
 
+class GzipTest : public vne::io::test::TempDirTest {};
+
 }  // namespace
 
-TEST(CompressionTest, InflateExactRejectsCutTrailer) {
-    if (!vne::io::compression::gzipSupported()) {
+TEST_F(GzipTest, InflateExactRejectsCutTrailer) {
+    if (!vne::io::archive::gzipSupported()) {
         GTEST_SKIP() << "built without zlib";
     }
     std::vector<std::uint8_t> bytes = readFileBytes(kFlat);
     bytes.resize(bytes.size() - 8U);
-    const auto r = vne::io::compression::inflateExact(bytes, 64U);
+    const auto r = vne::io::archive::inflateExact(bytes, 64U);
     EXPECT_FALSE(r.ok());
     EXPECT_EQ(r.status.code, ErrorCode::eDataTruncated);
 }
 
-TEST(CompressionTest, DecompressGzipHonorsOutputCap) {
-    if (!vne::io::compression::gzipSupported()) {
+TEST_F(GzipTest, DecompressGzipHonorsOutputCap) {
+    if (!vne::io::archive::gzipSupported()) {
         GTEST_SKIP() << "built without zlib";
     }
     const std::vector<std::uint8_t> bomb = readFileBytes(kBomb);
-    const auto capped = vne::io::compression::decompressGzip(bomb, 4096U);
+    const auto capped = vne::io::archive::decompressGzip(bomb, 4096U);
     EXPECT_FALSE(capped.ok());
     EXPECT_EQ(capped.status.code, ErrorCode::eDataCorrupt);
-    const auto full = vne::io::compression::decompressGzip(bomb);
+    const auto full = vne::io::archive::decompressGzip(bomb);
     ASSERT_TRUE(full.ok()) << full.status.message;
     EXPECT_EQ(full.value.size(), 1024U * 1024U);
 }
 
 // ---- Property tests (deterministic seeds) ----
 
-TEST(CompressionTest, StoredStreamsRoundTripAtEveryBlockBoundary) {
-    if (!vne::io::compression::gzipSupported()) {
+TEST_F(GzipTest, StoredStreamsRoundTripAtEveryBlockBoundary) {
+    if (!vne::io::archive::gzipSupported()) {
         GTEST_SKIP() << "built without zlib";
     }
     vne::io::test::Rng rng(0x6219);
@@ -82,29 +84,29 @@ TEST(CompressionTest, StoredStreamsRoundTripAtEveryBlockBoundary) {
                                    std::size_t{200001}}) {
         const std::vector<std::uint8_t> data = rng.bytes(size);
         const std::vector<std::uint8_t> gz = vne::io::test::gzipStored(data);
-        const auto all = vne::io::compression::decompressGzip(gz);
+        const auto all = vne::io::archive::decompressGzip(gz);
         if (size == 0U) {
             ASSERT_TRUE(all.ok()) << all.status.message;
         } else {
             ASSERT_TRUE(all.ok()) << size << ": " << all.status.message;
         }
         EXPECT_EQ(all.value, data) << size;
-        const auto exact = vne::io::compression::inflateExact(gz, size);
+        const auto exact = vne::io::archive::inflateExact(gz, size);
         ASSERT_TRUE(exact.ok()) << size << ": " << exact.status.message;
         EXPECT_EQ(exact.value, data) << size;
         if (size > 0U) {
-            const auto too_small = vne::io::compression::inflateExact(gz, size - 1U);
+            const auto too_small = vne::io::archive::inflateExact(gz, size - 1U);
             EXPECT_FALSE(too_small.ok()) << size;
-            EXPECT_EQ(too_small.status.code, vne::io::ErrorCode::eDataCorrupt) << size;
+            EXPECT_EQ(too_small.status.code, ErrorCode::eDataCorrupt) << size;
         }
-        const auto too_big = vne::io::compression::inflateExact(gz, size + 1U);
+        const auto too_big = vne::io::archive::inflateExact(gz, size + 1U);
         EXPECT_FALSE(too_big.ok()) << size;
-        EXPECT_EQ(too_big.status.code, vne::io::ErrorCode::eDataTruncated) << size;
+        EXPECT_EQ(too_big.status.code, ErrorCode::eDataTruncated) << size;
     }
 }
 
-TEST(CompressionTest, CorruptionNeverProducesWrongDataSilently) {
-    if (!vne::io::compression::gzipSupported()) {
+TEST_F(GzipTest, CorruptionNeverProducesWrongDataSilently) {
+    if (!vne::io::archive::gzipSupported()) {
         GTEST_SKIP() << "built without zlib";
     }
     vne::io::test::Rng rng(0xC0DE);
@@ -125,14 +127,56 @@ TEST(CompressionTest, CorruptionNeverProducesWrongDataSilently) {
                            static_cast<std::uint8_t>(rng.next()));
                 break;
         }
-        const auto result = vne::io::compression::decompressGzip(bad);
+        const auto result = vne::io::archive::decompressGzip(bad);
         if (result.ok()) {
             // Header fields such as the modification time may change without harm; the content must not.
             ASSERT_EQ(result.value, data) << "iteration " << i << " returned different data as a success";
         } else {
             ++rejected;
-            ASSERT_NE(result.status.code, vne::io::ErrorCode::eOk);
+            ASSERT_NE(result.status.code, ErrorCode::eOk);
         }
     }
     EXPECT_GT(rejected, 3000) << "most corruptions should be detected";
+}
+
+TEST_F(GzipTest, DecompressGzipFileReportsFileErrorsBeforeDecompressing) {
+    // The file is read first, so these hold with or without zlib.
+    const auto missing = vne::io::archive::decompressGzipFile(getTestdataPath("volumes/archives/no_such_file.tar.gz"));
+    EXPECT_EQ(missing.status.code, ErrorCode::eFileNotFound);
+    EXPECT_FALSE(missing.status.path.empty());
+}
+
+TEST_F(GzipTest, DecompressGzipFileReadsAFile) {
+    if (!vne::io::archive::gzipSupported()) {
+        GTEST_SKIP() << "built without zlib";
+    }
+    const auto flat = vne::io::archive::decompressGzipFile(kFlat);
+    ASSERT_TRUE(flat.ok()) << flat.status.message;
+    EXPECT_EQ(flat.value.size(), 64U);
+    const auto capped = vne::io::archive::decompressGzipFile(kBomb, 4096U);
+    EXPECT_EQ(capped.status.code, ErrorCode::eDataCorrupt);
+    EXPECT_EQ(capped.status.path, kBomb);
+}
+
+TEST_F(GzipTest, ReadGzipDeclaredSizeReadsTheTrailerLittleEndian) {
+    // Works without zlib: only the last four bytes are read.
+    const auto flat = vne::io::archive::readGzipDeclaredSize(kFlat);
+    ASSERT_TRUE(flat.ok()) << flat.status.message;
+    EXPECT_EQ(flat.value, 64U);
+    const auto bomb = vne::io::archive::readGzipDeclaredSize(kBomb);
+    ASSERT_TRUE(bomb.ok()) << bomb.status.message;
+    EXPECT_EQ(bomb.value, 1024U * 1024U);
+
+    const std::string trailer = write("trailer.gz", std::vector<std::uint8_t>{0x1F, 0x8B, 0x04, 0x03, 0x02, 0x01});
+    const auto le = vne::io::archive::readGzipDeclaredSize(trailer);
+    ASSERT_TRUE(le.ok()) << le.status.message;
+    EXPECT_EQ(le.value, 0x01020304U);
+}
+
+TEST_F(GzipTest, ReadGzipDeclaredSizeRejectsShortAndMissingFiles) {
+    const std::string short_file = write("short.gz", std::vector<std::uint8_t>{0x1F, 0x8B, 0x08});
+    EXPECT_EQ(vne::io::archive::readGzipDeclaredSize(short_file).status.code, ErrorCode::eDataTruncated);
+    EXPECT_EQ(
+        vne::io::archive::readGzipDeclaredSize(getTestdataPath("volumes/archives/no_such_file.bin-gz")).status.code,
+        ErrorCode::eFileNotFound);
 }

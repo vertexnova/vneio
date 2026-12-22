@@ -12,10 +12,12 @@
  * @file 03_load_volume.cpp
  * @brief Example 03: load volumes of every supported kind through the single loadVolume() entry point.
  *
- * Usage: 03_LoadVolume [volume]   (default: a tour of the volumes under testdata/volumes)
+ * Usage: 03_LoadVolume [volume [dataset]]   (default: a tour of the volumes under testdata/volumes)
+ *   dataset: ct-head, mr-brain or brainweb-t1 (sample_volume_datasets.h) gives the layout of that raw dataset.
  */
 
 #include "example_utils.h"
+#include "sample_volume_datasets.h"
 
 #include "vertexnova/io/volume/volume_format.h"
 #include "vertexnova/io/volume/volume_file_loader.h"
@@ -46,6 +48,14 @@ int main(int argc, char** argv) {
     using namespace vne::io;
     examples::LoggingGuard logging;
 
+    if (argc > 2) {
+        const auto hints = examples::sampleDatasetHints(argv[2]);
+        if (!hints) {
+            VNE_LOG_ERROR << "unknown dataset '" << argv[2] << "' (expected ct-head, mr-brain or brainweb-t1)";
+            return 1;
+        }
+        return loadAndPrint(argv[1], *hints) ? 0 : 1;
+    }
     if (argc > 1) {
         return loadAndPrint(argv[1]) ? 0 : 1;
     }

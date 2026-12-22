@@ -31,7 +31,7 @@ using vne::io::volume::Volume;
 using vne::io::volume::volumeDirectionIndex;
 using vne::io::volume::VolumePixelType;
 
-CREATE_VNE_LOGGER_CATEGORY("vne.io.image.volume_exporter_nrrd")
+CREATE_VNE_LOGGER_CATEGORY("vne.io.volume.volume_exporter_nrrd")
 
 constexpr int kSpatialDimension3 = 3;
 

@@ -17,10 +17,11 @@
 #include "gzip_flat_volume_reader.h"
 
 #include "vertexnova/io/volume/gzip_flat_volume_loader.h"
-#include "vertexnova/io/common/paths.h"
+#include "vertexnova/io/volume/volume_format.h"
 
+#include "vertexnova/io/archive/gzip.h"
 #include "vertexnova/io/common/binary_io.h"
-#include "vertexnova/io/common/compression.h"
+#include "vertexnova/io/common/paths.h"
 #include "vertexnova/io/common/safe_size.h"
 #include "vertexnova/io/common/status.h"
 #include "vertexnova/logging/logging.h"
@@ -33,7 +34,6 @@
 #include <cstdint>
 #include <exception>
 #include <filesystem>
-#include <fstream>
 #include <new>
 #include <string>
 #include <system_error>
@@ -41,11 +41,7 @@
 
 namespace {
 
-CREATE_VNE_LOGGER_CATEGORY("vne.io.image.gzip_flat_volume_loader")
-
-[[nodiscard]] bool endsWithBinGz(const std::string& path) {
-    return vne::io::endsWithIgnoreCase(path, ".bin-gz");
-}
+CREATE_VNE_LOGGER_CATEGORY("vne.io.volume.gzip_flat_volume_loader")
 
 [[nodiscard]] std::size_t flatBytesPerVoxel(const vne::io::volume::VolumePixelType type) {
     switch (type) {
@@ -92,26 +88,11 @@ CREATE_VNE_LOGGER_CATEGORY("vne.io.image.gzip_flat_volume_loader")
     return true;
 }
 
+/** A .bin-gz path: a gzip-wrapped dense grid. A bare .gz is ambiguous and not accepted. */
 [[nodiscard]] bool isGzipFlatPath(const std::string& path) {
-    return endsWithBinGz(path);
-}
-
-[[nodiscard]] bool readGzipUncompressedSize(const std::string& path, std::uint64_t& out_size) {
-    std::ifstream file(path, std::ios::binary | std::ios::ate);
-    if (!file) {
-        return false;
-    }
-    if (file.tellg() < 4) {
-        return false;
-    }
-    file.seekg(-4, std::ios::end);
-    std::uint32_t isize = 0U;
-    file.read(reinterpret_cast<char*>(&isize), static_cast<std::streamsize>(sizeof(isize)));
-    if (!file) {
-        return false;
-    }
-    out_size = static_cast<std::uint64_t>(isize);
-    return true;
+    const vne::io::volume::VolumePathDescriptor desc = vne::io::volume::parseVolumePath(path);
+    return desc.layout == vne::io::volume::VolumeVoxelLayout::eDenseGrid
+           && desc.compression == vne::io::volume::VolumeCompression::eGzip;
 }
 
 [[nodiscard]] bool parseDimensionsFromFilename(const std::string& path, vne::io::volume::FlatVolumeLayout& out_layout) {
@@ -220,8 +201,9 @@ bool GzipFlatVolumeReader::detectLayout(const std::string& path, FlatVolumeLayou
     FlatVolumeLayout detected = out_layout;
     const bool has_dims = parseDimensionsFromFilename(path, detected);
 
-    std::uint64_t uncompressed_size = 0U;
-    if (!readGzipUncompressedSize(path, uncompressed_size) || uncompressed_size == 0U) {
+    const vne::io::Result<std::uint64_t> declared = vne::io::archive::readGzipDeclaredSize(path);
+    const std::uint64_t uncompressed_size = declared.ok() ? declared.value : 0U;
+    if (uncompressed_size == 0U) {
         // No usable size hint: trust the file name's dimensions; the load checks the real size exactly.
         if (has_dims && detected.width > 0 && detected.height > 0 && detected.depth > 0) {
             out_layout = detected;
@@ -331,8 +313,7 @@ bool GzipFlatVolumeReader::loadImpl(const std::string& path, const FlatVolumeLay
                     "GzipFlatVolumeLoader: invalid or too large volume dimensions " + std::to_string(layout.width) + "x"
                         + std::to_string(layout.height) + "x" + std::to_string(layout.depth));
     }
-    vne::io::LoadResult<std::vector<std::uint8_t>> voxels =
-        vne::io::compression::inflateExact(compressed, expected_bytes);
+    vne::io::Result<std::vector<std::uint8_t>> voxels = vne::io::archive::inflateExact(compressed, expected_bytes);
     if (!voxels.ok()) {
         return fail(voxels.status.code, "GzipFlatVolumeLoader: " + voxels.status.message);
     }

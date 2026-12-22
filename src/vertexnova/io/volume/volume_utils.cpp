@@ -27,17 +27,8 @@
 
 namespace {
 
-using vne::io::volume::TarSliceVolumeLayout;
 using vne::io::volume::Volume;
 
-// Stanford volume rendering datasets and BrainWeb T1 phantom: published, fixed sizes.
-constexpr int kStanfordSliceSide = 256;
-constexpr float kStanfordSliceSpacingZ = 2.0f;
-constexpr int kStanfordCtHeadSlices = 113;
-constexpr int kStanfordMrBrainSlices = 109;
-constexpr int kBrainWebWidth = 180;
-constexpr int kBrainWebHeight = 216;
-constexpr int kBrainWebDepth = 180;
 constexpr double kMaxByteValue = 255.0;
 using vne::io::volume::VolumePixelType;
 
@@ -83,21 +74,6 @@ double readAs(const Volume& v, std::size_t i) {
     T value{};
     std::memcpy(&value, v.data.data() + i * sizeof(T), sizeof(T));
     return static_cast<double>(value);
-}
-
-TarSliceVolumeLayout stanfordSlices(const char* prefix, int depth) {
-    TarSliceVolumeLayout layout;
-    layout.member_prefix = prefix;
-    layout.first_slice_index = 1;  // CThead.1 ... CThead.113
-    layout.width = kStanfordSliceSide;
-    layout.height = kStanfordSliceSide;
-    layout.depth = depth;
-    layout.pixel_type = VolumePixelType::eUint16;
-    layout.big_endian = true;
-    layout.spacing[0] = 1.0f;
-    layout.spacing[1] = 1.0f;
-    layout.spacing[2] = kStanfordSliceSpacingZ;
-    return layout;
 }
 
 }  // namespace
@@ -179,26 +155,5 @@ std::string resolveVolumeArchiveVariant(const std::string& path) {
     }
     return path;
 }
-
-namespace volume_presets {
-
-TarSliceVolumeLayout stanfordCTHead() {
-    return stanfordSlices("CThead.", kStanfordCtHeadSlices);
-}
-
-TarSliceVolumeLayout stanfordMRBrain() {
-    return stanfordSlices("MRbrain.", kStanfordMrBrainSlices);
-}
-
-FlatVolumeLayout brainWebT1() {
-    FlatVolumeLayout layout;
-    layout.width = kBrainWebWidth;
-    layout.height = kBrainWebHeight;
-    layout.depth = kBrainWebDepth;
-    layout.pixel_type = VolumePixelType::eUint8;
-    return layout;
-}
-
-}  // namespace volume_presets
 
 }  // namespace vne::io::volume

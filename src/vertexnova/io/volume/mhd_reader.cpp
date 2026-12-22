@@ -18,7 +18,7 @@
 #include "vertexnova/io/volume/mhd_loader.h"
 #include "vertexnova/io/common/paths.h"
 #include "vertexnova/io/common/binary_io.h"
-#include "vertexnova/io/common/compression.h"
+#include "vertexnova/io/archive/gzip.h"
 #include "vertexnova/io/common/referenced_path.h"
 #include "vertexnova/io/common/safe_size.h"
 #include "vertexnova/io/common/status.h"
@@ -40,7 +40,7 @@
 
 namespace {
 
-CREATE_VNE_LOGGER_CATEGORY("vne.io.image.mhd_loader")
+CREATE_VNE_LOGGER_CATEGORY("vne.io.volume.mhd_loader")
 
 using vne::io::volume::kVolumeDirectionMatrixElements;
 using vne::io::volume::kVolumeSpatialDim;
@@ -520,7 +520,7 @@ bool MhdReader::loadImpl(const std::string& path, Volume& out_volume) {
         if (static_cast<std::uint64_t>(df.gcount()) != packed.size()) {
             return fail(ErrorCode::eFileReadFailed, "MhdLoader: failed to read data file \"" + data_path + "\"");
         }
-        auto unpacked = vne::io::compression::inflateExact(packed, num_bytes);
+        auto unpacked = vne::io::archive::inflateExact(packed, num_bytes);
         if (!unpacked.ok()) {
             return fail(unpacked.status.code, "MhdLoader: \"" + data_path + "\": " + unpacked.status.message);
         }

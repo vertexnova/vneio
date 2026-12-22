@@ -16,7 +16,7 @@
 #include "test_support.h"
 #include "volume_test_support.h"
 
-#include "vertexnova/io/common/compression.h"
+#include "vertexnova/io/archive/gzip.h"
 #include "vertexnova/io/common/status.h"
 #include "vertexnova/io/volume/nrrd_loader.h"
 #include "vertexnova/io/volume/volume.h"
@@ -259,7 +259,7 @@ TEST_F(NrrdLoaderTest, SpaceIsReadFromHeader) {
 }
 
 TEST_F(NrrdLoaderTest, CheckerboardNrrdLoads) {
-    if (!vne::io::compression::gzipSupported()) {
+    if (!vne::io::archive::gzipSupported()) {
         GTEST_SKIP() << "built without zlib";
     }
     Volume vol;

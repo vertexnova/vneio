@@ -11,13 +11,10 @@
 
 /**
  * @file volume_utils.h
- * @brief Helpers around loaded volumes: value range, windowing to 8 bits, archive-variant lookup and the layouts
- *        of the well-known Stanford / BrainWeb sample datasets.
+ * @brief Helpers around loaded volumes: value range, windowing to 8 bits and archive-variant lookup.
  */
 
 #include "vertexnova/io/export.h"
-#include "vertexnova/io/volume/gzip_flat_volume_loader.h"
-#include "vertexnova/io/volume/tar_slice_volume_loader.h"
 #include "vertexnova/io/volume/volume.h"
 
 #include <cstdint>
@@ -58,19 +55,5 @@ struct ValueRange {
  * unchanged so the caller's load reports the error for the path it asked for.
  */
 [[nodiscard]] VNEIO_API std::string resolveVolumeArchiveVariant(const std::string& path);
-
-/** Layouts of widely used teaching datasets, so applications do not repeat their dimensions. */
-namespace volume_presets {
-
-/** @brief Stanford "CThead": 256 x 256 x 113 slices named "CThead.N", big-endian uint16, spacing 1 x 1 x 2. */
-[[nodiscard]] VNEIO_API TarSliceVolumeLayout stanfordCTHead();
-
-/** @brief Stanford "MRbrain": 256 x 256 x 109 slices named "MRbrain.N", big-endian uint16, spacing 1 x 1 x 2. */
-[[nodiscard]] VNEIO_API TarSliceVolumeLayout stanfordMRBrain();
-
-/** @brief BrainWeb T1 phantom: 180 x 216 x 180 uint8 dense grid. */
-[[nodiscard]] VNEIO_API FlatVolumeLayout brainWebT1();
-
-}  // namespace volume_presets
 
 }  // namespace vne::io::volume

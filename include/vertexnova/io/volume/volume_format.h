@@ -43,8 +43,8 @@ enum class VolumeArchive {
  */
 enum class VolumeVoxelLayout {
     eUnknown = 0,
-    eSliceStack,  //!< Numbered 2D slice files stacked into a 3D grid (Stanford tar datasets).
-    eDenseGrid,   //!< Single contiguous WxHxD buffer (BrainWeb `.bin-gz`).
+    eSliceStack,  //!< Numbered 2D slice files stacked into a 3D grid (a tar of raw slices).
+    eDenseGrid,   //!< Single contiguous WxHxD buffer (a `.bin-gz` file).
 };
 
 /** @brief Self-describing volume formats whose headers carry dims and pixel type. */
@@ -58,9 +58,9 @@ enum class VolumeSemanticFormat {
  * @brief Parsed path classification: wrappers + inferred layout + semantic format.
  *
  * Examples:
- * - `CThead.tar`       -> none + tar + slice_stack
- * - `CThead.tar.gz`    -> gzip + tar + slice_stack
- * - `brain....bin-gz`  -> gzip + none + dense_grid
+ * - `head.tar`         -> none + tar + slice_stack
+ * - `head.tar.gz`      -> gzip + tar + slice_stack
+ * - `t1_180x216x180.bin-gz` -> gzip + none + dense_grid
  * - `volume.nrrd`      -> semantic NRRD (wrappers unused)
  *
  * Bare `.gz` is intentionally @c eUnknown - it may wrap tar or a flat blob; use `.tar.gz` or
