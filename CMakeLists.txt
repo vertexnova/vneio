@@ -142,10 +142,11 @@ if(_VNEIO_IS_TOP_LEVEL)
     include(FindCoverage OPTIONAL)
     if(ENABLE_COVERAGE)
         if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
-            # Tests decode images and volumes on several threads. Without atomic
-            # profile updates those races write negative gcov counts, and lcov 2.x
-            # then fails the coverage capture (seen on stb_image.h under GCC 15).
-            add_compile_options(--coverage -fprofile-update=atomic)
+            # Only vneio's own components are instrumented (see vneio_configure_component): third-party code
+            # (stb, NrrdIO, Assimp) is not reported, and optimised, multi-threaded decoders such as stb_image
+            # produced negative gcov counts that make lcov 2.x fail the capture. Atomic updates keep the counts
+            # of vneio's own code exact while tests decode on several threads.
+            set(VNEIO_COVERAGE_COMPILE_OPTIONS --coverage -fprofile-update=atomic)
             add_link_options(--coverage)
         endif()
         set(VNEIO_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
@@ -259,6 +260,9 @@ function(vneio_configure_component target_name export_name)
     )
     # Copy the warning flags instead of linking VneIoWarnings, so nothing about them reaches the export.
     target_compile_options(${target_name} PRIVATE $<TARGET_PROPERTY:VneIoWarnings,INTERFACE_COMPILE_OPTIONS>)
+    if(VNEIO_COVERAGE_COMPILE_OPTIONS)
+        target_compile_options(${target_name} PRIVATE ${VNEIO_COVERAGE_COMPILE_OPTIONS})
+    endif()
     target_link_libraries(${target_name} PRIVATE vne::logging)
     set_target_properties(${target_name} PROPERTIES EXPORT_NAME ${export_name})
     if(_VNEIO_LIB_KIND STREQUAL "SHARED")
