@@ -265,7 +265,11 @@ TEST_F(MsdfAtlasLoaderTest, MissingFilesAndGarbageImages) {
               ErrorCode::eFileNotFound);
     EXPECT_EQ(loadMsdfAtlas(json, (dir_ / "none.png").string()).status.code, ErrorCode::eFileNotFound);
     const std::string junk = writeJson("not a png at all", "junk.png");
-    EXPECT_EQ(loadMsdfAtlas(json, junk).status.code, ErrorCode::eParseError);
+    // The image loader's own status comes through, so a corrupt PNG and running out of memory stay distinct.
+    const auto garbage = loadMsdfAtlas(json, junk);
+    EXPECT_EQ(garbage.status.code, ErrorCode::eParseError);
+    EXPECT_EQ(garbage.status.path, junk);
+    EXPECT_TRUE(garbage->pixels.empty());
     const auto bad_json = loadMsdfAtlas(writeJson("{oops", "bad.json"), writePng(16, 16));
     EXPECT_EQ(bad_json.status.code, ErrorCode::eParseError);
     EXPECT_EQ(bad_json.status.path, (dir_ / "bad.json").string());

@@ -85,6 +85,49 @@ TEST_F(TarSliceVolumeLoaderTest, DetectsFirstSliceNumber) {
     EXPECT_EQ(u16At(v, 0, 0, 3), 300);
 }
 
+TEST_F(TarSliceVolumeLoaderTest, DetectedLayoutStartsAtTheArchivesFirstSlice) {
+    // The default layout leaves the first slice number unset, so an archive numbered from 0 or 3 is detected as such.
+    std::string tar;
+    for (int z = 0; z < 3; ++z) {
+        appendTarMember(tar, "s" + std::to_string(z), std::string(8, static_cast<char>(z)));
+    }
+    tar.append(1024, '\0');
+    const auto from_zero = detectTarSliceLayout(write("zero.tar", tar));
+    ASSERT_TRUE(from_zero.ok()) << from_zero.status.toString();
+    EXPECT_EQ(from_zero->first_slice_index, 0);
+    EXPECT_EQ(from_zero->depth, 3);
+
+    const auto from_three = detectTarSliceLayout(kTarFrom3);
+    ASSERT_TRUE(from_three.ok()) << from_three.status.toString();
+    EXPECT_EQ(from_three->first_slice_index, 3);
+}
+
+TEST_F(TarSliceVolumeLoaderTest, DetectionKeepsAGivenWidthAndDerivesTheHeight) {
+    // 4x4 uint16 slices are 32 bytes. With width 8 given, the height must be 2, not the square guess of 4x4.
+    TarSliceVolumeLayout given;
+    given.width = 8;
+    const auto wide = detectTarSliceLayout(kTar, given);
+    ASSERT_TRUE(wide.ok()) << wide.status.toString();
+    EXPECT_EQ(wide->width, 8);
+    EXPECT_EQ(wide->height, 2);
+
+    TarSliceVolumeLayout tall;
+    tall.height = 16;
+    const auto derived = detectTarSliceLayout(kTar, tall);
+    ASSERT_TRUE(derived.ok()) << derived.status.toString();
+    EXPECT_EQ(derived->width, 1);
+    EXPECT_EQ(derived->height, 16);
+
+    TarSliceVolumeLayout impossible;
+    impossible.width = 3;  // 16 voxels per slice is not a multiple of 3
+    EXPECT_FALSE(detectTarSliceLayout(kTar, impossible).ok());
+
+    const auto square = detectTarSliceLayout(kTar);
+    ASSERT_TRUE(square.ok());
+    EXPECT_EQ(square->width, 4);
+    EXPECT_EQ(square->height, 4);
+}
+
 TEST_F(TarSliceVolumeLoaderTest, MissingFileReportsNotFound) {
     vne::io::Status last;
     Volume v;

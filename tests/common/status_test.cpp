@@ -42,6 +42,17 @@ struct Pinned {
 
 }  // namespace
 
+TEST(StatusTest, CreateOutOfMemoryCarriesTheCodeAndContext) {
+    const vne::io::Status status = vne::io::Status::createOutOfMemory("scan.nrrd", "NrrdLoader");
+    const std::string path;  // an existing string: converting a literal to std::string could itself throw
+    static_assert(noexcept(vne::io::Status::createOutOfMemory(path, "")), "usable inside a bad_alloc handler");
+    EXPECT_EQ(status.code, vne::io::ErrorCode::eOutOfMemory);
+    EXPECT_FALSE(status.ok());
+    EXPECT_EQ(status.path, "scan.nrrd");
+    EXPECT_EQ(status.subsystem, "NrrdLoader");
+    EXPECT_FALSE(status.message.empty());
+}
+
 TEST(StatusTest, DefaultIsOk) {
     const Status s;
     EXPECT_TRUE(s.ok());
