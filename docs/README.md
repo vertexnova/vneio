@@ -10,14 +10,14 @@ This directory holds **design notes**, **diagram sources**, and the **Doxygen** 
 
 ## Diagrams (Draw.io)
 
-Sources are **`.drawio`** files under [`vertexnova/io/diagrams/`](vertexnova/io/diagrams/). Export to PNG when you need checked-in previews referenced from Markdown (e.g. in `vneio.md`).
+Sources are **`.drawio`** files under [`vertexnova/io/diagrams/`](vertexnova/io/diagrams/). Export to PNG when you need checked-in previews referenced from Markdown (e.g. in `vneio.md`): open the file in [diagrams.net](https://app.diagrams.net) and use File > Export as > PNG. `context`, `component` and `class` are single pages; export the first page of `runtime.drawio` as `runtime.png`, and the other tabs only if you want to show them.
 
 | File | Typical use |
 |------|-------------|
-| `context.drawio` | System / context view |
-| `component.drawio` | Public headers vs `src/` layout |
-| `class.drawio` | Core types and loader interfaces |
-| `runtime.drawio` | Load pipeline and runtime flow |
+| `context.drawio` | System / context view: vneio, its applications and the third-party libraries it uses |
+| `component.drawio` | Public headers vs `src/` layout, per component (common, image, volume, mesh, font, video) |
+| `class.drawio` | Loader interfaces and adapters, `AssetIO`, the data structs, font atlas and video source types |
+| `runtime.drawio` | Five tabs: asset load pipeline, mesh load, volume load, video frames, font atlas |
 
 ## API reference (Doxygen)
 

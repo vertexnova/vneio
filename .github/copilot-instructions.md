@@ -82,7 +82,7 @@ Enforce the following; full rules and examples: [CODING_GUIDELINES.md](../CODING
 | Constants | `k` + PascalCase | `kMaxBufferSize` |
 | Private/Protected members | snake_case + `_` | `buffer_size_`, `is_initialized_` |
 | Macros | ALL_CAPS with `VNE_` prefix where applicable | `VNEIO_API`, `VNE_BUILD_TYPE_DEBUG` |
-| Namespaces | lowercase | `vne`, `vne::io`, `vne::image` |
+| Namespaces | lowercase | `vne`, `vne::io`, `vne::io::image` |
 | File names | snake_case | `image_loader.h` |
 | Header guards | `#pragma once` | `#pragma once` |
 

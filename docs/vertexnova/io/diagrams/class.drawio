@@ -1,101 +1,131 @@
 <mxfile host="65bd71144e">
     <diagram name="UML Class Hierarchy" id="class">
-        <mxGraphModel dx="1629" dy="613" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1800" pageHeight="1300" background="#1C1C1E" math="0" shadow="0">
+        <mxGraphModel dx="5908" dy="6085" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1900" pageHeight="1450" background="#1C1C1E" math="0" shadow="0">
             <root>
                 <mxCell id="0"/>
                 <mxCell id="1" parent="0"/>
-                <mxCell id="IAssetLoader" value="&lt;&lt;interface&gt;&gt;&#10;IAssetLoader&#10;----------------&#10;+canLoad(const LoadRequest&amp;) const -> bool" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#2C2C2E;strokeColor=#E8622A;strokeWidth=2;fontStyle=1;fontSize=11;align=left;spacingLeft=6;fontColor=#EBEBF0;" parent="1" vertex="1">
-                    <mxGeometry x="600" y="16" width="300" height="90" as="geometry"/>
+                <mxCell id="IAssetLoader" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#2C2C2E;strokeColor=#E8622A;strokeWidth=2;fontStyle=1;fontColor=#EBEBF0;fontSize=11;align=left;spacingLeft=6;" value="&lt;&lt;interface&gt;&gt;&#xa;IAssetLoader&#xa;----------------&#xa;+canLoad(const LoadRequest&amp;) const -&gt; bool" vertex="1">
+                    <mxGeometry height="80" width="340" x="730" y="20" as="geometry"/>
                 </mxCell>
-                <mxCell id="IMeshLoader" value="&lt;&lt;interface&gt;&gt;&#10;IMeshLoader&#10;----------------&#10;+canLoad(const LoadRequest&amp;) const -> bool&#10;+loadMesh(const LoadRequest&amp;) -> LoadResult&lt;Mesh&gt;&#10;+isExtensionSupported(const std::string&amp; path) const -> bool&#10;+getLastError() const -> const std::string&amp;" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#2C2C2E;strokeColor=#E8622A;strokeWidth=2;fontStyle=1;fontSize=11;align=left;spacingLeft=6;fontColor=#EBEBF0;" parent="1" vertex="1">
-                    <mxGeometry x="280" y="226" width="400" height="120" as="geometry"/>
+                <mxCell id="IImageLoader" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#2C2C2E;strokeColor=#E8622A;strokeWidth=2;fontStyle=1;fontColor=#EBEBF0;fontSize=11;align=left;spacingLeft=6;" value="&lt;&lt;interface&gt;&gt;&#xa;IImageLoader&#xa;----------------&#xa;+loadImage(const LoadRequest&amp;) -&gt; LoadResult&lt;Image&gt;" vertex="1">
+                    <mxGeometry height="90" width="420" x="120" y="190" as="geometry"/>
                 </mxCell>
-                <mxCell id="IImageLoader" value="&lt;&lt;interface&gt;&gt;&#10;IImageLoader&#10;----------------&#10;+loadImage(const LoadRequest&amp;) -> LoadResult&lt;Image&gt;" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#2C2C2E;strokeColor=#E8622A;strokeWidth=2;fontStyle=1;fontSize=11;align=left;spacingLeft=6;fontColor=#EBEBF0;" parent="1" vertex="1">
-                    <mxGeometry x="700" y="246" width="320" height="85" as="geometry"/>
+                <mxCell id="IMeshLoader" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#2C2C2E;strokeColor=#E8622A;strokeWidth=2;fontStyle=1;fontColor=#EBEBF0;fontSize=11;align=left;spacingLeft=6;" value="&lt;&lt;interface&gt;&gt;&#xa;IMeshLoader&#xa;----------------&#xa;+loadMesh(const LoadRequest&amp;) -&gt; LoadResult&lt;Mesh&gt;" vertex="1">
+                    <mxGeometry height="90" width="420" x="640" y="190" as="geometry"/>
                 </mxCell>
-                <mxCell id="IVolumeLoader" value="&lt;&lt;interface&gt;&gt;&#10;IVolumeLoader&#10;----------------&#10;+loadVolume(const LoadRequest&amp;) -> LoadResult&lt;Volume&gt;" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#2C2C2E;strokeColor=#E8622A;strokeWidth=2;fontStyle=1;fontSize=11;align=left;spacingLeft=6;fontColor=#EBEBF0;" parent="1" vertex="1">
-                    <mxGeometry x="1040" y="246" width="340" height="85" as="geometry"/>
+                <mxCell id="IVolumeLoader" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#2C2C2E;strokeColor=#E8622A;strokeWidth=2;fontStyle=1;fontColor=#EBEBF0;fontSize=11;align=left;spacingLeft=6;" value="&lt;&lt;interface&gt;&gt;&#xa;IVolumeLoader&#xa;----------------&#xa;+loadVolume(const LoadRequest&amp;) -&gt; LoadResult&lt;Volume&gt;" vertex="1">
+                    <mxGeometry height="90" width="420" x="1160" y="190" as="geometry"/>
                 </mxCell>
-                <mxCell id="IDicomLoader" value="&lt;&lt;interface&gt;&gt;&#10;IDicomLoader&#10;----------------&#10;+canLoad(const LoadRequest&amp;) const -> bool&#10;+loadDicomSeries(const LoadRequest&amp;) -> LoadResult&lt;DicomSeries&gt;&#10;+loadDirectory(const std::string&amp; directory_path, DicomSeries&amp; out) -> bool&#10;+getLastError() const -> std::string" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#2C2C2E;strokeColor=#E8622A;strokeWidth=2;fontStyle=1;fontSize=11;align=left;spacingLeft=6;fontColor=#EBEBF0;" parent="1" vertex="1">
-                    <mxGeometry x="1410" y="228.5" width="380" height="120" as="geometry"/>
+                <mxCell id="StbImageLoader" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#3A3A3C;strokeColor=#F28C5E;strokeWidth=2;fontColor=#EBEBF0;fontSize=11;align=left;spacingLeft=6;" value="StbImageLoader&#xa;----------------&#xa;+canLoad(request) const -&gt; bool&#xa;+loadImage(request) -&gt; LoadResult&lt;Image&gt;&#xa;  (calls image::loadImage(path))" vertex="1">
+                    <mxGeometry height="110" width="300" x="120" y="380" as="geometry"/>
                 </mxCell>
-                <mxCell id="AssimpLoader" value="AssimpLoader&#10;----------------&#10;-options_ : AssimpLoaderOptions&#10;-last_error_ : string&#10;----------------&#10;+AssimpLoader()&#10;+AssimpLoader(AssimpLoaderOptions)&#10;+loadMesh(LoadRequest) -> LoadResult&lt;Mesh&gt;&#10;+loadFile(path, Mesh&amp;) -> bool&#10;+loadFile(path, Mesh&amp;, opts) -> bool&#10;+isExtensionSupported(path) -> bool&#10;+getLastError() -> const string&amp;" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#3A3A3C;strokeColor=#F28C5E;strokeWidth=2;fontSize=11;align=left;spacingLeft=6;fontColor=#EBEBF0;" parent="1" vertex="1">
-                    <mxGeometry x="220" y="400" width="310" height="200" as="geometry"/>
+                <mxCell id="AssimpLoader" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#3A3A3C;strokeColor=#F28C5E;strokeWidth=2;fontColor=#EBEBF0;fontSize=11;align=left;spacingLeft=6;" value="AssimpLoader&#xa;----------------&#xa;-options_ : MeshLoadOptions&#xa;----------------&#xa;+AssimpLoader()&#xa;+AssimpLoader(MeshLoadOptions)&#xa;+canLoad(request) const -&gt; bool&#xa;+loadMesh(request) -&gt; LoadResult&lt;Mesh&gt;&#xa;  (calls mesh::loadMesh(path, options_))" vertex="1">
+                    <mxGeometry height="150" width="330" x="660" y="380" as="geometry"/>
                 </mxCell>
-                <mxCell id="StbImageLoader" value="StbImageLoader&#10;----------------&#10;----------------&#10;+loadImage(LoadRequest) -> LoadResult&lt;Image&gt;&#10;+isExtensionSupported(path) -> bool" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#3A3A3C;strokeColor=#F28C5E;strokeWidth=2;fontSize=11;align=left;spacingLeft=6;fontColor=#EBEBF0;" parent="1" vertex="1">
-                    <mxGeometry x="580" y="370" width="260" height="110" as="geometry"/>
+                <mxCell id="VolumeFileLoader" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#3A3A3C;strokeColor=#F28C5E;strokeWidth=2;fontColor=#EBEBF0;fontSize=11;align=left;spacingLeft=6;" value="VolumeFileLoader&#xa;----------------&#xa;+canLoad(request) const -&gt; bool&#xa;+loadVolume(request) -&gt; LoadResult&lt;Volume&gt;&#xa;  (hint_format -&gt; VolumeLoadHints,&#xa;   calls volume::loadVolume(path, hints))" vertex="1">
+                    <mxGeometry height="130" width="330" x="1180" y="380" as="geometry"/>
                 </mxCell>
-                <mxCell id="NrrdLoader" value="NrrdLoader&#10;----------------&#10;----------------&#10;+loadVolume(LoadRequest) -> LoadResult&lt;Volume&gt;" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#3A3A3C;strokeColor=#F28C5E;strokeWidth=2;fontSize=11;align=left;spacingLeft=6;fontColor=#EBEBF0;" parent="1" vertex="1">
-                    <mxGeometry x="980" y="530" width="240" height="100" as="geometry"/>
+                <mxCell id="AssetIO" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#2E1A07;strokeColor=#E8622A;strokeWidth=2;fontColor=#EBEBF0;fontSize=11;align=left;spacingLeft=6;" value="AssetIO&#xa;----------------&#xa;-image_loaders_ : vector&lt;IImageLoader&gt;&#xa;-mesh_loaders_ : vector&lt;IMeshLoader&gt;&#xa;-volume_loaders_ : vector&lt;IVolumeLoader&gt;&#xa;----------------&#xa;+registerImageLoader(IImageLoader)&#xa;+registerMeshLoader(IMeshLoader)&#xa;+registerVolumeLoader(IVolumeLoader)&#xa;+loadImage(LoadRequest) -&gt; LoadResult&lt;Image&gt;&#xa;+loadMesh(LoadRequest) -&gt; LoadResult&lt;Mesh&gt;&#xa;+loadVolume(LoadRequest) -&gt; LoadResult&lt;Volume&gt;&#xa;(register during setup; loads are read-only)" vertex="1">
+                    <mxGeometry height="260" width="500" x="610" y="700" as="geometry"/>
                 </mxCell>
-                <mxCell id="MhdLoader" value="MhdLoader&#10;----------------&#10;----------------&#10;+loadVolume(LoadRequest) -> LoadResult&lt;Volume&gt;" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#3A3A3C;strokeColor=#F28C5E;strokeWidth=2;fontSize=11;align=left;spacingLeft=6;fontColor=#EBEBF0;" parent="1" vertex="1">
-                    <mxGeometry x="1200" y="400" width="240" height="100" as="geometry"/>
+                <mxCell id="Image2D" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#2C2C2E;strokeColor=#48484A;strokeWidth=2;fontColor=#EBEBF0;fontSize=11;align=left;spacingLeft=6;" value="Image  (vne::io::image)&#xa;----------------&#xa;-data_ / width_ / height_ / channels_&#xa;----------------&#xa;+getData() / getWidth() / getHeight()&#xa;+getChannels() / isEmpty()&#xa;+resize(w, h) / flipVertically()&#xa;+convertChannels(n)" vertex="1">
+                    <mxGeometry height="160" width="300" x="40" y="1040" as="geometry"/>
                 </mxCell>
-                <mxCell id="AssetIO" value="AssetIO&#10;----------------&#10;-mesh_loaders_ : vector&lt;IMeshLoader&gt;&#10;-image_loaders_ : vector&lt;IImageLoader&gt;&#10;-volume_loaders_ : vector&lt;IVolumeLoader&gt;&#10;-dicom_loaders_ : vector&lt;IDicomLoader&gt;&#10;----------------&#10;+registerMeshLoader(IMeshLoader)&#10;+registerImageLoader(IImageLoader)&#10;+registerVolumeLoader(IVolumeLoader)&#10;+registerDicomLoader(IDicomLoader)&#10;+loadMesh(LoadRequest) -> LoadResult&lt;Mesh&gt;&#10;+loadImage(LoadRequest) -> LoadResult&lt;Image&gt;&#10;+loadVolume(LoadRequest) -> LoadResult&lt;Volume&gt;&#10;+loadDicomSeries(LoadRequest) -> LoadResult&lt;DicomSeries&gt;" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#2E1A07;strokeColor=#E8622A;strokeWidth=2;fontSize=11;align=left;spacingLeft=6;fontColor=#EBEBF0;" parent="1" vertex="1">
-                    <mxGeometry x="700" y="726" width="340" height="260" as="geometry"/>
+                <mxCell id="Mesh" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#2C2C2E;strokeColor=#48484A;strokeWidth=2;fontColor=#EBEBF0;fontSize=11;align=left;spacingLeft=6;" value="Mesh  (vne::io::mesh)&#xa;----------------&#xa;+name : string&#xa;+vertices : vector&lt;VertexAttributes&gt;&#xa;+indices : vector&lt;uint32_t&gt;&#xa;+parts : vector&lt;Submesh&gt;&#xa;+materials : vector&lt;Material&gt;&#xa;+has_normals / has_uv0 / has_tangent&#xa;+aabb_min / aabb_max" vertex="1">
+                    <mxGeometry height="190" width="300" x="370" y="1040" as="geometry"/>
                 </mxCell>
-                <mxCell id="Mesh" value="Mesh&#10;----------------&#10;+name : string&#10;+vertices : vector&lt;VertexAttributes&gt;&#10;+indices : vector&lt;uint32_t&gt;&#10;+parts : vector&lt;Submesh&gt;&#10;+materials : vector&lt;Material&gt;&#10;+has_normals / has_uv0&#10;+aabb_min / aabb_max" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#2C2C2E;strokeColor=#48484A;strokeWidth=2;fontSize=11;align=left;spacingLeft=6;fontColor=#EBEBF0;" parent="1" vertex="1">
-                    <mxGeometry x="40" y="610" width="250" height="160" as="geometry"/>
+                <mxCell id="Volume" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#2C2C2E;strokeColor=#48484A;strokeWidth=2;fontColor=#EBEBF0;fontSize=11;align=left;spacingLeft=6;" value="Volume  (vne::io::volume)&#xa;----------------&#xa;+dims[3], spacing[3], origin[3]&#xa;+direction[9] : float&#xa;+space : AnatomicalSpace&#xa;+pixel_type : VolumePixelType&#xa;+components : int&#xa;+data : vector&lt;uint8_t&gt;&#xa;----------------&#xa;+readVoxelAt&lt;T&gt;(linear_index)&#xa;+byteSpan() / rawByteSpan()&#xa;+isMetadataValid(reason*) -&gt; bool" vertex="1">
+                    <mxGeometry height="230" width="300" x="700" y="1040" as="geometry"/>
                 </mxCell>
-                <mxCell id="Image2D" value="Image&#10;----------------&#10;-data_ / width_ / height_&#10;-channels_&#10;----------------&#10;+loadFromFile(path)&#10;+saveToFile(path)&#10;+resize(w, h)&#10;+flipVertically()&#10;+getData() / isEmpty()" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#2C2C2E;strokeColor=#48484A;strokeWidth=2;fontSize=11;align=left;spacingLeft=6;fontColor=#EBEBF0;" parent="1" vertex="1">
-                    <mxGeometry x="40" y="806" width="240" height="160" as="geometry"/>
+                <mxCell id="Status" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#3A3A3C;strokeColor=#48484A;strokeWidth=2;fontColor=#EBEBF0;fontSize=11;align=left;spacingLeft=6;" value="Status / Result&lt;T&gt;  (vne::io)&#xa;----------------&#xa;+code : ErrorCode&#xa;+message, path, subsystem : string&#xa;+value : T   (Result&lt;T&gt; only)&#xa;----------------&#xa;+ok() -&gt; bool&#xa;+toString() -&gt; string" vertex="1">
+                    <mxGeometry height="160" width="300" x="40" y="1240" as="geometry"/>
                 </mxCell>
-                <mxCell id="Volume" value="Volume&#10;----------------&#10;+dims[3] : int&#10;+spacing[3] : float&#10;+origin[3] : float&#10;+direction[9] : float&#10;+pixel_type : VolumePixelType&#10;+components : int&#10;+data : vector&lt;uint8_t&gt;&#10;----------------&#10;+readVoxelAt&lt;T&gt;(x,y,z)&#10;+byteSpan() / rawByteSpan()" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#2C2C2E;strokeColor=#48484A;strokeWidth=2;fontSize=11;align=left;spacingLeft=6;fontColor=#EBEBF0;" parent="1" vertex="1">
-                    <mxGeometry x="320" y="750" width="230" height="210" as="geometry"/>
+                <mxCell id="FreeFns" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#1C1C1E;strokeColor=#48484A;strokeWidth=1;dashed=1;fontColor=#AEAEB2;fontSize=11;align=left;spacingLeft=6;" value="Free functions (primary API)&#xa;----------------&#xa;image:  loadImage, loadImageRgba8, saveImage&#xa;volume: loadVolume, loadNrrd, loadMhd,&#xa;        loadTarSliceVolume, loadGzipFlatVolume,&#xa;        exportNrrd, exportMhd&#xa;mesh:   loadMesh, exportObj&#xa;font:   loadMsdfAtlas, generateSdfAtlas" vertex="1">
+                    <mxGeometry height="150" width="500" x="40" y="560" as="geometry"/>
                 </mxCell>
-                <mxCell id="Status" value="Status / LoadResult&lt;T&gt;&#10;----------------&#10;+code : ErrorCode&#10;+message : string&#10;+path : string&#10;+subsystem : string&#10;----------------&#10;+ok() : bool" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#3A3A3C;strokeColor=#48484A;strokeWidth=2;fontSize=11;align=left;spacingLeft=6;fontColor=#EBEBF0;" parent="1" vertex="1">
-                    <mxGeometry x="1080" y="796" width="240" height="130" as="geometry"/>
+                <mxCell id="FontAtlas" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#2C2C2E;strokeColor=#48484A;strokeWidth=2;fontColor=#EBEBF0;fontSize=11;align=left;spacingLeft=6;" value="FontAtlas  (vne::io::font)&#xa;----------------&#xa;+type : FontAtlasType&#xa;+distance_range : float&#xa;+width, height, channels : int&#xa;+pixels : vector&lt;uint8_t&gt;&#xa;+metrics : FontMetrics&#xa;+glyphs : vector&lt;FontGlyph&gt;&#xa;+kerning : vector&lt;KerningPair&gt;&#xa;----------------&#xa;+findGlyph(codepoint) -&gt; FontGlyph*&#xa;+kerningBetween(first, second)&#xa;+isValid() / toImage()" vertex="1">
+                    <mxGeometry height="250" width="330" x="1180" y="560" as="geometry"/>
                 </mxCell>
-                <mxCell id="DicomSeries" value="DicomSeries&#10;----------------&#10;+volume : Volume&#10;+meta : map&lt;string,string&gt;&#10;+series_uid : string&#10;+study_uid : string&#10;+patient_id : string&#10;+modality : string" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#2C2C2E;strokeColor=#48484A;strokeWidth=2;fontSize=11;align=left;spacingLeft=6;fontColor=#EBEBF0;" parent="1" vertex="1">
-                    <mxGeometry x="1360" y="796" width="240" height="150" as="geometry"/>
+                <mxCell id="FontGlyph" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#2C2C2E;strokeColor=#48484A;strokeWidth=2;fontColor=#EBEBF0;fontSize=11;align=left;spacingLeft=6;" value="FontGlyph&#xa;----------------&#xa;+codepoint : uint32_t&#xa;+advance : float&#xa;+plane_* / atlas_* bounds&#xa;+hasBitmap()" vertex="1">
+                    <mxGeometry height="110" width="280" x="1580" y="560" as="geometry"/>
                 </mxCell>
-                <mxCell id="e_mesh_base" style="endArrow=block;endFill=0;html=1;strokeWidth=2;strokeColor=#E8622A;dashed=1;" parent="1" source="IMeshLoader" target="IAssetLoader" edge="1">
+                <mxCell id="FontMetrics" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#2C2C2E;strokeColor=#48484A;strokeWidth=2;fontColor=#EBEBF0;fontSize=11;align=left;spacingLeft=6;" value="FontMetrics&#xa;----------------&#xa;+em_size_px, line_height&#xa;+ascender, descender&#xa;+underline_*, cap_height" vertex="1">
+                    <mxGeometry height="100" width="280" x="1580" y="690" as="geometry"/>
+                </mxCell>
+                <mxCell id="KerningPair" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#2C2C2E;strokeColor=#48484A;strokeWidth=2;fontColor=#EBEBF0;fontSize=11;align=left;spacingLeft=6;" value="KerningPair&#xa;----------------&#xa;+first, second : uint32_t&#xa;+advance : float" vertex="1">
+                    <mxGeometry height="80" width="280" x="1580" y="810" as="geometry"/>
+                </mxCell>
+                <mxCell id="IVideoSource" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#2C2C2E;strokeColor=#E8622A;strokeWidth=2;fontStyle=1;fontColor=#EBEBF0;fontSize=11;align=left;spacingLeft=6;" value="&lt;&lt;interface&gt;&gt;  (vne::io::video)&#xa;IVideoSource&#xa;----------------&#xa;+openFile(path) -&gt; bool&#xa;+openCamera() / openCameraDevice(id) -&gt; bool&#xa;+listCameras() -&gt; vector&lt;CameraInfo&gt;&#xa;+close() / play() / pause()&#xa;+pollFrame() -&gt; optional&lt;VideoFrame&gt;&#xa;+isOpen() / isPlaying() const&#xa;----------------&#xa;createVideoSource() / createNullVideoSource()&#xa;videoBackendName()" vertex="1">
+                    <mxGeometry height="240" width="380" x="1180" y="950" as="geometry"/>
+                </mxCell>
+                <mxCell id="VideoFrame" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#2C2C2E;strokeColor=#48484A;strokeWidth=2;fontColor=#EBEBF0;fontSize=11;align=left;spacingLeft=6;" value="VideoFrame&#xa;----------------&#xa;+width, height : uint32_t&#xa;+rgba : vector&lt;uint8_t&gt;&#xa;+timestamp_s : double&#xa;+isValid() const" vertex="1">
+                    <mxGeometry height="110" width="240" x="1620" y="950" as="geometry"/>
+                </mxCell>
+                <mxCell id="CameraInfo" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#2C2C2E;strokeColor=#48484A;strokeWidth=2;fontColor=#EBEBF0;fontSize=11;align=left;spacingLeft=6;" value="CameraInfo&#xa;----------------&#xa;+id : string&#xa;+name : string" vertex="1">
+                    <mxGeometry height="70" width="240" x="1620" y="1080" as="geometry"/>
+                </mxCell>
+                <mxCell id="VideoBackends" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#3A3A3C;strokeColor=#F28C5E;strokeWidth=2;fontColor=#EBEBF0;fontSize=11;align=left;spacingLeft=6;" value="Backends (internal, one per build)&#xa;----------------&#xa;FfmpegVideoSource, AvFoundationVideoSource,&#xa;WebVideoSource, NullVideoSource" vertex="1">
+                    <mxGeometry height="80" width="380" x="1180" y="1230" as="geometry"/>
+                </mxCell>
+                <mxCell id="e_img_base" edge="1" parent="1" source="IImageLoader" style="endArrow=block;endFill=0;html=1;strokeWidth=2;strokeColor=#E8622A;dashed=1;fontSize=10;fontColor=#AEAEB2;labelBackgroundColor=#1C1C1E;" target="IAssetLoader">
                     <mxGeometry relative="1" as="geometry"/>
                 </mxCell>
-                <mxCell id="e_img_base" style="endArrow=block;endFill=0;html=1;strokeWidth=2;strokeColor=#E8622A;dashed=1;" parent="1" source="IImageLoader" target="IAssetLoader" edge="1">
+                <mxCell id="e_mesh_base" edge="1" parent="1" source="IMeshLoader" style="endArrow=block;endFill=0;html=1;strokeWidth=2;strokeColor=#E8622A;dashed=1;fontSize=10;fontColor=#AEAEB2;labelBackgroundColor=#1C1C1E;" target="IAssetLoader">
                     <mxGeometry relative="1" as="geometry"/>
                 </mxCell>
-                <mxCell id="e_vol_base" style="endArrow=block;endFill=0;html=1;strokeWidth=2;strokeColor=#E8622A;dashed=1;" parent="1" source="IVolumeLoader" target="IAssetLoader" edge="1">
+                <mxCell id="e_vol_base" edge="1" parent="1" source="IVolumeLoader" style="endArrow=block;endFill=0;html=1;strokeWidth=2;strokeColor=#E8622A;dashed=1;fontSize=10;fontColor=#AEAEB2;labelBackgroundColor=#1C1C1E;" target="IAssetLoader">
                     <mxGeometry relative="1" as="geometry"/>
                 </mxCell>
-                <mxCell id="e_dicom_base" style="endArrow=block;endFill=0;html=1;strokeWidth=2;strokeColor=#E8622A;dashed=1;" parent="1" source="IDicomLoader" target="IAssetLoader" edge="1">
+                <mxCell id="e_stb_impl" edge="1" parent="1" source="StbImageLoader" style="endArrow=block;endFill=0;html=1;strokeWidth=2;strokeColor=#F28C5E;fontSize=10;fontColor=#AEAEB2;labelBackgroundColor=#1C1C1E;" target="IImageLoader">
                     <mxGeometry relative="1" as="geometry"/>
                 </mxCell>
-                <mxCell id="e_assimp_impl" style="endArrow=block;endFill=0;html=1;strokeWidth=2;strokeColor=#F28C5E;" parent="1" source="AssimpLoader" target="IMeshLoader" edge="1">
+                <mxCell id="e_assimp_impl" edge="1" parent="1" source="AssimpLoader" style="endArrow=block;endFill=0;html=1;strokeWidth=2;strokeColor=#F28C5E;fontSize=10;fontColor=#AEAEB2;labelBackgroundColor=#1C1C1E;" target="IMeshLoader">
                     <mxGeometry relative="1" as="geometry"/>
                 </mxCell>
-                <mxCell id="e_stb_impl" style="endArrow=block;endFill=0;html=1;strokeWidth=2;strokeColor=#F28C5E;" parent="1" source="StbImageLoader" target="IImageLoader" edge="1">
+                <mxCell id="e_volfile_impl" edge="1" parent="1" source="VolumeFileLoader" style="endArrow=block;endFill=0;html=1;strokeWidth=2;strokeColor=#F28C5E;fontSize=10;fontColor=#AEAEB2;labelBackgroundColor=#1C1C1E;" target="IVolumeLoader">
                     <mxGeometry relative="1" as="geometry"/>
                 </mxCell>
-                <mxCell id="e_nrrd_impl" style="endArrow=block;endFill=0;html=1;strokeWidth=2;strokeColor=#F28C5E;" parent="1" source="NrrdLoader" target="IVolumeLoader" edge="1">
-                    <mxGeometry relative="1" as="geometry"/>
-                </mxCell>
-                <mxCell id="e_mhd_impl" style="endArrow=block;endFill=0;html=1;strokeWidth=2;strokeColor=#F28C5E;" parent="1" source="MhdLoader" target="IVolumeLoader" edge="1">
-                    <mxGeometry relative="1" as="geometry"/>
-                </mxCell>
-                <mxCell id="e_assetio_mesh" style="endArrow=diamond;endFill=1;html=1;strokeWidth=2;strokeColor=#E8622A;dashed=1;" parent="1" source="AssetIO" target="IMeshLoader" edge="1">
+                <mxCell id="e_assetio_img" edge="1" parent="1" source="AssetIO" style="endArrow=diamond;endFill=1;html=1;strokeWidth=2;strokeColor=#E8622A;dashed=1;fontSize=10;fontColor=#AEAEB2;labelBackgroundColor=#1C1C1E;" target="IImageLoader">
                     <mxGeometry relative="1" as="geometry">
                         <Array as="points">
-                            <mxPoint x="610" y="550"/>
+                            <mxPoint x="530" y="640"/>
+                            <mxPoint x="530" y="370"/>
                         </Array>
                     </mxGeometry>
                 </mxCell>
-                <mxCell id="e_assetio_img" style="endArrow=diamond;endFill=1;html=1;strokeWidth=2;strokeColor=#E8622A;dashed=1;" parent="1" source="AssetIO" target="IImageLoader" edge="1">
+                <mxCell id="e_assetio_mesh" edge="1" parent="1" source="AssetIO" style="endArrow=diamond;endFill=1;html=1;strokeWidth=2;strokeColor=#E8622A;dashed=1;fontSize=10;fontColor=#AEAEB2;labelBackgroundColor=#1C1C1E;" target="IMeshLoader">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="1030" y="640"/>
+                            <mxPoint x="1030" y="370"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="e_assetio_vol" edge="1" parent="1" source="AssetIO" style="endArrow=diamond;endFill=1;html=1;strokeWidth=2;strokeColor=#E8622A;dashed=1;fontSize=10;fontColor=#AEAEB2;labelBackgroundColor=#1C1C1E;" target="IVolumeLoader">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="1100" y="640"/>
+                            <mxPoint x="1100" y="370"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="e_font_glyph" edge="1" parent="1" source="FontAtlas" style="startArrow=diamondThin;startFill=1;endArrow=none;html=1;strokeWidth=2;strokeColor=#48484A;fontSize=10;fontColor=#AEAEB2;labelBackgroundColor=#1C1C1E;" target="FontGlyph">
                     <mxGeometry relative="1" as="geometry"/>
                 </mxCell>
-                <mxCell id="e_assetio_vol" style="endArrow=diamond;endFill=1;html=1;strokeWidth=2;strokeColor=#E8622A;dashed=1;" parent="1" source="AssetIO" target="IVolumeLoader" edge="1">
-                    <mxGeometry relative="1" as="geometry">
-                        <Array as="points">
-                            <mxPoint x="960" y="490"/>
-                        </Array>
-                    </mxGeometry>
+                <mxCell id="e_font_metrics" edge="1" parent="1" source="FontAtlas" style="startArrow=diamondThin;startFill=1;endArrow=none;html=1;strokeWidth=2;strokeColor=#48484A;fontSize=10;fontColor=#AEAEB2;labelBackgroundColor=#1C1C1E;" target="FontMetrics">
+                    <mxGeometry relative="1" as="geometry"/>
                 </mxCell>
-                <mxCell id="e_assetio_dicom" style="endArrow=diamond;endFill=1;html=1;strokeWidth=2;strokeColor=#E8622A;dashed=1;" parent="1" source="AssetIO" target="IDicomLoader" edge="1">
-                    <mxGeometry relative="1" as="geometry">
-                        <Array as="points">
-                            <mxPoint x="1380" y="650"/>
-                        </Array>
-                    </mxGeometry>
+                <mxCell id="e_font_kern" edge="1" parent="1" source="FontAtlas" style="startArrow=diamondThin;startFill=1;endArrow=none;html=1;strokeWidth=2;strokeColor=#48484A;fontSize=10;fontColor=#AEAEB2;labelBackgroundColor=#1C1C1E;" target="KerningPair">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e_video_frame" edge="1" parent="1" source="IVideoSource" style="endArrow=open;endFill=0;html=1;strokeWidth=2;strokeColor=#48484A;dashed=1;fontSize=10;fontColor=#AEAEB2;labelBackgroundColor=#1C1C1E;" target="VideoFrame" value="produces">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e_video_cam" edge="1" parent="1" source="IVideoSource" style="endArrow=open;endFill=0;html=1;strokeWidth=2;strokeColor=#48484A;dashed=1;fontSize=10;fontColor=#AEAEB2;labelBackgroundColor=#1C1C1E;" target="CameraInfo" value="lists">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e_video_impl" edge="1" parent="1" source="VideoBackends" style="endArrow=block;endFill=0;html=1;strokeWidth=2;strokeColor=#F28C5E;fontSize=10;fontColor=#AEAEB2;labelBackgroundColor=#1C1C1E;" target="IVideoSource">
+                    <mxGeometry relative="1" as="geometry"/>
                 </mxCell>
             </root>
         </mxGraphModel>
