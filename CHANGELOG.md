@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.9.0](https://github.com/vertexnova/vneio/compare/v1.8.1...v1.9.0) (2026-12-22)
+
+
+### Features
+
+* **video:** add camera listing and selection APIs, Windows FFmpeg ru… ([#32](https://github.com/vertexnova/vneio/issues/32)) ([14b7856](https://github.com/vertexnova/vneio/commit/14b7856b152fb7a9651621a71b03c9fe76097f3f))
+
+
+### Bug Fixes
+
+* **io:** add safe `toSizeT` helper and harden loaders against platfor… ([#28](https://github.com/vertexnova/vneio/issues/28)) ([9d0d61c](https://github.com/vertexnova/vneio/commit/9d0d61cb3ae6c2b05299e509c0e4a9b71d8f4f79))
+* **io:** handle signed slice suffixes in tar volumes and harden loaders/tests ([#31](https://github.com/vertexnova/vneio/issues/31)) ([5337ed1](https://github.com/vertexnova/vneio/commit/5337ed1373ffc697c38d506bec866c2324330a90))
+
 ## [1.8.1](https://github.com/vertexnova/vneio/compare/v1.8.0...v1.8.1) (2026-11-29)
 
 
