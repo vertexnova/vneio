@@ -13,7 +13,7 @@
  * @file mesh_utils.h
  * @brief CPU-side mesh helpers: bounds, crease-angle normal smoothing, and splitting a mesh by material.
  *
- * All functions work on a vne::mesh::Mesh in memory (no GPU types) and are safe to call from any thread on
+ * All functions work on a vne::io::mesh::Mesh in memory (no GPU types) and are safe to call from any thread on
  * separate meshes. Indices that point outside the vertex buffer are skipped, never read.
  */
 
@@ -24,7 +24,7 @@
 #include <string>
 #include <vector>
 
-namespace vne::mesh {
+namespace vne::io::mesh {
 
 /** @brief Recomputes @c aabb_min / @c aabb_max from the vertex positions (zeros for an empty mesh). */
 VNEIO_API void recomputeBounds(Mesh& mesh) noexcept;
@@ -54,4 +54,4 @@ VNEIO_API void smoothNormals(Mesh& mesh, float max_angle_degrees);
 /** @brief Everything except submeshes whose material name is in @p names (compared ignoring ASCII case). */
 [[nodiscard]] VNEIO_API Mesh excludeMaterials(const Mesh& mesh, const std::vector<std::string>& names);
 
-}  // namespace vne::mesh
+}  // namespace vne::io::mesh

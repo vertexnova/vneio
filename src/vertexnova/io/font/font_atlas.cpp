@@ -229,7 +229,7 @@ bool FontAtlas::isValid() const noexcept {
     });
 }
 
-vne::image::Image FontAtlas::toImage() const {
+vne::io::image::Image FontAtlas::toImage() const {
     if (!isValid()) {
         return {};
     }
@@ -469,7 +469,7 @@ vne::io::LoadResult<FontAtlas> loadMsdfAtlas(const std::string& json_path, const
                                                   "MsdfAtlasLoader");
             return result;
         }
-        vne::image::Image image;
+        vne::io::image::Image image;
         if (!image.loadFromFile(png_path, false)) {
             result.value = FontAtlas{};
             result.status = vne::io::Status::make(vne::io::ErrorCode::eParseError,

@@ -175,7 +175,7 @@ vneio keeps what those projects set and reference: the `VNEIO_*` cache options (
 #include <vertexnova/io/vneio.h>
 
 vne::io::AssetIO io;
-io.registerMeshLoader(std::make_unique<vne::mesh::AssimpLoader>());
+io.registerMeshLoader(std::make_unique<vne::io::mesh::AssimpLoader>());
 
 auto result = io.loadMesh(vne::io::LoadRequest{vne::io::AssetType::eMesh, "model.obj"});
 if (result.ok()) {
@@ -186,9 +186,9 @@ if (result.ok()) {
 With loader options:
 
 ```cpp
-vne::mesh::AssimpLoaderOptions opts;
+vne::io::mesh::AssimpLoaderOptions opts;
 opts.generate_barycentrics = true;
-io.registerMeshLoader(std::make_unique<vne::mesh::AssimpLoader>(opts));
+io.registerMeshLoader(std::make_unique<vne::io::mesh::AssimpLoader>(opts));
 ```
 
 ### Image
@@ -196,7 +196,7 @@ io.registerMeshLoader(std::make_unique<vne::mesh::AssimpLoader>(opts));
 ```cpp
 #include <vertexnova/io/image/image.h>
 
-vne::image::Image img("texture.png");
+vne::io::image::Image img("texture.png");
 if (!img.isEmpty()) {
     int w = img.getWidth(), h = img.getHeight();
     const uint8_t* data = img.getData(); // ready for GPU upload
@@ -206,9 +206,9 @@ if (!img.isEmpty()) {
 ### Volume
 
 ```cpp
-#include <vertexnova/io/image/nrrd_loader.h>
+#include <vertexnova/io/volume/nrrd_loader.h>
 
-vne::image::NrrdLoader loader;
+vne::io::volume::NrrdLoader loader;
 auto result = loader.loadVolume(vne::io::LoadRequest{vne::io::AssetType::eVolume, "scan.nrrd"});
 if (result.ok()) {
     const auto& vol = result.value;
@@ -219,17 +219,17 @@ if (result.ok()) {
 ### Helpers
 
 ```cpp
-#include <vertexnova/io/image/volume_utils.h>
+#include <vertexnova/io/volume/volume_utils.h>
 #include <vertexnova/io/mesh/mesh_utils.h>
 
 // Volume: value range, window to 8 bits for a preview, find a .tar or .tar.gz sibling, dataset layouts.
-auto range  = vne::image::computeValueRange(vol);                 // std::optional<ValueRange>
-auto bytes  = vne::image::autoWindowToUint8(vol);                 // one byte per voxel
-auto layout = vne::image::volume_presets::stanfordCTHead();
+auto range  = vne::io::volume::computeValueRange(vol);                 // std::optional<ValueRange>
+auto bytes  = vne::io::volume::autoWindowToUint8(vol);                 // one byte per voxel
+auto layout = vne::io::volume::volume_presets::stanfordCTHead();
 
 // Mesh: smooth normals below a crease angle, split by material, keep the bounds right.
-vne::mesh::smoothNormals(mesh, 60.0F);
-vne::mesh::Mesh glass = vne::mesh::extractMaterial(mesh, "glass");
+vne::io::mesh::smoothNormals(mesh, 60.0F);
+vne::io::mesh::Mesh glass = vne::io::mesh::extractMaterial(mesh, "glass");
 
 // Image: convert between 1 (gray), 2, 3 (RGB) and 4 (RGBA) channels, or do it while decoding.
 img.convertChannels(4);
@@ -273,9 +273,9 @@ void update() {
 #include <vertexnova/io/vneio.h>
 
 vne::io::AssetIO io;
-io.registerMeshLoader(std::make_unique<vne::mesh::AssimpLoader>());
-io.registerImageLoader(std::make_unique<vne::image::StbImageLoader>());
-io.registerVolumeLoader(std::make_unique<vne::image::NrrdLoader>());
+io.registerMeshLoader(std::make_unique<vne::io::mesh::AssimpLoader>());
+io.registerImageLoader(std::make_unique<vne::io::image::StbImageLoader>());
+io.registerVolumeLoader(std::make_unique<vne::io::volume::NrrdLoader>());
 
 auto mesh  = io.loadMesh(vne::io::LoadRequest{vne::io::AssetType::eMesh,  "robot.glb"});
 auto image = io.loadImage(vne::io::LoadRequest{vne::io::AssetType::eImage, "albedo.png"});

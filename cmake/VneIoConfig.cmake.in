@@ -9,7 +9,7 @@
 #==============================================================================
 
 # Package config for find_package(VneIo). Targets: vne::io (all components), vne::io::mesh, vne::io::image,
-# vne::io::AssetIO, vne::io::dicom.
+# vne::io::AssetIO.
 
 @PACKAGE_INIT@
 

@@ -100,7 +100,7 @@ auto result = assetIO.loadMesh(LoadRequest{AssetType::eMesh, "model.glb"});
 if (!result.ok()) {
     // result.status.code, result.status.message
 }
-const vne::mesh::Mesh& mesh = result.value;
+const vne::io::mesh::Mesh& mesh = result.value;
 ```
 
 ## Key components
@@ -205,9 +205,9 @@ Offline MSDF generation and text layout are not part of vneio.
 
 ```cpp
 vne::io::AssetIO io;
-io.registerMeshLoader(std::make_unique<vne::mesh::AssimpLoader>());
-io.registerImageLoader(std::make_unique<vne::image::StbImageLoader>());
-io.registerVolumeLoader(std::make_unique<vne::image::NrrdLoader>());
+io.registerMeshLoader(std::make_unique<vne::io::mesh::AssimpLoader>());
+io.registerImageLoader(std::make_unique<vne::io::image::StbImageLoader>());
+io.registerVolumeLoader(std::make_unique<vne::io::volume::NrrdLoader>());
 
 auto mesh   = io.loadMesh(LoadRequest{AssetType::eMesh,   "robot.glb"});
 auto image  = io.loadImage(LoadRequest{AssetType::eImage,  "albedo.png"});
@@ -240,7 +240,7 @@ auto volume = io.loadVolume(LoadRequest{AssetType::eVolume, "ct.nrrd"});
 #include <vertexnova/io/vneio.h>
 
 vne::io::AssetIO io;
-io.registerMeshLoader(std::make_unique<vne::mesh::AssimpLoader>());
+io.registerMeshLoader(std::make_unique<vne::io::mesh::AssimpLoader>());
 
 auto result = io.loadMesh(vne::io::LoadRequest{vne::io::AssetType::eMesh, "model.glb"});
 if (!result.ok()) {
@@ -253,10 +253,10 @@ if (!result.ok()) {
 With custom options:
 
 ```cpp
-vne::mesh::AssimpLoaderOptions opts;
+vne::io::mesh::AssimpLoaderOptions opts;
 opts.generate_barycentrics = true;
 opts.normalize_to_unit_sphere = true;
-io.registerMeshLoader(std::make_unique<vne::mesh::AssimpLoader>(opts));
+io.registerMeshLoader(std::make_unique<vne::io::mesh::AssimpLoader>(opts));
 ```
 
 ### Image
@@ -264,7 +264,7 @@ io.registerMeshLoader(std::make_unique<vne::mesh::AssimpLoader>(opts));
 ```cpp
 #include <vertexnova/io/image/image.h>
 
-vne::image::Image img("texture.png");
+vne::io::image::Image img("texture.png");
 if (!img.isEmpty()) {
     int w = img.getWidth(), h = img.getHeight();
     const uint8_t* data = img.getData(); // ready for GPU upload
@@ -274,9 +274,9 @@ if (!img.isEmpty()) {
 ### Volume
 
 ```cpp
-#include <vertexnova/io/image/nrrd_loader.h>
+#include <vertexnova/io/volume/nrrd_loader.h>
 
-vne::image::NrrdLoader loader;
+vne::io::volume::NrrdLoader loader;
 auto result = loader.loadVolume(vne::io::LoadRequest{vne::io::AssetType::eVolume, "scan.nrrd"});
 if (result.ok()) {
     const auto& vol = result.value;

@@ -15,8 +15,7 @@
 
 #include <string>
 
-namespace vne {
-namespace mesh {
+namespace vne::io::mesh {
 
 /**
  * @file assimp_loader.h
@@ -107,5 +106,4 @@ class VNEIO_API AssimpLoader : public IMeshLoader {
     vne::io::ErrorCode last_error_code_ = vne::io::ErrorCode::eOk;
 };
 
-}  // namespace mesh
-}  // namespace vne
+}  // namespace vne::io::mesh

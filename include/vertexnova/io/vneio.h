@@ -11,7 +11,7 @@
 
 /**
  * @file vneio.h
- * @brief Umbrella header for VneIo: mesh, image, volume, DICOM, and asset IO.
+ * @brief Umbrella header for VneIo: mesh, image, volume, font, video, and asset IO.
  */
 
 // Common (Status, BinaryIO)
@@ -33,21 +33,17 @@
 
 // Image (stb_image and NrrdIO are built in; gzip-flat and compressed volumes need zlib)
 #include "vertexnova/io/image/image.h"
-#include "vertexnova/io/image/volume.h"
+#include "vertexnova/io/volume/volume.h"
 #include "vertexnova/io/image/image_loader.h"
-#include "vertexnova/io/image/volume_loader.h"
+#include "vertexnova/io/volume/volume_loader.h"
 #include "vertexnova/io/image/stb_image_loader.h"
-#include "vertexnova/io/image/nrrd_loader.h"
-#include "vertexnova/io/image/mhd_loader.h"
-#include "vertexnova/io/image/tar_slice_volume_loader.h"
-#include "vertexnova/io/image/gzip_flat_volume_loader.h"
-#include "vertexnova/io/image/volume_format.h"
-#include "vertexnova/io/image/volume_loader_dispatch.h"
-#include "vertexnova/io/image/volume_exporter.h"
-#include "vertexnova/io/image/volume_utils.h"
+#include "vertexnova/io/volume/nrrd_loader.h"
+#include "vertexnova/io/volume/mhd_loader.h"
+#include "vertexnova/io/volume/tar_slice_volume_loader.h"
+#include "vertexnova/io/volume/gzip_flat_volume_loader.h"
+#include "vertexnova/io/volume/volume_format.h"
+#include "vertexnova/io/volume/volume_loader_dispatch.h"
+#include "vertexnova/io/volume/volume_exporter.h"
+#include "vertexnova/io/volume/volume_utils.h"
 #include "vertexnova/io/font/font_atlas.h"
 #include "vertexnova/io/video/video_source.h"
-
-// DICOM (interface only; no decoder is built in, register your own IDicomLoader)
-#include "vertexnova/io/dicom/dicom_series.h"
-#include "vertexnova/io/dicom/dicom_loader.h"

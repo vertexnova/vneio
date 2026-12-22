@@ -50,7 +50,7 @@ int runFontAtlasExample() {
     VNE_LOG_INFO << "  kerning 'A','V' = " << atlas.kerningBetween('A', 'V') << " em";
 
     const std::string png = tmpPath("font_atlas_sdf.png");
-    vne::image::Image image = atlas.toImage();
+    vne::io::image::Image image = atlas.toImage();
     if (!check(!image.isEmpty() && image.saveToFile(png, "png"), ("wrote " + png).c_str())) {
         return 1;
     }

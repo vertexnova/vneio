@@ -55,6 +55,8 @@ enum class ErrorCode : int {
  * @struct Status
  * @brief Result of an operation: error code plus optional message, path, subsystem.
  */
+[[nodiscard]] inline const char* errorCodeName(ErrorCode code) noexcept;
+
 struct VNEIO_API Status {
     ErrorCode code = ErrorCode::eOk;  //!< Error code.
     std::string message;              //!< Human-readable message.
@@ -84,6 +86,11 @@ struct VNEIO_API Status {
         s.subsystem = std::move(sub);
         return s;
     }
+
+    /**
+     * @brief One-line description for logs: "[subsystem] message (path) [error name]", or "ok".
+     */
+    [[nodiscard]] std::string toString() const;  // defined below, after errorCodeName
 };
 
 /**
@@ -104,10 +111,95 @@ template<typename T>
 struct Result {
     T value{};        //!< The loaded or computed value.
     Status status{};  //!< Status of the operation.
+
+    /** @brief Successful result holding @p v. */
+    [[nodiscard]] static Result success(T v) {
+        Result r;
+        r.value = std::move(v);
+        return r;
+    }
+
+    /** @brief Failed result carrying @p s. A success status is turned into eUnknown so failure never reads as ok. */
+    [[nodiscard]] static Result failure(Status s) {
+        Result r;
+        if (s.ok()) {
+            s.code = ErrorCode::eUnknown;
+        }
+        r.status = std::move(s);
+        return r;
+    }
+
     /** @brief Returns true if the operation succeeded. */
     [[nodiscard]] constexpr bool ok() const noexcept { return status.ok(); }
     explicit constexpr operator bool() const noexcept { return ok(); }
+
+    /** @brief Access the value; only meaningful when ok(). */
+    [[nodiscard]] T& operator*() noexcept { return value; }
+    [[nodiscard]] const T& operator*() const noexcept { return value; }
+    [[nodiscard]] T* operator->() noexcept { return &value; }
+    [[nodiscard]] const T* operator->() const noexcept { return &value; }
 };
+
+/** @brief Stable short name of an error code (e.g. "FileNotFound"); "Unknown" for values outside the enum. */
+[[nodiscard]] inline const char* errorCodeName(ErrorCode code) noexcept {
+    switch (code) {
+        case ErrorCode::eOk:
+            return "Ok";
+        case ErrorCode::eUnknown:
+            return "Unknown";
+        case ErrorCode::eInvalidArgument:
+            return "InvalidArgument";
+        case ErrorCode::eNotImplemented:
+            return "NotImplemented";
+        case ErrorCode::eOutOfMemory:
+            return "OutOfMemory";
+        case ErrorCode::eFileNotFound:
+            return "FileNotFound";
+        case ErrorCode::eFileOpenFailed:
+            return "FileOpenFailed";
+        case ErrorCode::eFileReadFailed:
+            return "FileReadFailed";
+        case ErrorCode::eFileWriteFailed:
+            return "FileWriteFailed";
+        case ErrorCode::ePathInvalid:
+            return "PathInvalid";
+        case ErrorCode::eUnsupportedFormat:
+            return "UnsupportedFormat";
+        case ErrorCode::eUnsupportedFeature:
+            return "UnsupportedFeature";
+        case ErrorCode::eParseError:
+            return "ParseError";
+        case ErrorCode::eDataCorrupt:
+            return "DataCorrupt";
+        case ErrorCode::eDataTruncated:
+            return "DataTruncated";
+        case ErrorCode::eInvalidDimensions:
+            return "InvalidDimensions";
+        case ErrorCode::eInvalidPixelType:
+            return "InvalidPixelType";
+        case ErrorCode::eThirdPartyError:
+            return "ThirdPartyError";
+    }
+    return "Unknown";
+}
+
+inline std::string Status::toString() const {
+    if (ok()) {
+        return "ok";
+    }
+    std::string out;
+    if (!subsystem.empty()) {
+        out += "[" + subsystem + "] ";
+    }
+    out += message.empty() ? "failed" : message;
+    if (!path.empty()) {
+        out += " (" + path + ")";
+    }
+    out += " [";
+    out += errorCodeName(code);
+    out += "]";
+    return out;
+}
 
 }  // namespace io
 }  // namespace vne

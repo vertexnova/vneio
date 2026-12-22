@@ -10,7 +10,7 @@
 
 /**
  * @file asset_io.cpp
- * @brief AssetIO: registry that routes load requests to the registered image, mesh, volume and DICOM loaders.
+ * @brief AssetIO: registry that routes load requests to the registered image, mesh and volume loaders.
  */
 
 #include "vertexnova/io/asset_io.h"
@@ -19,32 +19,26 @@
 namespace vne {
 namespace io {
 
-void AssetIO::registerImageLoader(std::unique_ptr<vne::image::IImageLoader> loader) {
+void AssetIO::registerImageLoader(std::unique_ptr<vne::io::image::IImageLoader> loader) {
     if (loader) {
         image_loaders_.push_back(std::move(loader));
     }
 }
 
-void AssetIO::registerMeshLoader(std::unique_ptr<vne::mesh::IMeshLoader> loader) {
+void AssetIO::registerMeshLoader(std::unique_ptr<vne::io::mesh::IMeshLoader> loader) {
     if (loader) {
         mesh_loaders_.push_back(std::move(loader));
     }
 }
 
-void AssetIO::registerVolumeLoader(std::unique_ptr<vne::image::IVolumeLoader> loader) {
+void AssetIO::registerVolumeLoader(std::unique_ptr<vne::io::volume::IVolumeLoader> loader) {
     if (loader) {
         volume_loaders_.push_back(std::move(loader));
     }
 }
 
-void AssetIO::registerDicomLoader(std::unique_ptr<vne::dicom::IDicomLoader> loader) {
-    if (loader) {
-        dicom_loaders_.push_back(std::move(loader));
-    }
-}
-
-LoadResult<vne::image::Image> AssetIO::loadImage(const LoadRequest& request) {
-    LoadResult<vne::image::Image> result;
+LoadResult<vne::io::image::Image> AssetIO::loadImage(const LoadRequest& request) {
+    LoadResult<vne::io::image::Image> result;
     for (const auto& loader : image_loaders_) {
         if (loader->canLoad(request)) {
             result = loader->loadImage(request);
@@ -63,8 +57,8 @@ LoadResult<vne::image::Image> AssetIO::loadImage(const LoadRequest& request) {
     return result;
 }
 
-LoadResult<vne::mesh::Mesh> AssetIO::loadMesh(const LoadRequest& request) {
-    LoadResult<vne::mesh::Mesh> result;
+LoadResult<vne::io::mesh::Mesh> AssetIO::loadMesh(const LoadRequest& request) {
+    LoadResult<vne::io::mesh::Mesh> result;
     for (const auto& loader : mesh_loaders_) {
         if (loader->canLoad(request)) {
             result = loader->loadMesh(request);
@@ -83,8 +77,8 @@ LoadResult<vne::mesh::Mesh> AssetIO::loadMesh(const LoadRequest& request) {
     return result;
 }
 
-LoadResult<vne::image::Volume> AssetIO::loadVolume(const LoadRequest& request) {
-    LoadResult<vne::image::Volume> result;
+LoadResult<vne::io::volume::Volume> AssetIO::loadVolume(const LoadRequest& request) {
+    LoadResult<vne::io::volume::Volume> result;
     for (const auto& loader : volume_loaders_) {
         if (loader->canLoad(request)) {
             result = loader->loadVolume(request);
@@ -98,26 +92,6 @@ LoadResult<vne::image::Volume> AssetIO::loadVolume(const LoadRequest& request) {
     }
     result.status = Status::make(ErrorCode::eUnsupportedFormat,
                                  "No volume loader could load: " + request.uri,
-                                 request.uri,
-                                 "AssetIO");
-    return result;
-}
-
-LoadResult<vne::dicom::DicomSeries> AssetIO::loadDicomSeries(const LoadRequest& request) {
-    LoadResult<vne::dicom::DicomSeries> result;
-    for (const auto& loader : dicom_loaders_) {
-        if (loader->canLoad(request)) {
-            result = loader->loadDicomSeries(request);
-            if (result.ok()) {
-                return result;
-            }
-        }
-    }
-    if (!result.status.ok()) {
-        return result;
-    }
-    result.status = Status::make(ErrorCode::eUnsupportedFormat,
-                                 "No DICOM loader could load: " + request.uri,
                                  request.uri,
                                  "AssetIO");
     return result;

@@ -15,7 +15,7 @@
 
 #include "probes.h"
 #include "vertexnova/io/asset_io.h"
-#include "vertexnova/io/image/nrrd_loader.h"
+#include "vertexnova/io/volume/nrrd_loader.h"
 #include "vertexnova/io/image/stb_image_loader.h"
 #include "vertexnova/io/mesh/assimp_loader.h"
 #include "vertexnova/io/version.h"
@@ -27,9 +27,9 @@
 int main() {
     const std::string root = VNEIO_TESTDATA_DIR;
     vne::io::AssetIO io;
-    io.registerMeshLoader(std::make_unique<vne::mesh::AssimpLoader>());
-    io.registerImageLoader(std::make_unique<vne::image::StbImageLoader>());
-    io.registerVolumeLoader(std::make_unique<vne::image::NrrdLoader>());
+    io.registerMeshLoader(std::make_unique<vne::io::mesh::AssimpLoader>());
+    io.registerImageLoader(std::make_unique<vne::io::image::StbImageLoader>());
+    io.registerVolumeLoader(std::make_unique<vne::io::volume::NrrdLoader>());
 
     vne::io::LoadRequest mesh_req;
     mesh_req.asset_type = vne::io::AssetType::eMesh;

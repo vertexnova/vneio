@@ -19,8 +19,8 @@
 #include "vertexnova/io/asset_io.h"
 #include "vertexnova/io/load_request.h"
 #include "vertexnova/io/image/stb_image_loader.h"
-#include "vertexnova/io/image/nrrd_loader.h"
-#include "vertexnova/io/image/mhd_loader.h"
+#include "vertexnova/io/volume/nrrd_loader.h"
+#include "vertexnova/io/volume/mhd_loader.h"
 #include "vertexnova/io/mesh/assimp_loader.h"
 
 #include <memory>
@@ -36,10 +36,10 @@ int runAssetRegistryExample() {
     // -- Build registry --------------------------------------------------------
     printSection("Build AssetIO registry");
     vne::io::AssetIO registry;
-    registry.registerImageLoader(std::make_unique<vne::image::StbImageLoader>());
-    registry.registerVolumeLoader(std::make_unique<vne::image::NrrdLoader>());
-    registry.registerVolumeLoader(std::make_unique<vne::image::MhdLoader>());
-    registry.registerMeshLoader(std::make_unique<vne::mesh::AssimpLoader>());
+    registry.registerImageLoader(std::make_unique<vne::io::image::StbImageLoader>());
+    registry.registerVolumeLoader(std::make_unique<vne::io::volume::NrrdLoader>());
+    registry.registerVolumeLoader(std::make_unique<vne::io::volume::MhdLoader>());
+    registry.registerMeshLoader(std::make_unique<vne::io::mesh::AssimpLoader>());
 
     // -- Load image ------------------------------------------------------------
     printSection("Load image via registry");

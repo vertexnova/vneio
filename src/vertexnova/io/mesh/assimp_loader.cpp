@@ -16,7 +16,7 @@
 #include "vertexnova/io/mesh/assimp_loader.h"
 #include "vertexnova/io/mesh/mesh_utils.h"
 #include "vertexnova/io/common/status.h"
-#include "vertexnova/io/common/string_utils.h"
+#include "vertexnova/io/common/paths.h"
 #include "vertexnova/io/load_request.h"
 #include "vertexnova/logging/logging.h"
 
@@ -48,7 +48,7 @@ CREATE_VNE_LOGGER_CATEGORY("vne.io.mesh.assimp_loader")
  * @param opts Loading options
  * @return Assimp processing flags
  */
-uint32_t buildAssimpFlags(const vne::mesh::AssimpLoaderOptions& opts) {
+uint32_t buildAssimpFlags(const vne::io::mesh::AssimpLoaderOptions& opts) {
     unsigned int flags = 0;
 
     if (opts.triangulate) {
@@ -103,7 +103,7 @@ const std::vector<std::string>& supportedExtensions() {
             std::string token = list.substr(start, end - start);
             if (token.size() > 1U && token.front() == '*') {
                 token.erase(0, 1);
-                out.push_back(vne::io::detail::toLower(token));
+                out.push_back(vne::io::toLower(token));
             }
             start = end + 1U;
         }
@@ -114,8 +114,7 @@ const std::vector<std::string>& supportedExtensions() {
 
 }  // namespace
 
-namespace vne {
-namespace mesh {
+namespace vne::io::mesh {
 
 vne::io::LoadResult<Mesh> AssimpLoader::loadMesh(const vne::io::LoadRequest& request) {
     vne::io::LoadResult<Mesh> result;
@@ -529,10 +528,9 @@ bool AssimpLoader::loadFileImpl(const std::string& path, Mesh& out_mesh, const A
 }
 
 bool AssimpLoader::isExtensionSupported(const std::string& path) const {
-    const std::string ext = vne::io::detail::lowerExtension(path);
+    const std::string ext = vne::io::extensionLower(path);
     const auto& supported = supportedExtensions();
     return !ext.empty() && std::find(supported.begin(), supported.end(), ext) != supported.end();
 }
 
-}  // namespace mesh
-}  // namespace vne
+}  // namespace vne::io::mesh

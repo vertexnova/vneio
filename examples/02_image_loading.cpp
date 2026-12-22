@@ -32,7 +32,7 @@ int runImageLoadingExample() {
     // -- Load via Image class --------------------------------------------------
     printSection("Load image from file");
     {
-        vne::image::Image img;
+        vne::io::image::Image img;
         bool ok = img.loadFromFile(tex_path);
         if (!check(ok, ("loadFromFile: " + tex_path).c_str())) {
             VNE_LOG_WARN << "testdata not found - skipping further image tests";
@@ -62,7 +62,7 @@ int runImageLoadingExample() {
     // -- Constructor from file path --------------------------------------------
     printSection("Construct Image from file path");
     {
-        vne::image::Image img(tex_path);
+        vne::io::image::Image img(tex_path);
         if (!check(!img.isEmpty(), "Image(path) is not empty")) {
             return 1;
         }
@@ -71,7 +71,7 @@ int runImageLoadingExample() {
     // -- Resize + save + reload ------------------------------------------------
     printSection("Resize to 128x128 and save");
     {
-        vne::image::Image img;
+        vne::io::image::Image img;
         if (!check(img.loadFromFile(tex_path), ("loadFromFile: " + tex_path).c_str())) {
             return 1;
         }
@@ -91,7 +91,7 @@ int runImageLoadingExample() {
             return 1;
         }
 
-        vne::image::Image reloaded;
+        vne::io::image::Image reloaded;
         if (!check(reloaded.loadFromFile(out_path, false), "reload saved PNG")) {
             return 1;
         }
@@ -107,7 +107,7 @@ int runImageLoadingExample() {
     // -- Flip vertically -------------------------------------------------------
     printSection("Flip vertically");
     {
-        vne::image::Image img;
+        vne::io::image::Image img;
         if (!check(img.loadFromFile(tex_path, false), ("loadFromFile (no flip): " + tex_path).c_str())) {
             return 1;
         }
@@ -121,7 +121,7 @@ int runImageLoadingExample() {
     printSection("image_utils raw load / free");
     {
         int w = 0, h = 0, c = 0;
-        uint8_t* raw = vne::image::image_utils::loadImage(tex_path, &w, &h, &c);
+        uint8_t* raw = vne::io::image::image_utils::loadImage(tex_path, &w, &h, &c);
         if (!check(raw != nullptr, "loadImage returned non-null")) {
             return 1;
         }
@@ -131,12 +131,12 @@ int runImageLoadingExample() {
         VNE_LOG_INFO << "  raw: " << w << "x" << h << " ch=" << c;
 
         const std::string raw_out = tmpPath("vneio_ex02_raw.png");
-        if (!check(vne::image::image_utils::saveImage(raw_out, raw, w, h, c, "png"),
+        if (!check(vne::io::image::image_utils::saveImage(raw_out, raw, w, h, c, "png"),
                    ("image_utils::saveImage: " + raw_out).c_str())) {
             return 1;
         }
 
-        vne::image::image_utils::freeImage(raw);
+        vne::io::image::image_utils::freeImage(raw);
         if (!check(true, "freeImage (no crash)")) {
             return 1;
         }
@@ -153,7 +153,7 @@ int runImageLoadingExample() {
             buf[i * kChannels + 0] = static_cast<uint8_t>((i % 2) * 255);
             buf[i * kChannels + 3] = 255;
         }
-        vne::image::Image img(buf, kWidth, kHeight, kChannels);
+        vne::io::image::Image img(buf, kWidth, kHeight, kChannels);
         if (!check(!img.isEmpty(), "Image(raw) is not empty")) {
             return 1;
         }
@@ -171,7 +171,7 @@ int runImageLoadingExample() {
     // -- Error path: non-existent file -----------------------------------------
     printSection("Error path: non-existent file");
     {
-        vne::image::Image img;
+        vne::io::image::Image img;
         bool ok = img.loadFromFile("/nonexistent/path/image.png");
         if (!check(!ok, "loadFromFile returns false for missing file")) {
             return 1;

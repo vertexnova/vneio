@@ -10,12 +10,10 @@
  * ---------------------------------------------------------------------- */
 
 #include "vertexnova/io/export.h"
-#include "vertexnova/io/dicom/dicom_loader.h"
-#include "vertexnova/io/dicom/dicom_series.h"
 #include "vertexnova/io/image/image.h"
 #include "vertexnova/io/image/image_loader.h"
-#include "vertexnova/io/image/volume.h"
-#include "vertexnova/io/image/volume_loader.h"
+#include "vertexnova/io/volume/volume.h"
+#include "vertexnova/io/volume/volume_loader.h"
 #include "vertexnova/io/load_request.h"
 #include "vertexnova/io/mesh/mesh.h"
 #include "vertexnova/io/mesh/mesh_loader.h"
@@ -52,44 +50,35 @@ class VNEIO_API AssetIO {
     AssetIO& operator=(AssetIO&&) noexcept = default;
 
     /** @brief Register an image loader. Called first is tried first. */
-    void registerImageLoader(std::unique_ptr<vne::image::IImageLoader> loader);
+    void registerImageLoader(std::unique_ptr<vne::io::image::IImageLoader> loader);
     /** @brief Register a mesh loader. */
-    void registerMeshLoader(std::unique_ptr<vne::mesh::IMeshLoader> loader);
+    void registerMeshLoader(std::unique_ptr<vne::io::mesh::IMeshLoader> loader);
     /** @brief Register a volume loader. */
-    void registerVolumeLoader(std::unique_ptr<vne::image::IVolumeLoader> loader);
-    /** @brief Register a DICOM loader. */
-    void registerDicomLoader(std::unique_ptr<vne::dicom::IDicomLoader> loader);
+    void registerVolumeLoader(std::unique_ptr<vne::io::volume::IVolumeLoader> loader);
 
     /**
      * @brief Load an image from the given request.
      * @param request Load request (uri = file path).
      * @return Load result with Image on success, Status on failure.
      */
-    LoadResult<vne::image::Image> loadImage(const LoadRequest& request);
+    LoadResult<vne::io::image::Image> loadImage(const LoadRequest& request);
     /**
      * @brief Load a mesh from the given request.
      * @param request Load request (uri = file path).
      * @return Load result with Mesh on success, Status on failure.
      */
-    LoadResult<vne::mesh::Mesh> loadMesh(const LoadRequest& request);
+    LoadResult<vne::io::mesh::Mesh> loadMesh(const LoadRequest& request);
     /**
      * @brief Load a volume from the given request.
      * @param request Load request (uri = file path).
      * @return Load result with Volume on success, Status on failure.
      */
-    LoadResult<vne::image::Volume> loadVolume(const LoadRequest& request);
-    /**
-     * @brief Load a DICOM series from the given request.
-     * @param request Load request (uri = directory path).
-     * @return Load result with DicomSeries on success, Status on failure.
-     */
-    LoadResult<vne::dicom::DicomSeries> loadDicomSeries(const LoadRequest& request);
+    LoadResult<vne::io::volume::Volume> loadVolume(const LoadRequest& request);
 
    private:
-    std::vector<std::unique_ptr<vne::image::IImageLoader>> image_loaders_;
-    std::vector<std::unique_ptr<vne::mesh::IMeshLoader>> mesh_loaders_;
-    std::vector<std::unique_ptr<vne::image::IVolumeLoader>> volume_loaders_;
-    std::vector<std::unique_ptr<vne::dicom::IDicomLoader>> dicom_loaders_;
+    std::vector<std::unique_ptr<vne::io::image::IImageLoader>> image_loaders_;
+    std::vector<std::unique_ptr<vne::io::mesh::IMeshLoader>> mesh_loaders_;
+    std::vector<std::unique_ptr<vne::io::volume::IVolumeLoader>> volume_loaders_;
 };
 
 }  // namespace io

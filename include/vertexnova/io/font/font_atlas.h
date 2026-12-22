@@ -108,7 +108,7 @@ struct VNEIO_API FontAtlas {
     [[nodiscard]] bool isValid() const noexcept;
 
     /** @brief Copy of the pixels as an Image (for saving as PNG or converting channels). Empty if invalid. */
-    [[nodiscard]] vne::image::Image toImage() const;
+    [[nodiscard]] vne::io::image::Image toImage() const;
 };
 
 // ---- msdf-atlas-gen loader -------------------------------------------------------------------------------

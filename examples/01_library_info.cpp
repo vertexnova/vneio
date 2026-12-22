@@ -16,10 +16,10 @@
 
 #include "example_utils.h"
 
-#include "vertexnova/io/image/nrrd_loader.h"
-#include "vertexnova/io/image/mhd_loader.h"
+#include "vertexnova/io/volume/nrrd_loader.h"
+#include "vertexnova/io/volume/mhd_loader.h"
 #include "vertexnova/io/image/stb_image_loader.h"
-#include "vertexnova/io/image/volume.h"
+#include "vertexnova/io/volume/volume.h"
 #include "vertexnova/io/mesh/assimp_loader.h"
 #include "vertexnova/io/common/status.h"
 
@@ -33,7 +33,7 @@ int runLibraryInfoExample() {
     // -- Image formats ---------------------------------------------------------
     printSection("Image Formats (StbImageLoader)");
     {
-        vne::image::StbImageLoader loader;
+        vne::io::image::StbImageLoader loader;
         const char* exts[] = {"png", "jpg", "jpeg", "bmp", "tga", "hdr", "nrrd", "mhd"};
         for (const char* ext : exts) {
             std::string dummy = std::string("file.") + ext;
@@ -45,8 +45,8 @@ int runLibraryInfoExample() {
     // -- Volume formats --------------------------------------------------------
     printSection("Volume Formats");
     {
-        vne::image::NrrdLoader nrrd;
-        vne::image::MhdLoader mhd;
+        vne::io::volume::NrrdLoader nrrd;
+        vne::io::volume::MhdLoader mhd;
 
         const char* exts[] = {"nrrd", "nhdr", "mhd", "mha", "obj"};
         VNE_LOG_INFO << "NrrdLoader:";
@@ -66,7 +66,7 @@ int runLibraryInfoExample() {
     // -- Mesh formats ----------------------------------------------------------
     printSection("Mesh Formats (AssimpLoader)");
     {
-        vne::mesh::AssimpLoader loader;
+        vne::io::mesh::AssimpLoader loader;
         const char* exts[] = {"obj", "stl", "fbx", "gltf", "glb", "ply", "dae", "nrrd"};
         for (const char* ext : exts) {
             std::string dummy = std::string("mesh.") + ext;
@@ -78,11 +78,11 @@ int runLibraryInfoExample() {
     // -- VolumePixelType table -------------------------------------------------
     printSection("VolumePixelType - bytes per voxel");
     {
-        using T = vne::image::VolumePixelType;
+        using T = vne::io::volume::VolumePixelType;
         const T types[] =
             {T::eUint8, T::eInt8, T::eUint16, T::eInt16, T::eUint32, T::eInt32, T::eFloat32, T::eFloat64, T::eUnknown};
         for (auto t : types) {
-            VNE_LOG_INFO << "  " << pixelTypeName(t) << " -> " << vne::image::bytesPerVoxel(t) << " bytes";
+            VNE_LOG_INFO << "  " << pixelTypeName(t) << " -> " << vne::io::volume::bytesPerVoxel(t) << " bytes";
         }
     }
 
@@ -115,7 +115,7 @@ int runLibraryInfoExample() {
     // -- Default Volume geometry -----------------------------------------------
     printSection("Default Volume (zero-constructed)");
     {
-        vne::image::Volume v;
+        vne::io::volume::Volume v;
         printVolumeInfo(v);
         if (!check(v.isEmpty(), "empty volume isEmpty()==true")) {
             return 1;

@@ -48,11 +48,11 @@ int runVideoFramesExample() {
             VNE_LOG_INFO << "  frame " << count << ": " << frame->width << "x" << frame->height
                          << " at t=" << frame->timestamp_s << " s";
             if (!saved) {
-                const vne::image::Image image(frame->rgba.data(),
-                                              static_cast<int>(frame->width),
-                                              static_cast<int>(frame->height),
-                                              4);
-                vne::image::Image enlarged = image;
+                const vne::io::image::Image image(frame->rgba.data(),
+                                                  static_cast<int>(frame->width),
+                                                  static_cast<int>(frame->height),
+                                                  4);
+                vne::io::image::Image enlarged = image;
                 const std::string png = tmpPath("video_first_frame.png");
                 if (!check(enlarged.resize(256, 256) && enlarged.saveToFile(png, "png"), ("wrote " + png).c_str())) {
                     return 1;
