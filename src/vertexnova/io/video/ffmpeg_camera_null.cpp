@@ -9,7 +9,7 @@
  * ---------------------------------------------------------------------- */
 
 /**
- * @file ffmpeg_camera_none.cpp
+ * @file ffmpeg_camera_null.cpp
  * @brief No camera support (FFmpeg built without libavdevice, or a platform with no known input device).
  */
 

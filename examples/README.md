@@ -24,7 +24,7 @@ cmake -B build -DVNEIO_BUILD_EXAMPLES=ON
 cmake --build build
 ```
 
-Examples are **disabled** for `VNEIO_CI=ON`, `ENABLE_COVERAGE=ON`, and for iOS/Web targets (see root `CMakeLists.txt` and `examples/CMakeLists.txt`). 09 needs `VNEIO_BUILD_FONT` (on by default) and 10 needs `VNEIO_BUILD_VIDEO=ON` (add `--with-video` to a build script).
+Examples are **disabled** for `VNEIO_CI=ON`, `ENABLE_COVERAGE=ON`, and for iOS/Web targets (see [cmake/VneIoOptions.cmake](../cmake/VneIoOptions.cmake) and `examples/CMakeLists.txt`). 09 needs `VNEIO_BUILD_FONT` (on by default) and 10 needs `VNEIO_BUILD_VIDEO=ON` (add `--with-video` to a build script).
 
 Executables are written to **`build/bin/examples/`** (the exact path depends on your build directory).
 
