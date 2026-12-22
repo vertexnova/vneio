@@ -162,11 +162,18 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          DEST="$RUNNER_TEMP/ffmpeg"
+          TEMP_DIR="$(cygpath -u "$RUNNER_TEMP")"  # D:\a\_temp -> /d/a/_temp for find/dirname/ls
+          DEST="$TEMP_DIR/ffmpeg"
+          ZIP="$TEMP_DIR/ffmpeg.zip"
           if [[ ! -d "$DEST" ]] || ! find "$DEST" -path '*/include/libavformat/avformat.h' | grep -q .; then
               rm -rf "$DEST" && mkdir -p "$DEST"
-              curl -fsSL --retry 3 -o "$RUNNER_TEMP/ffmpeg.zip" "$FFMPEG_WIN_URL/$FFMPEG_WIN_ZIP"
-              unzip -q "$RUNNER_TEMP/ffmpeg.zip" -d "$DEST"
+              curl -fsSL --retry 3 -o "$ZIP" "$FFMPEG_WIN_URL/$FFMPEG_WIN_ZIP"
+              # Git Bash on the Windows runners has no unzip; 7-Zip is preinstalled (PowerShell as a fallback).
+              if command -v 7z >/dev/null 2>&1; then
+                  7z x -y -bd -o"$(cygpath -w "$DEST")" "$(cygpath -w "$ZIP")" >/dev/null
+              else
+                  powershell -NoProfile -Command "Expand-Archive -LiteralPath '$(cygpath -w "$ZIP")' -DestinationPath '$(cygpath -w "$DEST")' -Force"
+              fi
           fi
           ROOT="$(dirname "$(dirname "$(dirname "$(find "$DEST" -path '*/include/libavformat/avformat.h' | head -n 1)")")")"
           echo "FFmpeg: $ROOT"
