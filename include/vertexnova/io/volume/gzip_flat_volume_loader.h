@@ -14,6 +14,7 @@
  * @brief Loader for gzip-wrapped dense volume grids (.bin-gz) with dimensions from the file name or a hint.
  */
 
+#include "vertexnova/io/common/status.h"
 #include "vertexnova/io/export.h"
 #include "vertexnova/io/volume/volume.h"
 #include "vertexnova/io/volume/volume_loader.h"
@@ -33,40 +34,35 @@ struct FlatVolumeLayout {
 };
 
 /**
- * @brief Loads a dense voxel grid from a gzip-wrapped binary blob (`.bin-gz` convention).
+ * @brief Loads a gzip-compressed dense grid (".bin-gz"), detecting the layout.
  *
- * Gzip is a compression wrapper only - not a semantic volume format. Layout (WxHxD, pixel type)
- * comes from @ref FlatVolumeLayout and/or filename heuristics.
- *
- * @warning Not thread-safe: a loader instance keeps its last error, so one instance must not be used from two threads
- *       at once. Separate instances may load concurrently.
+ * Detection reads the dimensions from the file name ("..._180x216x180_..."), then infers the voxel type (uint8,
+ * uint16 or float32) from the uncompressed size stored in the gzip trailer. Without dimensions in the name it
+ * accepts a cube of one of those types. Stateless and exception-free.
  */
-class VNEIO_API GzipFlatVolumeLoader : public IVolumeLoader {
-   public:
-    GzipFlatVolumeLoader() = default;
+[[nodiscard]] VNEIO_API vne::io::Result<Volume> loadGzipFlatVolume(const std::string& path);
 
-    [[nodiscard]] bool canLoad(const vne::io::LoadRequest& request) const override;
-    [[nodiscard]] vne::io::LoadResult<Volume> loadVolume(const vne::io::LoadRequest& request) override;
+/** @brief Loads a gzip-compressed dense grid with an explicit @p layout. */
+[[nodiscard]] VNEIO_API vne::io::Result<Volume> loadGzipFlatVolume(const std::string& path,
+                                                                   const FlatVolumeLayout& layout);
 
-    [[nodiscard]] bool load(const std::string& path, const FlatVolumeLayout& layout, Volume& out_volume);
-    /** @brief Auto-detect layout from filename / gzip size, then load. */
-    [[nodiscard]] bool load(const std::string& path, Volume& out_volume);
-    /** @brief Infer @p out_layout from filename tokens and gzip uncompressed size. */
-    [[nodiscard]] bool detectLayout(const std::string& path, FlatVolumeLayout& out_layout) const;
-    [[nodiscard]] bool isExtensionSupported(const std::string& path) const;
-    [[nodiscard]] const std::string& getLastError() const noexcept { return last_error_; }
-    /** @brief Error code of the last failed load (ErrorCode::eOk after a success). */
-    [[nodiscard]] vne::io::ErrorCode getLastErrorCode() const noexcept { return last_error_code_; }
+/**
+ * @brief Fills in a layout from the file name and the gzip trailer (see loadGzipFlatVolume).
+ *
+ * What the file says wins: dimensions found in the file name, and the voxel type implied by the trailer's size,
+ * replace the matching fields of @p layout. Fields the file says nothing about (the spacing, and the dimensions when
+ * the name has none and the size is not a cube) are kept from @p layout.
+ * @return The completed layout; eFileNotFound when @p path does not exist, eInvalidDimensions when the
+ *         dimensions cannot be determined.
+ */
+[[nodiscard]] VNEIO_API vne::io::Result<FlatVolumeLayout> detectFlatLayout(const std::string& path,
+                                                                           FlatVolumeLayout layout = {});
 
-    /** @brief Parses @c hint_format as @c "WxHxD" or @c "uint8:WxHxD" / @c "uint16:WxHxD". */
-    [[nodiscard]] static bool parseLayoutHint(const std::string& hint_format, FlatVolumeLayout& out_layout);
-
-   private:
-    [[nodiscard]] bool loadImpl(const std::string& path, const FlatVolumeLayout& layout, Volume& out_volume);
-    [[nodiscard]] bool fail(vne::io::ErrorCode code, std::string message);
-
-    std::string last_error_;
-    vne::io::ErrorCode last_error_code_ = vne::io::ErrorCode::eOk;
-};
+/**
+ * @brief Parses a layout hint such as "180x216x180" or "uint16:64x64x32" (types: uint8/uchar, uint16/ushort,
+ *        float32/float) into @p layout.
+ * @return false when the text is not a valid hint; @p layout may be partly changed in that case.
+ */
+[[nodiscard]] VNEIO_API bool parseFlatLayoutHint(const std::string& hint, FlatVolumeLayout& layout);
 
 }  // namespace vne::io::volume

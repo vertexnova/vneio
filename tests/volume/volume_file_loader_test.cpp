@@ -1,0 +1,241 @@
+/* ---------------------------------------------------------------------
+ * Copyright (c) 2026 Ajeet Singh Yadav. All rights reserved.
+ * Licensed under the Apache License, Version 2.0 (the "License")
+ *
+ * Author:    Ajeet Singh Yadav
+ * Created:   November 2026
+ *
+ * Autodoc:   yes
+ * ---------------------------------------------------------------------- */
+
+/**
+ * @file volume_file_loader_test.cpp
+ * @brief loadVolume() and VolumeFileLoader: routing by path and hint, error reporting, mutated files.
+ */
+
+#include "test_support.h"
+#include "volume_test_support.h"
+
+#include "vertexnova/io/common/compression.h"
+#include "vertexnova/io/common/safe_size.h"
+#include "vertexnova/io/common/status.h"
+#include "vertexnova/io/load_request.h"
+#include "vertexnova/io/volume/volume.h"
+#include "vertexnova/io/volume/volume_exporter.h"
+#include "vertexnova/io/volume/volume_file_loader.h"
+#include "vertexnova/io/volume/volume_format.h"
+
+#include <cstdint>
+#include <fstream>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include <gtest/gtest.h>
+
+using namespace vne::io::volume;
+using vne::io::ErrorCode;
+using vne::io::LoadRequest;
+using vne::io::test::appendTarMember;
+using vne::io::test::bytesToString;
+using vne::io::test::createRandomVolume;
+using vne::io::test::expectSameGeometry;
+using vne::io::test::getTestdataPath;
+using vne::io::test::gzipStored;
+using vne::io::test::kAllPixelTypes;
+using vne::io::test::loadInto;
+using vne::io::test::mutateBytes;
+using vne::io::test::Rng;
+using vne::io::test::succeeded;
+using vne::io::test::TempDirTest;
+
+namespace {
+
+class VolumeFileLoaderTest : public TempDirTest {};
+
+}  // namespace
+
+TEST_F(VolumeFileLoaderTest, ExplicitHintMustAgreeWithThePath) {
+    vne::io::Status last;
+    Volume v;
+    VolumeLoadHints hints;
+    hints.format = VolumeLoadRoute::eNrrd;
+    // A .tar path hinted as NRRD is a contradiction, not something to guess about.
+    EXPECT_FALSE(loadInto(loadVolume(getTestdataPath("volumes/archives/slices_4x4x4_u16be.tar"), hints), v, &last));
+    EXPECT_EQ(last.code, ErrorCode::eInvalidArgument);
+    EXPECT_TRUE(v.data.empty());
+}
+
+TEST_F(VolumeFileLoaderTest, EveryFailureIsReportedAsFailure) {
+    // A failed load must never come back as ok(), whichever code path produced it.
+    VolumeFileLoader loader;
+    vne::io::LoadRequest req;
+    req.asset_type = vne::io::AssetType::eVolume;
+    for (const char* uri : {"", "no_extension", "volume.gz", "volume.xyz", "missing.nrrd", "missing.tar.gz"}) {
+        req.uri = uri;
+        const auto r = loader.loadVolume(req);
+        EXPECT_FALSE(r.ok()) << "'" << uri << "' was reported as a success";
+        EXPECT_NE(r.status.code, ErrorCode::eOk) << uri;
+        EXPECT_FALSE(r.status.message.empty()) << uri;
+    }
+    // Contradicting hint through the request API.
+    req.uri = getTestdataPath("volumes/archives/slices_4x4x4_u16be.tar");
+    req.hint_format = "bin-gz";
+    EXPECT_FALSE(loader.loadVolume(req).ok());
+}
+
+TEST_F(VolumeFileLoaderTest, EveryRouteLoadsItsFixture) {
+    vne::io::Status last;
+    struct Case {
+        const char* path;
+        int depth;
+    };
+    for (const Case& c : {Case{"volumes/small3d.nrrd", 0},
+                          Case{"volumes/small3d.mhd", 0},
+                          Case{"volumes/small3d.mha", 0},
+                          Case{"volumes/archives/slices_4x4x4_u16be.tar", 4},
+                          Case{"volumes/archives/slices_4x4x4_u16be.tar.gz", 4},
+                          Case{"volumes/archives/flat_4x4x4_uint8.bin-gz", 4}}) {
+        if (!vne::io::compression::gzipSupported() && std::string_view(c.path).find("gz") != std::string_view::npos) {
+            continue;  // built without zlib: the compressed fixtures cannot load
+        }
+        Volume v;
+        EXPECT_TRUE(loadInto(loadVolume(getTestdataPath(c.path)), v, &last)) << c.path << ": ";
+        EXPECT_FALSE(v.isEmpty()) << c.path;
+        if (c.depth > 0) {
+            EXPECT_EQ(v.dims[2], c.depth) << c.path;
+        }
+        EXPECT_EQ(last.code, ErrorCode::eOk) << c.path;
+    }
+}
+
+TEST_F(VolumeFileLoaderTest, LoadRequestHintsSelectTheRoute) {
+    if (!vne::io::compression::gzipSupported()) {
+        GTEST_SKIP() << "built without zlib";
+    }
+    VolumeFileLoader loader;
+    vne::io::LoadRequest req;
+    req.asset_type = vne::io::AssetType::eVolume;
+    req.uri = getTestdataPath("volumes/archives/flat_4x4x4_uint8.bin-gz");
+    req.hint_format = "uint8:4x4x4";  // a layout hint implies the dense-grid route
+    const auto r = loader.loadVolume(req);
+    ASSERT_TRUE(r.ok()) << r.status.message;
+    EXPECT_EQ(r.value.dims[0], 4);
+
+    req.uri = getTestdataPath("volumes/archives/missing.bin-gz");
+    const auto missing = loader.loadVolume(req);
+    EXPECT_FALSE(missing.ok());
+    EXPECT_EQ(missing.status.code, ErrorCode::eFileNotFound);
+}
+
+TEST_F(VolumeFileLoaderTest, MissingFileIsNotFoundOnEveryRoute) {
+    vne::io::Status last;
+    for (const char* name : {"missing.nrrd",
+                             "missing.mhd",
+                             "missing.mha",
+                             "missing.tar",
+                             "missing.tar.gz",
+                             "missing_4x4x4_uint8.bin-gz",
+                             "missing.bin-gz"}) {  // no dimensions in the name: detection fails before any read
+        Volume v;
+        EXPECT_FALSE(loadInto(loadVolume(getTestdataPath(std::string("volumes/") + name)), v, &last)) << name;
+        EXPECT_EQ(last.code, ErrorCode::eFileNotFound) << name << ": ";
+    }
+}
+
+TEST_F(VolumeFileLoaderTest, UnknownExtensionIsUnsupportedFormat) {
+    vne::io::Status last;
+    Volume v;
+    EXPECT_FALSE(loadInto(loadVolume("volume.xyz"), v, &last));
+    EXPECT_EQ(last.code, ErrorCode::eUnsupportedFormat);
+    EXPECT_FALSE(loadInto(loadVolume(""), v, &last));
+    EXPECT_EQ(last.code, ErrorCode::eInvalidArgument);
+}
+
+TEST_F(VolumeFileLoaderTest, SuccessResetsTheCode) {
+    vne::io::Status last;
+    Volume v;
+    ASSERT_FALSE(loadInto(loadVolume("volume.xyz"), v, &last));
+    ASSERT_TRUE(loadInto(loadVolume(getTestdataPath("volumes/small3d.nrrd")), v, &last));
+    EXPECT_EQ(last.code, ErrorCode::eOk);
+}
+
+TEST_F(VolumeFileLoaderTest, ExportedFilesLoadThroughTheDispatcherToo) {
+    Rng rng(0xD15);
+    for (int i = 0; i < 20; ++i) {
+        const Volume want = createRandomVolume(rng, kAllPixelTypes[rng.below(8)]);
+        const std::string nrrd = path("d" + std::to_string(i) + ".nrrd");
+        ASSERT_TRUE(succeeded(exportNrrd(nrrd, want, {})));
+        Volume got;
+        ASSERT_TRUE(loadInto(loadVolume(nrrd), got));
+        expectSameGeometry(want, got, "dispatch " + std::to_string(i), true);
+    }
+}
+
+TEST_F(VolumeFileLoaderTest, MutatedFilesEitherLoadAsAValidVolumeOrFailCleanly) {
+    vne::io::Status last;
+    Rng rng(0xF022);
+    struct Seed {
+        std::string name;
+        std::string bytes;
+    };
+    // Valid originals in every format: small enough that thousands of loads take well under a second.
+    Volume small;
+    small.dims[0] = 3;
+    small.dims[1] = 2;
+    small.dims[2] = 2;
+    small.pixel_type = VolumePixelType::eInt16;
+    small.components = 1;
+    small.spacing[0] = 0.5f;
+    small.origin[1] = 7.0f;
+    small.data = rng.bytes(small.byteCount());
+    ASSERT_TRUE(succeeded(exportMhd(path("seed.mha"), small, MhdExportOptions{true, {}})));
+    ASSERT_TRUE(succeeded(exportNrrd(path("seed.nrrd"), small, {})));
+    auto slurp = [](const std::string& file) {
+        std::ifstream in(file, std::ios::binary);
+        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    };
+    std::string tar;
+    for (int z = 1; z <= 3; ++z) {
+        appendTarMember(tar, "s" + std::to_string(z), std::string(8, static_cast<char>(z)));
+    }
+    tar.append(1024, '\0');
+    const std::vector<std::uint8_t> tar_bytes(tar.begin(), tar.end());
+    const std::vector<std::uint8_t> flat = rng.bytes(2 * 2 * 2);
+    const std::vector<Seed> seeds = {{"m.mha", slurp(path("seed.mha"))},
+                                     {"n.nrrd", slurp(path("seed.nrrd"))},
+                                     {"t.tar", tar},
+                                     {"t.tar.gz", bytesToString(vne::io::test::gzipStored(tar_bytes))},
+                                     {"v_2x2x2_uint8.bin-gz", bytesToString(vne::io::test::gzipStored(flat))}};
+    int loaded = 0;
+    int refused = 0;
+    for (const Seed& seed : seeds) {
+        for (int i = 0; i < 1500; ++i) {
+            std::string bytes = seed.bytes;
+            for (std::uint64_t edits = 1U + rng.below(3U); edits > 0U; --edits) {
+                mutateBytes(rng, bytes);
+            }
+            const std::string file = write(seed.name, bytes);
+            Volume v;
+            const bool is_ok = loadInto(loadVolume(file), v, &last);
+            if (is_ok) {
+                ++loaded;
+                std::string reason;
+                ASSERT_TRUE(v.isMetadataValid(&reason))
+                    << seed.name << " #" << i << " loaded an unusable volume: " << reason;
+                ASSERT_GT(v.dims[0], 0);
+                ASSERT_EQ(v.data.size(), v.byteCount()) << seed.name << " #" << i;
+                ASSERT_LE(v.data.size(), vne::io::kMaxVolumeBytes);
+                ASSERT_EQ(last.code, ErrorCode::eOk) << seed.name << " #" << i;
+            } else {
+                ++refused;
+                ASSERT_TRUE(v.data.empty()) << seed.name << " #" << i << " returned voxels from a failed load";
+                ASSERT_NE(last.code, ErrorCode::eOk) << seed.name << " #" << i;
+                ASSERT_FALSE(last.message.empty()) << seed.name << " #" << i;
+            }
+        }
+    }
+    EXPECT_GT(loaded, 500)
+        << "the mutations should leave plenty of loadable files too (e.g. changes inside voxel data)";
+    EXPECT_GT(refused, 1500);
+}

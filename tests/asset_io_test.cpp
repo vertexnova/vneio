@@ -18,6 +18,7 @@
 #include "vertexnova/io/volume/mhd_loader.h"
 #include "vertexnova/io/image/stb_image_loader.h"
 #include "vertexnova/io/mesh/assimp_loader.h"
+#include "vertexnova/io/volume/volume_file_loader.h"
 #include "test_support.h"
 
 #include <filesystem>
@@ -29,8 +30,7 @@ using vne::io::test::getTestdataPath;
 
 TEST(AssetIOTest, LoadVolumeViaRegistry) {
     AssetIO io;
-    io.registerVolumeLoader(std::make_unique<vne::io::volume::NrrdLoader>());
-    io.registerVolumeLoader(std::make_unique<vne::io::volume::MhdLoader>());
+    io.registerVolumeLoader(std::make_unique<vne::io::volume::VolumeFileLoader>());
 
     std::string path = getTestdataPath("volumes/small3d.nrrd");
     if (!std::filesystem::exists(path)) {
@@ -85,7 +85,7 @@ TEST(AssetIOTest, LoadMeshViaRegistry) {
 }
 
 TEST(AssetIOTest, LoadMeshViaRegistryWithOptions) {
-    vne::io::mesh::AssimpLoaderOptions opts;
+    vne::io::mesh::MeshLoadOptions opts;
     opts.triangulate = true;
     opts.calc_normals_if_missing = true;
     opts.pre_transform_vertices = false;

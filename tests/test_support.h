@@ -26,11 +26,43 @@
 #include <random>
 #include <string>
 #include <type_traits>
+#include <utility>
 #include <vector>
 
 #include <gtest/gtest.h>
 
+#include "vertexnova/io/common/status.h"
+
 namespace vne::io::test {
+
+/** @brief Success, or a failure that carries the Status text, for `ASSERT_TRUE(succeeded(exportNrrd(...)))`. */
+[[nodiscard]] inline ::testing::AssertionResult succeeded(const vne::io::Status& status) {
+    if (status.ok()) {
+        return ::testing::AssertionSuccess();
+    }
+    return ::testing::AssertionFailure() << status.toString();
+}
+
+/**
+ * @brief Moves the value of a loader result into @p out and reports success or the failure reason.
+ *
+ * Lets a test write `ASSERT_TRUE(loadInto(loadNrrd(path), volume));` and see "[NrrdLoader] ... (path) [ParseError]" in
+ * the failure output. On failure @p out is left default-constructed by the loader. Pass @p status to also keep the
+ * Status for assertions on the error code or message.
+ */
+template<typename T>
+[[nodiscard]] ::testing::AssertionResult loadInto(vne::io::Result<T> result,
+                                                  T& out,
+                                                  vne::io::Status* status = nullptr) {
+    out = std::move(result.value);
+    if (status != nullptr) {
+        *status = result.status;
+    }
+    if (result.ok()) {
+        return ::testing::AssertionSuccess();
+    }
+    return ::testing::AssertionFailure() << result.status.toString();
+}
 
 /** @brief Absolute path of the repository's testdata/ folder. */
 [[nodiscard]] inline std::string testdataRoot() {

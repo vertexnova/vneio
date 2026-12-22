@@ -21,12 +21,12 @@
 
 using namespace vne::io;
 
-TEST(Paths, ToLowerIsAsciiOnly) {
+TEST(PathsTest, ToLowerIsAsciiOnly) {
     EXPECT_EQ(toLower("MiXeD.PNG"), "mixed.png");
     EXPECT_EQ(toLower(""), "");
 }
 
-TEST(Paths, ExtensionLower) {
+TEST(PathsTest, ExtensionLower) {
     EXPECT_EQ(extensionLower("a/b/c.PNG"), ".png");
     EXPECT_EQ(extensionLower("vol.nrrd"), ".nrrd");
     EXPECT_EQ(extensionLower("archive.tar.gz"), ".gz");
@@ -34,13 +34,13 @@ TEST(Paths, ExtensionLower) {
     EXPECT_EQ(extensionLower(""), "");
 }
 
-TEST(Paths, DotInDirectoryIsNotAnExtension) {
+TEST(PathsTest, DotInDirectoryIsNotAnExtension) {
     EXPECT_EQ(extensionLower("dir.v2/file"), "");
     EXPECT_EQ(extensionLower("dir.v2\\file"), "");
     EXPECT_EQ(extensionLower("dir.v2/file.obj"), ".obj");
 }
 
-TEST(Paths, EndsWithIgnoreCase) {
+TEST(PathsTest, EndsWithIgnoreCase) {
     EXPECT_TRUE(endsWithIgnoreCase("CThead.TAR.GZ", ".tar.gz"));
     EXPECT_TRUE(endsWithIgnoreCase("x.bin-gz", ".BIN-GZ"));
     EXPECT_FALSE(endsWithIgnoreCase("x.tar", ".tar.gz"));
@@ -48,19 +48,19 @@ TEST(Paths, EndsWithIgnoreCase) {
     EXPECT_TRUE(endsWithIgnoreCase("abc", ""));
 }
 
-TEST(Paths, JoinPathAddsExactlyOneSeparator) {
+TEST(PathsTest, JoinPathAddsExactlyOneSeparator) {
     EXPECT_EQ(joinPath("root", "a/b.txt"), "root/a/b.txt");
     EXPECT_EQ(joinPath("root/", "a/b.txt"), "root/a/b.txt");
     EXPECT_EQ(joinPath("root\\", "a.txt"), "root\\a.txt");
 }
 
-TEST(Paths, JoinPathHandlesEmptyParts) {
+TEST(PathsTest, JoinPathHandlesEmptyParts) {
     EXPECT_EQ(joinPath("", "a.txt"), "a.txt");
     EXPECT_EQ(joinPath("root", ""), "root");
     EXPECT_EQ(joinPath("", ""), "");
 }
 
-TEST(Paths, JoinPathKeepsAbsoluteRelative) {
+TEST(PathsTest, JoinPathKeepsAbsoluteRelative) {
     EXPECT_EQ(joinPath("root", "/abs/file"), "/abs/file");
     EXPECT_EQ(joinPath("root", "C:/abs/file"), "C:/abs/file");
 }

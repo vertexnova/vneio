@@ -19,7 +19,7 @@
 #      close) and a @file doc block. Same format as vnegfx.
 #   3. Authored text is plain ASCII (see vneskills plain-ascii-authoring). Test data, diagrams' PNGs,
 #      vendored code under deps/ and the generated CHANGELOG.md are exempt.
-#   4. One anonymous namespace per .cpp/.mm, at the top, before any named namespace.
+#   4. One anonymous namespace per .cpp/.mm, at the top: before any named namespace and before the first test.
 #   5. Every shell script under scripts/ parses (bash -n).
 #
 # Usage: scripts/ci/check_sources.sh [repo_root]
@@ -78,14 +78,18 @@ while IFS= read -r -d '' f; do
     count="$(grep -c '^namespace {' "$f" || true)"
     first_anon="$(grep -n '^namespace {' "$f" | head -1 | cut -d: -f1 || true)"
     first_named="$(grep -n '^namespace [A-Za-z_][A-Za-z_:]* {' "$f" | head -1 | cut -d: -f1 || true)"
+    first_test="$(grep -nE '^TEST(_F|_P)?\(' "$f" | head -1 | cut -d: -f1 || true)"
     if ((count > 1)); then
         echo "FAIL: $f has $count anonymous namespaces (merge them into one at the top)"
         status=1
     elif ((count == 1)) && [[ -n "$first_named" ]] && ((first_anon > first_named)); then
         echo "FAIL: $f: the anonymous namespace must come before the named namespace"
         status=1
+    elif ((count == 1)) && [[ -n "$first_test" ]] && ((first_anon > first_test)); then
+        echo "FAIL: $f: the anonymous namespace must come before the first test"
+        status=1
     fi
-done < <(find src tests examples \( -name '*.cpp' -o -name '*.mm' \) -print0)
+done < <(find src tests examples ci \( -name '*.cpp' -o -name '*.mm' \) -print0)
 
 # 5. Shell scripts parse ---------------------------------------------------------------------------------
 while IFS= read -r -d '' f; do

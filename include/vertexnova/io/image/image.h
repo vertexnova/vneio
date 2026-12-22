@@ -9,11 +9,14 @@
  * Autodoc:   yes
  * ---------------------------------------------------------------------- */
 
+#include "vertexnova/io/common/status.h"
 #include "vertexnova/io/export.h"
 
 #include <string>
+#include <string_view>
 #include <vector>
 #include <cstdint>
+#include <optional>
 
 namespace vne::io::image {
 
@@ -30,7 +33,7 @@ namespace vne::io::image {
  * across desktop and mobile platforms.
  *
  * @warning Not thread-safe for mutation: const members may be called concurrently; anything that changes the image
- *       (loadFromFile, resize, flipVertically, clear) needs exclusive access. Loading from several
+ *       (resize, convertChannels, flipVertically) needs exclusive access. Loading from several
  *       threads into separate Image objects is safe.
  */
 class VNEIO_API Image {
@@ -39,12 +42,6 @@ class VNEIO_API Image {
      * @brief Default constructor creates an empty image
      */
     Image();
-
-    /**
-     * @brief Constructor that loads an image from a file
-     * @param file_path Path to the image file
-     */
-    explicit Image(const std::string& file_path);
 
     /**
      * @brief Constructor that creates an image from raw data
@@ -56,19 +53,6 @@ class VNEIO_API Image {
     Image(const uint8_t* data, int width, int height, int channels);
 
     /**
-     * @brief Load an image from file
-     * @param file_path Path to the image file
-     * @param flip_vertically Whether to flip the image vertically after loading
-     * (default = true)
-     * @param desired_channels 0 keeps the file's channel count; 1-4 converts while decoding
-     *        (for example 4 expands RGB to RGBA with opaque alpha)
-     * @return True if loading succeeded, false otherwise
-     */
-    [[nodiscard]] bool loadFromFile(const std::string& file_path,
-                                    bool flip_vertically = true,
-                                    int desired_channels = 0);
-
-    /**
      * @brief Converts the pixels to @p new_channels channels in place.
      *
      * 1 = gray, 2 = gray + alpha, 3 = RGB, 4 = RGBA. Adding alpha makes it opaque (255); adding colour channels
@@ -77,14 +61,6 @@ class VNEIO_API Image {
      * @return false (image unchanged) for an empty image or a count outside 1-4.
      */
     [[nodiscard]] bool convertChannels(int new_channels);
-
-    /**
-     * @brief Save the image to a file
-     * @param file_path Path where the image will be saved
-     * @param format Format to save as (jpg, png, bmp, tga)
-     * @return True if saving succeeded, false otherwise
-     */
-    [[nodiscard]] bool saveToFile(const std::string& file_path, const std::string& format = "png");
 
     /**
      * @brief Get the raw pixel data
@@ -142,53 +118,47 @@ class VNEIO_API Image {
     int channels_ = 0;           //!< Image channels (1=grayscale, 3=RGB, 4=RGBA)
 };
 
-/** @brief Canonical CPU image type alias (for AssetIO / upload documentation). */
-using ImageAsset = Image;
+/** @brief Image file formats vneio can write. */
+enum class ImageFormat : uint8_t {
+    ePng = 0,  //!< Lossless, all channel counts.
+    eJpg,      //!< Lossy (quality 90).
+    eBmp,
+    eTga,
+};
+
+/** @brief Options for loadImage(). */
+struct ImageLoadOptions {
+    /** Flip rows so the first row is the bottom of the picture (OpenGL-style). Graphics APIs with a top-left
+     *  origin (Vulkan, Metal, WebGPU) want false. */
+    bool flip_vertically = false;
+    /** 0 keeps the file's channel count; 1-4 converts while decoding (4 expands RGB to RGBA, alpha 255). */
+    int desired_channels = 0;
+};
 
 /**
- * @brief Utility functions for image loading/saving
+ * @brief Decodes a PNG, JPEG, BMP, TGA or HDR file (8 bits per channel; HDR is tone-mapped by stb_image).
+ *
+ * Stateless, exception-free and safe to call from several threads. Failures come back in the status:
+ * eInvalidArgument (bad options), eFileNotFound, eParseError (not a decodable image), eOutOfMemory.
  */
-namespace image_utils {
-/**
- * @brief Load an image file directly into raw data
- * @param file_path Path to the image file
- * @param width Output parameter for image width
- * @param height Output parameter for image height
- * @param channels Output parameter for image channels
- * @param desired_channels Desired number of channels (0 = keep original)
- * @param flip_vertically Whether to flip the image vertically after loading
- * (default = true)
- * @return Pointer to image data, or nullptr if loading failed
- */
-[[nodiscard]] VNEIO_API uint8_t* loadImage(const std::string& file_path,
-                                           int* width,
-                                           int* height,
-                                           int* channels,
-                                           int desired_channels = 0,
-                                           bool flip_vertically = true);
+[[nodiscard]] VNEIO_API vne::io::Result<Image> loadImage(const std::string& path, const ImageLoadOptions& options = {});
+
+/** @brief loadImage() converted to 4 channels, the layout GPU uploads usually want. */
+[[nodiscard]] VNEIO_API vne::io::Result<Image> loadImageRgba8(const std::string& path, bool flip_vertically = false);
 
 /**
- * @brief Free image data loaded by loadImage
- * @param data Pointer to the image data to free
+ * @brief Writes @p image to @p path in @p format.
+ * @return eInvalidArgument for an empty image or a value outside ImageFormat (nothing is written then),
+ *         eFileWriteFailed when the file cannot be written.
  */
-VNEIO_API void freeImage(uint8_t* data);
+[[nodiscard]] VNEIO_API vne::io::Status saveImage(const std::string& path,
+                                                  const Image& image,
+                                                  ImageFormat format = ImageFormat::ePng);
 
-/**
- * @brief Save raw image data to a file
- * @param file_path Path where the image will be saved
- * @param data Raw pixel data
- * @param width Image width
- * @param height Image height
- * @param channels Number of color channels
- * @param format Format to save as (jpg, png, bmp, tga)
- * @return True if saving succeeded, false otherwise
- */
-[[nodiscard]] VNEIO_API bool saveImage(const std::string& file_path,
-                                       const uint8_t* data,
-                                       int width,
-                                       int height,
-                                       int channels,
-                                       const std::string& format = "png");
-}  // namespace image_utils
+/** @brief Maps "png", "jpg"/"jpeg", "bmp", "tga" (case-insensitive) to a format; nullopt for anything else. */
+[[nodiscard]] VNEIO_API std::optional<ImageFormat> imageFormatFromName(std::string_view name);
+
+/** @brief True when stb_image can decode the file type of @p path by its extension (png, jpg, jpeg, bmp, tga, hdr). */
+[[nodiscard]] VNEIO_API bool isSupportedImagePath(const std::string& path);
 
 }  // namespace vne::io::image

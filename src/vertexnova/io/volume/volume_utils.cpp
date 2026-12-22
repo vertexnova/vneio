@@ -88,6 +88,7 @@ double readAs(const Volume& v, std::size_t i) {
 TarSliceVolumeLayout stanfordSlices(const char* prefix, int depth) {
     TarSliceVolumeLayout layout;
     layout.member_prefix = prefix;
+    layout.first_slice_index = 1;  // CThead.1 ... CThead.113
     layout.width = kStanfordSliceSide;
     layout.height = kStanfordSliceSide;
     layout.depth = depth;

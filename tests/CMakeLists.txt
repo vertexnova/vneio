@@ -64,28 +64,42 @@ endforeach()
 set(TEST_SOURCES
     main.cpp
     asset_io_test.cpp
-    common/common_test.cpp
+    common/compression_test.cpp
     common/paths_test.cpp
+    common/referenced_path_test.cpp
+    common/safe_size_test.cpp
     common/status_test.cpp
     image/image_test.cpp
+    image/stb_image_loader_test.cpp
+    mesh/assimp_loader_test.cpp
+    mesh/mesh_exporter_test.cpp
     mesh/mesh_test.cpp
+    mesh/mesh_utils_test.cpp
+    volume/gzip_flat_volume_loader_test.cpp
+    volume/mhd_loader_test.cpp
+    volume/nrrd_loader_test.cpp
+    volume/tar_slice_volume_loader_test.cpp
+    volume/volume_exporter_test.cpp
+    volume/volume_file_loader_test.cpp
+    volume/volume_format_test.cpp
     volume/volume_test.cpp
+    volume/volume_utils_test.cpp
 )
 # Font tests exist only when the font component is built.
 if(TARGET vneio_font)
-    list(APPEND TEST_SOURCES font/font_test.cpp)
+    list(APPEND TEST_SOURCES font/font_atlas_test.cpp font/msdf_atlas_loader_test.cpp font/sdf_atlas_generator_test.cpp)
 endif()
 # Video: the null-source/factory tests always run when the component is built; the decode tests need a real
 # backend (FFmpeg or AVFoundation).
 if(TARGET vneio_video)
-    list(APPEND TEST_SOURCES video/video_test.cpp)
+    list(APPEND TEST_SOURCES video/video_source_test.cpp)
     if(VNEIO_VIDEO_BACKEND_SELECTED STREQUAL "ffmpeg" OR VNEIO_VIDEO_BACKEND_SELECTED STREQUAL "avfoundation")
         list(APPEND TEST_SOURCES video/video_decode_test.cpp)
     endif()
 endif()
 # USD tests only when the in-tree Assimp was built with its USD importer.
 if(VNEIO_BUILD_USD AND TARGET assimp AND ASSIMP_BUILD_USD_IMPORTER)
-    list(APPEND TEST_SOURCES mesh/mesh_usd_test.cpp)
+    list(APPEND TEST_SOURCES mesh/assimp_loader_usd_test.cpp)
 endif()
 
 add_executable(TestVneIo ${TEST_SOURCES})

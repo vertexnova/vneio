@@ -319,7 +319,9 @@ jobs:
         # hits inside libstdc++ headers. Neither affects VneIo's own coverage numbers.
         run: |
           LCOV_IGNORE="mismatch,unused,empty,inconsistent"
+          # Only vneio's components are instrumented; the excludes also keep any third-party data out of the capture.
           lcov --capture --directory "$BUILD_DIR" --output-file coverage.info \
+            --exclude '*/deps/external/*' --exclude '*/deps/internal/*' --exclude '/usr/*' \
             --rc geninfo_unexecuted_blocks=1 --ignore-errors "$LCOV_IGNORE"
           lcov --remove coverage.info \
             '/usr/*' '*/tests/*' '*/examples/*' '*/deps/external/*' '*/deps/internal/*' \

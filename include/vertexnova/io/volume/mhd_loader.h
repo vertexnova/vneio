@@ -1,69 +1,36 @@
 #pragma once
 /* ---------------------------------------------------------------------
- * Copyright (c) 2025 Ajeet Singh Yadav. All rights reserved.
+ * Copyright (c) 2026 Ajeet Singh Yadav. All rights reserved.
  * Licensed under the Apache License, Version 2.0 (the "License")
  *
  * Author:    Ajeet Singh Yadav
- * Created:   January 2026
+ * Created:   December 2026
  *
  * Autodoc:   yes
  * ---------------------------------------------------------------------- */
 
+/**
+ * @file mhd_loader.h
+ * @brief Load MetaImage (.mhd with a detached raw file, or self-contained .mha) volumes.
+ */
+
+#include "vertexnova/io/common/status.h"
 #include "vertexnova/io/export.h"
 #include "vertexnova/io/volume/volume.h"
-#include "vertexnova/io/volume/volume_loader.h"
-#include "vertexnova/io/load_request.h"
 
 #include <string>
 
 namespace vne::io::volume {
 
-/**
- * @file mhd_loader.h
- * @brief Loader for MetaImage (MHD/MHA) 3D volumes.
- */
+/** @brief True when @p path has a ".mhd" or ".mha" extension (case-insensitive). Does not touch the file. */
+[[nodiscard]] VNEIO_API bool isMhdPath(const std::string& path);
 
 /**
- * @class MhdLoader
- * @brief Loader for MetaImage (MHD/MHA) 3D volumes (implements IVolumeLoader).
+ * @brief Loads a MetaImage volume.
  *
- * Reads NDims, DimSize, ElementType, ElementSpacing, ElementDataFile
- * (or inline data in MHA). ElementType: MET_UCHAR, MET_USHORT, MET_FLOAT.
- *
- * @warning Not thread-safe: a loader instance keeps its last error, so one instance must not be used from two threads
- *       at once. Separate instances may load concurrently.
+ * Stateless and exception-free. A detached data file must be a plain relative name inside the header's own
+ * folder (no "..", no absolute paths), so a hostile header cannot make the loader read arbitrary files.
  */
-class VNEIO_API MhdLoader : public IVolumeLoader {
-   public:
-    MhdLoader() = default;
-
-    [[nodiscard]] bool canLoad(const vne::io::LoadRequest& request) const override;
-    [[nodiscard]] vne::io::LoadResult<Volume> loadVolume(const vne::io::LoadRequest& request) override;
-
-    /**
-     * @brief Load a volume from a MHD/MHA file (legacy API).
-     * @param path Path to .mhd or .mha file.
-     * @param out_volume Volume to fill.
-     * @return true on success, false otherwise (see getLastError()).
-     */
-    [[nodiscard]] bool load(const std::string& path, Volume& out_volume);
-    /**
-     * @brief Check if the path has a supported MHD/MHA extension.
-     * @param path File path or filename.
-     * @return true if supported.
-     */
-    [[nodiscard]] bool isExtensionSupported(const std::string& path) const;
-    [[nodiscard]] const std::string& getLastError() const noexcept { return last_error_; }
-
-    /** @brief Error code of the last failed load (ErrorCode::eOk after a success). */
-    [[nodiscard]] vne::io::ErrorCode getLastErrorCode() const noexcept { return last_error_code_; }
-
-   private:
-    [[nodiscard]] bool loadImpl(const std::string& path, Volume& out_volume);
-    [[nodiscard]] bool fail(vne::io::ErrorCode code, std::string message);
-
-    std::string last_error_;
-    vne::io::ErrorCode last_error_code_ = vne::io::ErrorCode::eOk;
-};
+[[nodiscard]] VNEIO_API vne::io::Result<Volume> loadMhd(const std::string& path);
 
 }  // namespace vne::io::volume

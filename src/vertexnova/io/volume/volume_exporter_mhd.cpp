@@ -25,12 +25,14 @@
 
 namespace {
 
+using vne::io::volume::MhdExportOptions;
+using vne::io::volume::Volume;
+using vne::io::volume::volumeDirectionIndex;
+using vne::io::volume::VolumePixelType;
+
 CREATE_VNE_LOGGER_CATEGORY("vne.io.image.volume_exporter_mhd")
 
 constexpr int kMetaImageSpatialDims = 3;
-
-using vne::io::volume::Volume;
-using vne::io::volume::VolumePixelType;
 
 void setError(std::string* out_error, const std::string& msg) {
     if (out_error) {
@@ -67,14 +69,10 @@ std::string dirname(const std::string& p) {
     return pp.parent_path().string();
 }
 
-}  // namespace
-
-namespace vne::io::volume {
-
-bool exportMhd(const std::string& mhd_or_mha_path,
-               const Volume& vol,
-               const MhdExportOptions& opts,
-               std::string* out_error) {
+bool exportMhdImpl(const std::string& mhd_or_mha_path,
+                   const Volume& vol,
+                   const MhdExportOptions& opts,
+                   std::string* out_error) {
     if (vol.isEmpty()) {
         setError(out_error, "exportMhd: volume is empty");
         VNE_LOG_DEBUG << "exportMhd: volume is empty (path=\"" << mhd_or_mha_path << "\")";
@@ -159,6 +157,32 @@ bool exportMhd(const std::string& mhd_or_mha_path,
     }
     VNE_LOG_DEBUG << "exportMhd: finished MHD + raw \"" << mhd_or_mha_path << "\"";
     return true;
+}
+
+/** Maps the reason a volume cannot be exported to an error code. */
+vne::io::ErrorCode volumeExportFailureCode(const Volume& vol) {
+    if (vol.isEmpty() || vol.components != 1) {
+        return vne::io::ErrorCode::eInvalidArgument;
+    }
+    if (vol.pixel_type == VolumePixelType::eUnknown) {
+        return vne::io::ErrorCode::eInvalidPixelType;
+    }
+    return vne::io::ErrorCode::eFileWriteFailed;
+}
+
+}  // namespace
+
+namespace vne::io::volume {
+
+vne::io::Status exportMhd(const std::string& path, const Volume& vol, const MhdExportOptions& opts) {
+    std::string error;
+    if (exportMhdImpl(path, vol, opts, &error)) {
+        return vne::io::Status::okStatus();
+    }
+    return vne::io::Status::create(volumeExportFailureCode(vol),
+                                   error.empty() ? "export failed" : std::move(error),
+                                   path,
+                                   "MhdExporter");
 }
 
 }  // namespace vne::io::volume

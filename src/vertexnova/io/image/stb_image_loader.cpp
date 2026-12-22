@@ -27,50 +27,12 @@
 
 namespace vne::io::image {
 
-bool StbImageLoader::isExtensionSupported(const std::string& path) {
-    std::string ext = vne::io::extensionLower(path);
-    return ext == ".png" || ext == ".jpg" || ext == ".jpeg" || ext == ".bmp" || ext == ".tga" || ext == ".hdr";
-}
-
 bool StbImageLoader::canLoad(const vne::io::LoadRequest& request) const {
-    if (request.asset_type != vne::io::AssetType::eImage) {
-        return false;
-    }
-    return isExtensionSupported(request.uri);
+    return request.asset_type == vne::io::AssetType::eImage && isSupportedImagePath(request.uri);
 }
 
 vne::io::LoadResult<Image> StbImageLoader::loadImage(const vne::io::LoadRequest& request) {
-    vne::io::LoadResult<Image> result;
-    last_error_.clear();
-    auto fail = [&](vne::io::ErrorCode code, std::string message) {
-        last_error_ = std::move(message);
-        result.value = Image{};
-        result.status = vne::io::Status::make(code, last_error_, request.uri, "StbImageLoader");
-        return result;
-    };
-    try {
-        std::error_code ec;
-        if (!std::filesystem::exists(request.uri, ec)) {
-            return fail(vne::io::ErrorCode::eFileNotFound, "StbImageLoader: file not found: " + request.uri);
-        }
-        if (!result.value.loadFromFile(request.uri)) {
-            return fail(vne::io::ErrorCode::eParseError, "StbImageLoader: failed to decode image: " + request.uri);
-        }
-    } catch (const std::bad_alloc&) {
-        // Memory is short: report the code first, then try to describe it; a second failure must not escape.
-        result.value = Image{};
-        result.status = vne::io::Status{};
-        result.status.code = vne::io::ErrorCode::eOutOfMemory;
-        try {
-            last_error_ = "StbImageLoader: out of memory: " + request.uri;
-            result.status.message = last_error_;
-        } catch (...) {
-            last_error_.clear();
-        }
-        return result;
-    }
-    result.status = vne::io::Status::okStatus();
-    return result;
+    return vne::io::image::loadImage(request.uri);
 }
 
 }  // namespace vne::io::image

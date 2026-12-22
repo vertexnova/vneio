@@ -36,7 +36,10 @@
 #include <gtest/gtest.h>
 
 using namespace vne::io::video;
+using vne::io::image::ImageLoadOptions;
+using vne::io::image::loadImage;
 using vne::io::test::getTestdataPath;
+using vne::io::test::loadInto;
 using Clock = std::chrono::steady_clock;
 namespace fs = std::filesystem;
 
@@ -60,7 +63,7 @@ std::vector<VideoFrame> collect(IVideoSource& source, std::size_t count, std::ch
 
 }  // namespace
 
-TEST(VideoDecode, DecodesFramesOfTheRightSizeAndFormat) {
+TEST(VideoDecodeTest, DecodesFramesOfTheRightSizeAndFormat) {
     const auto source = createVideoSource();
     ASSERT_TRUE(source->openFile(kClip)) << "backend " << videoBackendName();
     EXPECT_TRUE(source->isOpen());
@@ -88,11 +91,12 @@ TEST(VideoDecode, DecodesFramesOfTheRightSizeAndFormat) {
     EXPECT_LT(frames.back().timestamp_s, 1.0);
 }
 
-TEST(VideoDecode, FirstFrameMatchesAnIndependentDecode) {
+TEST(VideoDecodeTest, FirstFrameMatchesAnIndependentDecode) {
     // The reference PNG was decoded by the FFmpeg command line. Backends use different YUV->RGB matrices, so a small
     // average difference is expected; a swapped red/blue channel or a vertically flipped frame differs by far more.
     vne::io::image::Image reference;
-    ASSERT_TRUE(reference.loadFromFile(getTestdataPath("videos/tiny_64x64_1s_frame0.png"), false, 4));
+    ASSERT_TRUE(
+        loadInto(loadImage(getTestdataPath("videos/tiny_64x64_1s_frame0.png"), ImageLoadOptions{false, 4}), reference));
     ASSERT_EQ(reference.getWidth(), 64);
     ASSERT_EQ(reference.getHeight(), 64);
 
@@ -127,7 +131,7 @@ TEST(VideoDecode, FirstFrameMatchesAnIndependentDecode) {
     EXPECT_GT(meanDiff(false, true), 40.0) << "a red/blue swap must be clearly detectable";
 }
 
-TEST(VideoDecode, FramesDifferOverTime) {
+TEST(VideoDecodeTest, FramesDifferOverTime) {
     const auto source = createVideoSource();
     ASSERT_TRUE(source->openFile(kClip));
     const auto frames = collect(*source, 3, std::chrono::seconds(5));
@@ -135,7 +139,7 @@ TEST(VideoDecode, FramesDifferOverTime) {
     EXPECT_NE(frames.front().rgba, frames.back().rgba) << "the clip's counter should change the pixels";
 }
 
-TEST(VideoDecode, PlaysInRealTimeNotAsFastAsPossible) {
+TEST(VideoDecodeTest, PlaysInRealTimeNotAsFastAsPossible) {
     const auto source = createVideoSource();
     ASSERT_TRUE(source->openFile(kClip));
     const auto start = Clock::now();
@@ -150,7 +154,7 @@ TEST(VideoDecode, PlaysInRealTimeNotAsFastAsPossible) {
     EXPECT_GE(count, 1U);
 }
 
-TEST(VideoDecode, LoopsAtTheEnd) {
+TEST(VideoDecodeTest, LoopsAtTheEnd) {
     const auto source = createVideoSource();
     ASSERT_TRUE(source->openFile(kClip));
     // The clip is 1 s long: more than 12 frames only arrive if playback wrapped around.
@@ -163,7 +167,7 @@ TEST(VideoDecode, LoopsAtTheEnd) {
     EXPECT_TRUE(wrapped) << "timestamps never restarted";
 }
 
-TEST(VideoDecode, PauseStopsFramesAndPlayResumes) {
+TEST(VideoDecodeTest, PauseStopsFramesAndPlayResumes) {
     const auto source = createVideoSource();
     ASSERT_TRUE(source->openFile(kClip));
     ASSERT_GE(collect(*source, 2, std::chrono::seconds(5)).size(), 2U);
@@ -181,7 +185,7 @@ TEST(VideoDecode, PauseStopsFramesAndPlayResumes) {
     EXPECT_GE(collect(*source, 2, std::chrono::seconds(5)).size(), 2U) << "frames resumed after play()";
 }
 
-TEST(VideoDecode, CloseThenReopenWorks) {
+TEST(VideoDecodeTest, CloseThenReopenWorks) {
     const auto source = createVideoSource();
     for (int round = 0; round < 3; ++round) {
         ASSERT_TRUE(source->openFile(kClip)) << "round " << round;
@@ -194,14 +198,14 @@ TEST(VideoDecode, CloseThenReopenWorks) {
     source->close();  // again: harmless
 }
 
-TEST(VideoDecode, OpeningAnotherFileReplacesTheFirst) {
+TEST(VideoDecodeTest, OpeningAnotherFileReplacesTheFirst) {
     const auto source = createVideoSource();
     ASSERT_TRUE(source->openFile(kClip));
     ASSERT_TRUE(source->openFile(kClip));  // implicit close of the first
     EXPECT_GE(collect(*source, 2, std::chrono::seconds(5)).size(), 2U);
 }
 
-TEST(VideoDecode, FailedOpenLeavesNothingOpen) {
+TEST(VideoDecodeTest, FailedOpenLeavesNothingOpen) {
     const auto source = createVideoSource();
     EXPECT_FALSE(source->openFile(getTestdataPath("videos/does_not_exist.mp4")));
     EXPECT_FALSE(source->isOpen());
@@ -221,7 +225,7 @@ TEST(VideoDecode, FailedOpenLeavesNothingOpen) {
     EXPECT_FALSE(source->isOpen());
 }
 
-TEST(VideoDecode, DestroyingAPlayingSourceStopsCleanly) {
+TEST(VideoDecodeTest, DestroyingAPlayingSourceStopsCleanly) {
     for (int i = 0; i < 5; ++i) {
         const auto source = createVideoSource();
         ASSERT_TRUE(source->openFile(kClip));
@@ -230,7 +234,7 @@ TEST(VideoDecode, DestroyingAPlayingSourceStopsCleanly) {
     SUCCEED();
 }
 
-TEST(VideoDecode, ControlCallsBeforeOpenAreHarmless) {
+TEST(VideoDecodeTest, ControlCallsBeforeOpenAreHarmless) {
     const auto source = createVideoSource();
     source->play();
     source->pause();

@@ -9,7 +9,7 @@ The **VertexNova I/O** library (`vneio`) provides modular, production-ready asse
 - **Component-modular** - Mesh, Image/Volume, Font, Video and DICOM subsystems are independently buildable (`VNEIO_BUILD_MESH`, `VNEIO_BUILD_IMAGE`, `VNEIO_BUILD_FONT`, `VNEIO_BUILD_VIDEO`). Link only what you need via `vne::io::mesh`, `vne::io::image`, `vne::io::font`, `vne::io::video`, or the aggregate `vne::io`.
 - **Stable error model** - Every load returns a `LoadResult<T>` carrying a `Status` with a stable `ErrorCode` enum, message, file path, and subsystem string. No exceptions required.
 - **Single entry point** - `AssetIO` is the canonical API. Register loaders once, then call `loadMesh` / `loadImage` / `loadVolume` / `loadDicomSeries`. The registry routes each `LoadRequest` to the first registered loader that claims support for the extension.
-- **Options at construction** - Loader-specific options (e.g. `AssimpLoaderOptions`) are baked into the loader at construction, keeping `LoadRequest` format-agnostic.
+- **Options at construction** - Loader-specific options (e.g. `MeshLoadOptions`) are baked into the loader at construction, keeping `LoadRequest` format-agnostic.
 - **Pluggable backends** - DICOM decoding is not built in-tree; only `IDicomLoader` / `DicomSeries` headers ship. Register your own loader with `AssetIO::registerDicomLoader()`.
 
 ![System context](diagrams/context.png)
@@ -21,7 +21,7 @@ The **VertexNova I/O** library (`vneio`) provides modular, production-ready asse
 | C++ Application | Your renderer, viewer, tool, or pipeline: calls `loadMesh` / `loadImage` / `loadVolume` / `loadDicomSeries` via direct loaders or the `AssetIO` registry. |
 | vneio | This library: loader interfaces, concrete loaders, registries, data structs, exporters, font atlas loading and baking, and video frame sources. |
 | Assimp | Third-party 3D model import library; consumed by `AssimpLoader`. The vendored build enables OBJ, STL and PLY (USD optional); other importers need different Assimp flags. |
-| stb_image, stb_truetype | Vendored single-header libraries: image decode/encode for `StbImageLoader` and `Image` (PNG, JPG, BMP, TGA, HDR), and TTF rasterising for `bakeSdfAtlas`. |
+| stb_image, stb_truetype | Vendored single-header libraries: image decode/encode for `StbImageLoader` and `Image` (PNG, JPG, BMP, TGA, HDR), and TTF rasterising for `generateSdfAtlas`. |
 | RapidJSON | Vendored; parses the msdf-atlas-gen JSON in `loadMsdfAtlas`. |
 | FFmpeg / AVFoundation | Video backends for `IVideoSource` (one per build, chosen by CMake). FFmpeg is optional. |
 | NrrdIO | Teem's NRRD I/O library; consumed by `NrrdLoader` and `MhdLoader` for 3D volume data with optional gzip compression. |
@@ -84,7 +84,7 @@ The design is **layered**: the application constructs a `LoadRequest` and calls 
 | Swimlane | Contents |
 |----------|----------|
 | Public API | `vneio.h` (umbrella), `common/` (status, binary_io, safe_size, referenced_path, compression), `mesh/`, `image/`, `font/`, `video/` and `dicom/` headers, `asset_io.h`, `export.h`. |
-| Implementation | Per-component `.cpp` files: `assimp_loader.cpp`, `stb_image_loader.cpp`, `nrrd_loader.cpp`, `mhd_loader.cpp`, exporters, `tar_slice_volume_loader.cpp`, `gzip_flat_volume_loader.cpp`, `font_atlas.cpp`, `ttf_sdf_baker.cpp`, one `video_backend_<name>.cpp`, `asset_io.cpp`. CMake picks optional files (for example `compression_zlib.cpp` or `compression_none.cpp`). |
+| Implementation | Per-component `.cpp` files: `assimp_loader.cpp`, `stb_image_loader.cpp`, `nrrd_loader.cpp`, `mhd_loader.cpp`, exporters, `tar_slice_volume_loader.cpp`, `gzip_flat_volume_loader.cpp`, `font_atlas.cpp`, `msdf_atlas_loader.cpp`, `sdf_atlas_generator.cpp`, one video backend file (`ffmpeg_video_source.cpp`, `avfoundation_video_source.mm`, `web_video_source.cpp` or `null_video_backend.cpp`), `asset_io.cpp`. CMake picks optional files (for example `compression_zlib.cpp` or `compression_none.cpp`). |
 | External | Assimp, stb_image, stb_truetype, RapidJSON, NrrdIO, zlib, FFmpeg or AVFoundation (DICOM decode is external to this repo). |
 
 Export `diagrams/component.drawio` -> `diagrams/component.png`.
@@ -112,14 +112,14 @@ const vne::io::mesh::Mesh& mesh = result.value;
 Wraps the Assimp 3D import library. Register with `AssetIO` using `loadMesh(LoadRequest)` -> `LoadResult<Mesh>`. Pass loader options at construction so `AssetIO` callers stay format-agnostic:
 
 ```cpp
-AssimpLoaderOptions opts;
+MeshLoadOptions opts;
 opts.generate_barycentrics = true;
 io.registerMeshLoader(std::make_unique<AssimpLoader>(opts));
 ```
 
-For direct use without `AssetIO`, `loadFile(path, Mesh&)` and `loadFile(path, Mesh&, opts)` are available on the concrete class.
+For direct use without `AssetIO`, call the free function `loadMesh(path, options)` from `assimp_loader.h`. It returns `Result<Mesh>`: check `ok()`, then use `value` (or `*result`); on failure `status` carries the code, message and path.
 
-**`AssimpLoaderOptions`** controls post-processing:
+**`MeshLoadOptions`** controls post-processing:
 
 | Option | Default | Description |
 |--------|---------|-------------|
@@ -132,17 +132,23 @@ For direct use without `AssetIO`, `loadFile(path, Mesh&)` and `loadFile(path, Me
 | `normalize_to_unit_sphere` | false | Rescale and center geometry. |
 | `generate_barycentrics` | false | Compute barycentric coordinates per vertex (see `VertexAttributes::barycentric`). |
 
-**Supported formats** - The **default vendored Assimp** build in vneio sets `ASSIMP_BUILD_ALL_IMPORTERS_BY_DEFAULT=OFF` and enables **OBJ, STL, and PLY** only. FBX, glTF 2.0, Collada, and other Assimp importers are available from upstream but require changing Assimp CMake flags or using a different Assimp build; see `AssimpLoader` / `AssimpLoaderOptions` in `assimp_loader.h`.
+**Supported formats** - The **default vendored Assimp** build in vneio sets `ASSIMP_BUILD_ALL_IMPORTERS_BY_DEFAULT=OFF` and enables **OBJ, STL, and PLY** only. FBX, glTF 2.0, Collada, and other Assimp importers are available from upstream but require changing Assimp CMake flags or using a different Assimp build; see `AssimpLoader` / `MeshLoadOptions` in `assimp_loader.h`.
 
 #### `MeshExporter`
 
-OBJ export is included. Call `exportMesh(Mesh, path)` -> `Status`.
+OBJ export is included. Call `exportObj(path, mesh, options)` -> `Status` (`mesh_exporter.h`; `ObjExportOptions` controls normals, texture coordinates, V flip and the `.mtl` file).
 
 ### Image component (`vne::image` / `vne::Image`)
 
 #### `Image`
 
-Self-contained 2D image class. Loads on construction (`Image img("texture.png")`) or via `loadFromFile`. Provides `getData()`, `getWidth()`, `getHeight()`, `getChannels()`, `resize(w, h)`, `flipVertically()`, `convertChannels(n)` (gray / gray+alpha / RGB / RGBA), `saveToFile(path)`, and `isEmpty()`. `loadFromFile(path, flip, desired_channels)` can convert while decoding. An `Image` moves instead of copying and is not thread-safe for mutation (loading into separate objects from several threads is fine).
+A 2D 8-bit image: `getData()`, `getWidth()`, `getHeight()`, `getChannels()`, `isEmpty()`, and in-place `resize(w, h)`, `flipVertically()` and `convertChannels(n)` (gray / gray+alpha / RGB / RGBA). Files are read and written by free functions in `image/image.h`:
+
+- `loadImage(path, ImageLoadOptions)` -> `Result<Image>`. `ImageLoadOptions{flip_vertically = false, desired_channels = 0}` (0 keeps the file's channel count). Failures come back in `status`: `eFileNotFound`, `eParseError`, `eInvalidArgument`, `eOutOfMemory`.
+- `loadImageRgba8(path, flip_vertically = false)` -> `Result<Image>`: four 8-bit channels, top row first, ready for a GPU upload.
+- `saveImage(path, image, ImageFormat)` -> `Status` (`ePng`, `eJpg`, `eBmp`, `eTga`; `imageFormatFromName("png")` maps a name). An empty image or a value outside the enum is `eInvalidArgument`; a write error is `eFileWriteFailed`.
+
+Loading into separate images from several threads is safe; one `Image` must not be changed from two threads at once.
 
 #### `StbImageLoader`
 
@@ -170,7 +176,7 @@ Both implement `IVolumeLoader`. `NrrdLoader` uses the Teem NrrdIO library and su
 
 #### `VolumeExporter`
 
-Exporters for NRRD (`VolumeExporterNrrd`) and MHD (`VolumeExporterMhd`) are included. Call `exportVolume(Volume, path)` -> `Status`.
+NRRD and MetaImage exporters are included (`volume_exporter.h`). Call `exportNrrd(path, volume, options)` or `exportMhd(path, volume, options)` -> `Status`; `NrrdExportOptions` / `MhdExportOptions` choose detached or inline data.
 
 ### DICOM component (`vne::dicom`)
 
@@ -180,7 +186,7 @@ Contains a reconstructed `Volume` plus DICOM metadata: `series_uid`, `study_uid`
 
 #### Volume loaders and helpers
 
-Besides `NrrdLoader` and `MhdLoader`, `VolumeLoader` (in `volume_loader_dispatch.h`) picks the right loader from the path: NRRD, MetaImage, `.tar` / `.tar.gz` slice stacks (`TarSliceVolumeLoader`) and gzip-compressed flat binaries (`GzipFlatVolumeLoader`). Every volume loader checks the header before it allocates: overflow-safe size products with a 4 GiB cap, sidecar files must stay beside the header, and decompression is bounded. `volume_utils.h` adds `computeValueRange`, `windowToUint8` / `autoWindowToUint8`, `resolveVolumeArchiveVariant` and the `volume_presets` layouts (Stanford CThead and MRbrain, BrainWeb T1).
+Besides `NrrdLoader` and `MhdLoader`, `VolumeFileLoader` (in `volume_file_loader.h`) picks the right loader from the path: NRRD, MetaImage, `.tar` / `.tar.gz` slice stacks (`TarSliceVolumeLoader`) and gzip-compressed flat binaries (`GzipFlatVolumeLoader`). Every volume loader checks the header before it allocates: overflow-safe size products with a 4 GiB cap, sidecar files must stay beside the header, and decompression is bounded. `volume_utils.h` adds `computeValueRange`, `windowToUint8` / `autoWindowToUint8`, `resolveVolumeArchiveVariant` and the `volume_presets` layouts (Stanford CThead and MRbrain, BrainWeb T1).
 
 #### Mesh helpers
 
@@ -191,7 +197,7 @@ Besides `NrrdLoader` and `MhdLoader`, `VolumeLoader` (in `volume_loader_dispatch
 `FontAtlas` holds a glyph atlas (type, distance range, pixels with the top row first, `FontMetrics`, glyphs sorted by codepoint, kerning). Two ways to get one:
 
 - `loadMsdfAtlas(json, png)` reads the JSON and PNG written by msdf-atlas-gen. The JSON is parsed with RapidJSON under size and depth limits; the PNG size must match the JSON, bounds must lie inside the atlas, numbers must be finite, and `yOrigin: bottom` atlases are normalised to a top-left origin. `findMsdfAtlas(dir, basename)` locates the pair.
-- `bakeSdfAtlas(ttf, options)` / `loadTtfSdfAtlas(path, options)` rasterise a TrueType font into a single-channel SDF atlas with stb_truetype (shelf packing, printable ASCII at 44 px per em by default; `SdfBakeOptions` changes the ranges, size and padding). **Trusted fonts only**: stb_truetype does not range-check a font's internal offsets, so the wrapper validates the table directory but cannot make a hostile font safe.
+- `generateSdfAtlas(ttf, options)` / `generateSdfAtlasFromFile(path, options)` rasterise a TrueType font into a single-channel SDF atlas with stb_truetype (shelf packing, printable ASCII at 44 px per em by default; `SdfAtlasOptions` changes the ranges, size and padding). **Trusted fonts only**: stb_truetype does not range-check a font's internal offsets, so the wrapper validates the table directory but cannot make a hostile font safe.
 
 Offline MSDF generation and text layout are not part of vneio.
 
@@ -228,7 +234,9 @@ auto volume = io.loadVolume(LoadRequest{AssetType::eVolume, "ct.nrrd"});
 | `dicom/dicom_series.h` | `DicomSeries` struct. |
 | `image/volume_utils.h` | `computeValueRange`, `windowToUint8`, `resolveVolumeArchiveVariant`, `volume_presets` (Stanford CThead / MRbrain, BrainWeb). |
 | `mesh/mesh_utils.h` | `smoothNormals`, `filterByMaterial` / `extractMaterial` / `excludeMaterials`, `recomputeBounds`. |
-| `font/font_atlas.h` | Font atlas data model, msdf-atlas-gen loader, TTF SDF baker. |
+| `font/font_atlas.h` | Font atlas data model (`FontAtlas`, `FontGlyph`, `FontMetrics`, `KerningPair`). |
+| `font/msdf_atlas_loader.h` | msdf-atlas-gen JSON + PNG loader (`loadMsdfAtlas`, `parseMsdfAtlasJson`, `findMsdfAtlas`). |
+| `font/sdf_atlas_generator.h` | TTF SDF atlas generator (`generateSdfAtlas`, `generateSdfAtlasFromFile`, `SdfAtlasOptions`). |
 | `video/video_source.h` | Video file and camera source producing RGBA frames. |
 | `version.h` | Generated: `VNEIO_VERSION_STRING`, `kVersionMajor/Minor/Patch`. |
 
@@ -253,7 +261,7 @@ if (!result.ok()) {
 With custom options:
 
 ```cpp
-vne::io::mesh::AssimpLoaderOptions opts;
+vne::io::mesh::MeshLoadOptions opts;
 opts.generate_barycentrics = true;
 opts.normalize_to_unit_sphere = true;
 io.registerMeshLoader(std::make_unique<vne::io::mesh::AssimpLoader>(opts));
@@ -264,11 +272,15 @@ io.registerMeshLoader(std::make_unique<vne::io::mesh::AssimpLoader>(opts));
 ```cpp
 #include <vertexnova/io/image/image.h>
 
-vne::io::image::Image img("texture.png");
-if (!img.isEmpty()) {
-    int w = img.getWidth(), h = img.getHeight();
-    const uint8_t* data = img.getData(); // ready for GPU upload
+const auto loaded = vne::io::image::loadImageRgba8("texture.png");
+if (!loaded.ok()) {
+    fprintf(stderr, "%s\n", loaded.status.toString().c_str());
+    return;
 }
+const vne::io::image::Image& img = loaded.value;
+const uint8_t* data = img.getData();  // width * height * 4 bytes, top row first
+
+const vne::io::Status saved = vne::io::image::saveImage("copy.png", img, vne::io::image::ImageFormat::ePng);
 ```
 
 ### Volume
@@ -300,7 +312,7 @@ vneio is intentionally **independent of vnescene, vnemath, and vneevents** - it 
 |--------|---------|-------------|
 | `VNEIO_BUILD_MESH` | ON | Build mesh component (requires Assimp). |
 | `VNEIO_BUILD_IMAGE` | ON | Build image + volume component (stb_image and NrrdIO are vendored under `deps/external`; zlib is used when found). |
-| `VNEIO_BUILD_FONT` | ON | Build the font component (msdf-atlas-gen loader, TTF SDF baker); needs the image component. |
+| `VNEIO_BUILD_FONT` | ON | Build the font component (msdf-atlas-gen loader, TTF SDF atlas generator); needs the image component. |
 | `VNEIO_BUILD_VIDEO` | OFF | Build the video component. |
 | `VNEIO_VIDEO_BACKEND` | `auto` | `auto`, `ffmpeg`, `avfoundation`, `web`, `null`. CMake compiles exactly one backend; set `FFMPEG_ROOT` to pick an FFmpeg install. |
 | `VNEIO_BUILD_USD` | OFF | USD import via Assimp + tinyusdz (network needed at first configure). |
@@ -349,7 +361,7 @@ Third-party code and where it comes from:
 | FFmpeg (video, optional) | System install or `FFMPEG_ROOT`. LGPL (or GPL, depending on how it was built): link it dynamically. |
 | vnelogging, vnecommon | A parent's targets if present; else `deps/internal`. |
 
-**Backends are chosen by CMake, not by `#if`.** Optional behaviour is a different `.cpp` file, for example `compression_zlib.cpp` / `compression_none.cpp`, one `video_backend_<name>.cpp`, and one `ffmpeg_camera_<platform>.cpp`. The only header with preprocessor conditionals is `export.h`; `scripts/ci/check_sources.sh` enforces this (plus file banners and plain-ASCII text) in CI.
+**Backends are chosen by CMake, not by `#if`.** Optional behaviour is a different `.cpp` file, for example `compression_zlib.cpp` / `compression_none.cpp`, one video backend file (`ffmpeg_video_source.cpp`, `avfoundation_video_source.mm`, `web_video_source.cpp` or `null_video_backend.cpp`), and one `ffmpeg_camera_<platform>.cpp`. The only header with preprocessor conditionals is `export.h`; `scripts/ci/check_sources.sh` enforces this (plus file banners and plain-ASCII text) in CI.
 
 ## API documentation (Doxygen)
 

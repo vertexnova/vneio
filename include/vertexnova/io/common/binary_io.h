@@ -45,20 +45,20 @@ inline constexpr std::size_t kDefaultMaxHeaderBytes = 1U << 20U;
         std::error_code ec;
         const bool does_exist = std::filesystem::exists(path, ec);
         if (!does_exist && !ec) {
-            return Status::make(ErrorCode::eFileNotFound, "File not found", path, "BinaryIO");
+            return Status::create(ErrorCode::eFileNotFound, "File not found", path, "BinaryIO");
         }
-        return Status::make(ErrorCode::eFileOpenFailed, "Cannot open file", path, "BinaryIO");
+        return Status::create(ErrorCode::eFileOpenFailed, "Cannot open file", path, "BinaryIO");
     }
     f.seekg(0, std::ios::end);
     const std::streamoff size = f.tellg();
     if (size < 0) {
-        return Status::make(ErrorCode::eFileReadFailed, "Failed to determine file size", path, "BinaryIO");
+        return Status::create(ErrorCode::eFileReadFailed, "Failed to determine file size", path, "BinaryIO");
     }
     // On 32-bit targets (wasm32) both size_t and std::streamsize are narrower than std::streamoff: refuse files
     // that do not fit instead of silently truncating the size.
     if (static_cast<unsigned long long>(size) > static_cast<unsigned long long>(std::numeric_limits<size_t>::max())
         || size > std::numeric_limits<std::streamsize>::max()) {
-        return Status::make(ErrorCode::eDataCorrupt, "File too large for this platform", path, "BinaryIO");
+        return Status::create(ErrorCode::eDataCorrupt, "File too large for this platform", path, "BinaryIO");
     }
     const auto byte_count = static_cast<std::streamsize>(size);
     f.seekg(0, std::ios::beg);
@@ -69,13 +69,13 @@ inline constexpr std::size_t kDefaultMaxHeaderBytes = 1U << 20U;
         if (n != byte_count) {
             out.clear();
             if (f.bad()) {
-                return Status::make(ErrorCode::eFileReadFailed, "Failed to read file", path, "BinaryIO");
+                return Status::create(ErrorCode::eFileReadFailed, "Failed to read file", path, "BinaryIO");
             }
-            return Status::make(ErrorCode::eDataTruncated,
-                                "Short read (" + std::to_string(static_cast<unsigned long long>(n)) + " of "
-                                    + std::to_string(static_cast<unsigned long long>(size)) + " bytes)",
-                                path,
-                                "BinaryIO");
+            return Status::create(ErrorCode::eDataTruncated,
+                                  "Short read (" + std::to_string(static_cast<unsigned long long>(n)) + " of "
+                                      + std::to_string(static_cast<unsigned long long>(size)) + " bytes)",
+                                  path,
+                                  "BinaryIO");
         }
     }
     return Status::okStatus();
@@ -90,16 +90,16 @@ inline constexpr std::size_t kDefaultMaxHeaderBytes = 1U << 20U;
  */
 [[nodiscard]] inline Status writeFile(const std::string& path, const void* data, size_t size) {
     if (size > 0 && data == nullptr) {
-        return Status::make(ErrorCode::eInvalidArgument, "writeFile: data is null", path, "BinaryIO");
+        return Status::create(ErrorCode::eInvalidArgument, "writeFile: data is null", path, "BinaryIO");
     }
     std::ofstream f(path, std::ios::binary);
     if (!f) {
-        return Status::make(ErrorCode::eFileOpenFailed, "Cannot open file for writing", path, "BinaryIO");
+        return Status::create(ErrorCode::eFileOpenFailed, "Cannot open file for writing", path, "BinaryIO");
     }
     if (size > 0) {
         f.write(reinterpret_cast<const char*>(data), static_cast<std::streamsize>(size));
         if (!f) {
-            return Status::make(ErrorCode::eFileWriteFailed, "Failed to write file", path, "BinaryIO");
+            return Status::create(ErrorCode::eFileWriteFailed, "Failed to write file", path, "BinaryIO");
         }
     }
     return Status::okStatus();
@@ -121,7 +121,7 @@ inline constexpr std::size_t kDefaultMaxHeaderBytes = 1U << 20U;
     header_text.clear();
     data_offset = 0;
     if (!f) {
-        return Status::make(ErrorCode::eFileReadFailed, "readHeaderUntilBlankLine: invalid stream", {}, "BinaryIO");
+        return Status::create(ErrorCode::eFileReadFailed, "readHeaderUntilBlankLine: invalid stream", {}, "BinaryIO");
     }
     std::string line;
     while (std::getline(f, line)) {
@@ -138,7 +138,7 @@ inline constexpr std::size_t kDefaultMaxHeaderBytes = 1U << 20U;
             return Status::okStatus();
         }
     }
-    return Status::make(ErrorCode::eDataTruncated, "Header not terminated with blank line", {}, "BinaryIO");
+    return Status::create(ErrorCode::eDataTruncated, "Header not terminated with blank line", {}, "BinaryIO");
 }
 
 /**
@@ -164,7 +164,7 @@ inline constexpr std::size_t kDefaultMaxHeaderBytes = 1U << 20U;
     header_text.clear();
     data_offset = 0;
     if (!f) {
-        return Status::make(ErrorCode::eFileReadFailed, "readHeaderThroughKey: invalid stream", {}, "BinaryIO");
+        return Status::create(ErrorCode::eFileReadFailed, "readHeaderThroughKey: invalid stream", {}, "BinaryIO");
     }
     auto lower = [](std::string v) {
         for (char& c : v) {
@@ -196,7 +196,7 @@ inline constexpr std::size_t kDefaultMaxHeaderBytes = 1U << 20U;
             }
             line.push_back(c);
             if (static_cast<std::size_t>(consumed) > max_header_bytes) {
-                return Status::make(ErrorCode::eDataCorrupt, "Header exceeds size limit", {}, "BinaryIO");
+                return Status::create(ErrorCode::eDataCorrupt, "Header exceeds size limit", {}, "BinaryIO");
             }
         }
         if (!got_newline) {
@@ -217,7 +217,10 @@ inline constexpr std::size_t kDefaultMaxHeaderBytes = 1U << 20U;
             return Status::okStatus();
         }
     }
-    return Status::make(ErrorCode::eDataTruncated, "Header not terminated (no " + stop_key + " line)", {}, "BinaryIO");
+    return Status::create(ErrorCode::eDataTruncated,
+                          "Header not terminated (no " + stop_key + " line)",
+                          {},
+                          "BinaryIO");
 }
 
 /**

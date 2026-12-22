@@ -23,8 +23,15 @@
 #include <iomanip>
 #include <sstream>
 #include <filesystem>
+#include <initializer_list>
+#include <string>
+#include <system_error>
+#include <utility>
 
 namespace {
+
+using vne::io::mesh::Mesh;
+using vne::io::mesh::ObjExportOptions;
 
 std::string dirname(const std::string& p) {
     std::filesystem::path pp(p);
@@ -36,39 +43,54 @@ std::string stem(const std::string& p) {
     return pp.stem().string();
 }
 
-void setError(std::string* out_error, const std::string& msg) {
-    if (out_error) {
-        *out_error = msg;
-    }
+constexpr const char* kSubsystem = "ObjExporter";
+
+/** Input the caller got wrong: nothing is written. */
+vne::io::Status invalidInput(const std::string& obj_path, const char* message) {
+    return vne::io::Status::create(vne::io::ErrorCode::eInvalidArgument, message, obj_path, kSubsystem);
 }
 
-}  // namespace
+/** The mesh was fine but the file system refused it. */
+vne::io::Status writeFailed(const std::string& obj_path, const char* message) {
+    return vne::io::Status::create(vne::io::ErrorCode::eFileWriteFailed, message, obj_path, kSubsystem);
+}
 
-namespace vne::io::mesh {
+/**
+ * A write failure after output files were created: removes @p created (export is all or nothing) and names any
+ * file that could not be removed in the message, so a leftover partial file is never silent.
+ */
+vne::io::Status writeFailedAndRemove(const std::string& obj_path,
+                                     std::string message,
+                                     std::initializer_list<std::string> created) {
+    for (const std::string& file : created) {
+        std::error_code ec;
+        std::filesystem::remove(file, ec);
+        if (ec) {
+            message += "; could not remove the partial file '" + file + "': " + ec.message();
+        }
+    }
+    return vne::io::Status::create(vne::io::ErrorCode::eFileWriteFailed, std::move(message), obj_path, kSubsystem);
+}
 
-bool exportObj(const std::string& obj_path, const Mesh& mesh, const ObjExportOptions& opts, std::string* out_error) {
+vne::io::Status exportObjImpl(const std::string& obj_path, const Mesh& mesh, const ObjExportOptions& opts) {
     if (mesh.vertices.empty() || mesh.indices.empty()) {
-        setError(out_error, "ExportObj: mesh is empty");
-        return false;
+        return invalidInput(obj_path, "ExportObj: mesh is empty");
     }
     // Validate before opening the file, so a bad mesh never leaves a half-written OBJ behind.
     for (const auto& part : mesh.parts) {
         if (static_cast<std::uint64_t>(part.first_index) + part.index_count > mesh.indices.size()) {
-            setError(out_error, "ExportObj: submesh index range exceeds the index buffer");
-            return false;
+            return invalidInput(obj_path, "ExportObj: submesh index range exceeds the index buffer");
         }
     }
     for (const uint32_t index : mesh.indices) {
         if (index >= mesh.vertices.size()) {
-            setError(out_error, "ExportObj: index refers past the vertex buffer");
-            return false;
+            return invalidInput(obj_path, "ExportObj: index refers past the vertex buffer");
         }
     }
 
     std::ofstream f(obj_path, std::ios::out | std::ios::trunc);
     if (!f) {
-        setError(out_error, "ExportObj: cannot open output file");
-        return false;
+        return writeFailed(obj_path, "ExportObj: cannot open output file");
     }
     f.imbue(std::locale::classic());  // "." decimal point whatever the global locale
     f << std::setprecision(std::numeric_limits<float>::max_digits10);
@@ -149,9 +171,10 @@ bool exportObj(const std::string& obj_path, const Mesh& mesh, const ObjExportOpt
         }
     }
 
-    if (!f) {
-        setError(out_error, "ExportObj: failed while writing");
-        return false;
+    // Closing flushes; a full disk often only shows up here.
+    f.close();
+    if (f.fail()) {
+        return writeFailedAndRemove(obj_path, "ExportObj: failed while writing", {obj_path});
     }
 
     // MTL file
@@ -159,8 +182,8 @@ bool exportObj(const std::string& obj_path, const Mesh& mesh, const ObjExportOpt
         const std::string mtl_path = (dirname(obj_path).empty() ? mtl_name : (dirname(obj_path) + "/" + mtl_name));
         std::ofstream m(mtl_path, std::ios::out | std::ios::trunc);
         if (!m) {
-            setError(out_error, "ExportObj: cannot open MTL output file");
-            return false;
+            // The MTL was never created (something else may sit at that path), so only the OBJ is removed.
+            return writeFailedAndRemove(obj_path, "ExportObj: cannot open MTL output file", {obj_path});
         }
         m << "# Exported by vneio\n";
         for (uint32_t i = 0; i < static_cast<uint32_t>(mesh.materials.size()); ++i) {
@@ -175,13 +198,21 @@ bool exportObj(const std::string& obj_path, const Mesh& mesh, const ObjExportOpt
             }
             m << "\n";
         }
-        if (!m) {
-            setError(out_error, "ExportObj: failed while writing MTL");
-            return false;
+        m.close();
+        if (m.fail()) {
+            return writeFailedAndRemove(obj_path, "ExportObj: failed while writing MTL", {obj_path, mtl_path});
         }
     }
 
-    return true;
+    return vne::io::Status::okStatus();
+}
+
+}  // namespace
+
+namespace vne::io::mesh {
+
+vne::io::Status exportObj(const std::string& obj_path, const Mesh& mesh, const ObjExportOptions& opts) {
+    return exportObjImpl(obj_path, mesh, opts);
 }
 
 }  // namespace vne::io::mesh

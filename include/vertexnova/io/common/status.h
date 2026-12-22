@@ -51,12 +51,12 @@ enum class ErrorCode : int {
     eThirdPartyError = -18,     //!< Error from third-party library.
 };
 
+[[nodiscard]] inline const char* errorCodeName(ErrorCode code) noexcept;
+
 /**
  * @struct Status
  * @brief Result of an operation: error code plus optional message, path, subsystem.
  */
-[[nodiscard]] inline const char* errorCodeName(ErrorCode code) noexcept;
-
 struct VNEIO_API Status {
     ErrorCode code = ErrorCode::eOk;  //!< Error code.
     std::string message;              //!< Human-readable message.
@@ -71,20 +71,39 @@ struct VNEIO_API Status {
     [[nodiscard]] static Status okStatus() { return {}; }
 
     /**
-     * @brief Build a status with the given code, message, and optional path/subsystem.
-     * @param c Error code.
-     * @param msg Message string.
-     * @param p Optional path.
-     * @param sub Optional subsystem name.
-     * @return Constructed Status.
+     * @brief Creates a status with the given code, message, and optional path and subsystem.
+     * @param error_code Error code.
+     * @param error_message What went wrong.
+     * @param file_path Path the error refers to, if any.
+     * @param subsystem_name Component that reports the error, if any.
      */
-    [[nodiscard]] static Status make(ErrorCode c, std::string msg, std::string p = {}, std::string sub = {}) {
-        Status s;
-        s.code = c;
-        s.message = std::move(msg);
-        s.path = std::move(p);
-        s.subsystem = std::move(sub);
-        return s;
+    [[nodiscard]] static Status create(ErrorCode error_code,
+                                       std::string error_message,
+                                       std::string file_path = {},
+                                       std::string subsystem_name = {}) {
+        Status status;
+        status.code = error_code;
+        status.message = std::move(error_message);
+        status.path = std::move(file_path);
+        status.subsystem = std::move(subsystem_name);
+        return status;
+    }
+
+    /**
+     * @brief An eOutOfMemory status that never throws: for use inside a std::bad_alloc handler.
+     *
+     * The code is set first; the message, path and subsystem are added only if there is memory for them.
+     */
+    [[nodiscard]] static Status createOutOfMemory(const std::string& file_path, const char* subsystem_name) noexcept {
+        Status status;
+        status.code = ErrorCode::eOutOfMemory;
+        try {
+            status.message = "out of memory";
+            status.path = file_path;
+            status.subsystem = subsystem_name;
+        } catch (...) {  // NOLINT(bugprone-empty-catch): a code-only status is still a correct report
+        }
+        return status;
     }
 
     /**
@@ -112,14 +131,18 @@ struct Result {
     T value{};        //!< The loaded or computed value.
     Status status{};  //!< Status of the operation.
 
-    /** @brief Successful result holding @p v. */
-    [[nodiscard]] static Result success(T v) {
-        Result r;
-        r.value = std::move(v);
-        return r;
-    }
+    /**
+     * @brief Successful result holding @p v.
+     *
+     * Builds the Result directly from the moved payload, so @p T may be move-only, const-qualified, or have no
+     * default constructor.
+     */
+    [[nodiscard]] static Result success(T v) { return Result{std::move(v), Status{}}; }
 
-    /** @brief Failed result carrying @p s. A success status is turned into eUnknown so failure never reads as ok. */
+    /**
+     * @brief Failed result carrying @p s. A success status is turned into eUnknown so failure never reads as ok.
+     * @note The value is default-constructed, so failure() needs a default-constructible @p T.
+     */
     [[nodiscard]] static Result failure(Status s) {
         Result r;
         if (s.ok()) {

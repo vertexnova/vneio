@@ -108,7 +108,7 @@ option(VNEIO_BUILD_IMAGE "Build image and volume component" ON)
 option(VNEIO_BUILD_VIDEO "Build video component (files and camera); opt-in because it needs a platform backend" OFF)
 set(VNEIO_VIDEO_BACKEND "auto" CACHE STRING "Video backend: auto, ffmpeg, avfoundation, web or null")
 set_property(CACHE VNEIO_VIDEO_BACKEND PROPERTY STRINGS auto ffmpeg avfoundation web null)
-option(VNEIO_BUILD_FONT "Build font component (msdf-atlas-gen loader, TTF SDF baker); needs the image component" ON)
+option(VNEIO_BUILD_FONT "Build font component (msdf-atlas-gen loader, TTF SDF atlas generator); needs the image component" ON)
 option(VNEIO_SKIP_INSTALL "Do not generate install rules for VneIo (and the internal deps it adds)" OFF)
 option(ENABLE_COVERAGE "Top-level VneIo: code coverage (gcov/lcov)" OFF)
 option(ENABLE_ASAN "Top-level VneIo: AddressSanitizer + UndefinedBehaviorSanitizer (Clang/GCC, not Windows)" OFF)
@@ -142,7 +142,19 @@ if(_VNEIO_IS_TOP_LEVEL)
     include(FindCoverage OPTIONAL)
     if(ENABLE_COVERAGE)
         if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
-            add_compile_options(--coverage)
+            # Only vneio's own components are instrumented (see vneio_configure_component): third-party code
+            # (stb, NrrdIO, Assimp) is not reported, and optimised, multi-threaded decoders such as stb_image
+            # produced negative gcov counts that make lcov 2.x fail the capture. Atomic updates keep the counts
+            # of vneio's own code exact while tests decode on several threads.
+            # vnecmake's FindCoverage appends coverage flags to the global CMAKE_CXX_FLAGS, which instruments every
+            # dependency too (and its -O0 loses to the build type's -O2/-O3). Take them back out of this directory
+            # scope; vneio's components get their own flags, with -O0 placed after the build type's level.
+            foreach(_vneio_cov_flag IN ITEMS --coverage -O0 -fprofile-arcs -ftest-coverage)
+                string(REPLACE " ${_vneio_cov_flag}" "" CMAKE_CXX_FLAGS " ${CMAKE_CXX_FLAGS}")
+                string(STRIP "${CMAKE_CXX_FLAGS}" CMAKE_CXX_FLAGS)
+            endforeach()
+            string(REPLACE "--coverage" "" CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS}")
+            set(VNEIO_COVERAGE_COMPILE_OPTIONS --coverage -O0 -fprofile-update=atomic)
             add_link_options(--coverage)
         endif()
         set(VNEIO_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
@@ -256,6 +268,9 @@ function(vneio_configure_component target_name export_name)
     )
     # Copy the warning flags instead of linking VneIoWarnings, so nothing about them reaches the export.
     target_compile_options(${target_name} PRIVATE $<TARGET_PROPERTY:VneIoWarnings,INTERFACE_COMPILE_OPTIONS>)
+    if(VNEIO_COVERAGE_COMPILE_OPTIONS)
+        target_compile_options(${target_name} PRIVATE ${VNEIO_COVERAGE_COMPILE_OPTIONS})
+    endif()
     target_link_libraries(${target_name} PRIVATE vne::logging)
     set_target_properties(${target_name} PROPERTIES EXPORT_NAME ${export_name})
     if(_VNEIO_LIB_KIND STREQUAL "SHARED")
@@ -504,6 +519,7 @@ endfunction()
 if(VNEIO_BUILD_MESH AND VNEIO_ASSIMP_TARGET)
     add_library(vneio_mesh ${_VNEIO_LIB_KIND}
         src/vertexnova/io/mesh/assimp_loader.cpp
+        src/vertexnova/io/mesh/assimp_reader.cpp
         src/vertexnova/io/mesh/mesh_exporter_obj.cpp
         src/vertexnova/io/mesh/mesh_utils.cpp
     )
@@ -519,12 +535,17 @@ if(VNEIO_BUILD_IMAGE)
     set(_vneio_image_sources
         src/vertexnova/io/image/image.cpp
         src/vertexnova/io/volume/nrrd_loader.cpp
+        src/vertexnova/io/volume/nrrd_reader.cpp
         src/vertexnova/io/volume/mhd_loader.cpp
+        src/vertexnova/io/volume/mhd_reader.cpp
         src/vertexnova/io/image/stb_image_loader.cpp
         src/vertexnova/io/volume/tar_slice_volume_loader.cpp
+        src/vertexnova/io/volume/tar_slice_volume_reader.cpp
         src/vertexnova/io/volume/gzip_flat_volume_loader.cpp
+        src/vertexnova/io/volume/gzip_flat_volume_reader.cpp
         src/vertexnova/io/volume/volume_format.cpp
-        src/vertexnova/io/volume/volume_loader_dispatch.cpp
+        src/vertexnova/io/volume/volume_dispatcher.cpp
+        src/vertexnova/io/volume/volume_file_loader.cpp
         src/vertexnova/io/volume/volume_utils.cpp
         src/vertexnova/io/volume/volume_exporter_nrrd.cpp
         src/vertexnova/io/volume/volume_exporter_mhd.cpp
@@ -565,7 +586,8 @@ endif()
 if(VNEIO_BUILD_FONT AND TARGET vneio_image)
     add_library(vneio_font ${_VNEIO_LIB_KIND}
         src/vertexnova/io/font/font_atlas.cpp
-        src/vertexnova/io/font/ttf_sdf_baker.cpp
+        src/vertexnova/io/font/msdf_atlas_loader.cpp
+        src/vertexnova/io/font/sdf_atlas_generator.cpp
     )
     vneio_configure_component(vneio_font io::font)
     target_link_libraries(vneio_font PUBLIC vneio_image)
@@ -618,12 +640,16 @@ if(VNEIO_BUILD_VIDEO)
     message(STATUS "VneIo video: backend ${_vneio_video_backend}")
     set(VNEIO_VIDEO_BACKEND_SELECTED "${_vneio_video_backend}" CACHE INTERNAL "Video backend compiled into vneio_video")
 
-    set(_vneio_video_sources src/vertexnova/io/video/video_source.cpp)
+    # null_video_source.cpp is always built; exactly one backend file defines createVideoSource().
+    set(_vneio_video_backend_file_ffmpeg ffmpeg_video_source.cpp)
+    set(_vneio_video_backend_file_avfoundation avfoundation_video_source.mm)
+    set(_vneio_video_backend_file_web web_video_source.cpp)
+    set(_vneio_video_backend_file_null null_video_backend.cpp)
+    set(_vneio_video_sources
+        src/vertexnova/io/video/null_video_source.cpp
+        src/vertexnova/io/video/${_vneio_video_backend_file_${_vneio_video_backend}})
     if(_vneio_video_backend STREQUAL "avfoundation")
         enable_language(OBJCXX)
-        list(APPEND _vneio_video_sources src/vertexnova/io/video/video_backend_avfoundation.mm)
-    else()
-        list(APPEND _vneio_video_sources src/vertexnova/io/video/video_backend_${_vneio_video_backend}.cpp)
     endif()
     if(_vneio_video_backend STREQUAL "ffmpeg")
         # Camera support: the libavdevice input depends on the platform; without libavdevice there is none.
@@ -663,7 +689,7 @@ if(VNEIO_BUILD_VIDEO)
     elseif(_vneio_video_backend STREQUAL "avfoundation")
         target_link_libraries(vneio_video PRIVATE "-framework AVFoundation" "-framework CoreMedia"
                               "-framework CoreVideo" "-framework Foundation")
-        set_source_files_properties(src/vertexnova/io/video/video_backend_avfoundation.mm PROPERTIES
+        set_source_files_properties(src/vertexnova/io/video/avfoundation_video_source.mm PROPERTIES
             COMPILE_OPTIONS "-fobjc-arc")
     endif()
     add_library(vne::io::video ALIAS vneio_video)

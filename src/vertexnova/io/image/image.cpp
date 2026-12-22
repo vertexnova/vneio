@@ -14,8 +14,13 @@
  */
 
 #include "vertexnova/io/image/image.h"
+#include "vertexnova/io/common/paths.h"
 
 #include <algorithm>
+#include <string_view>
+#include <optional>
+#include <new>
+#include <filesystem>
 #include <climits>
 #include <cstring>
 #include <memory>
@@ -27,17 +32,21 @@
 
 namespace {
 
+using vne::io::image::Image;
+
 constexpr int kDefaultJpegQuality = 90;
+
+constexpr const char* kSubsystem = "ImageLoader";
+
+[[nodiscard]] vne::io::Result<Image> failLoad(vne::io::ErrorCode code, std::string message, const std::string& path) {
+    return vne::io::Result<Image>::failure(vne::io::Status::create(code, std::move(message), path, kSubsystem));
+}
 
 }  // namespace
 
 namespace vne::io::image {
 
 Image::Image() = default;
-
-Image::Image(const std::string& file_path) {
-    (void)loadFromFile(file_path);
-}
 
 Image::Image(const uint8_t* data, int width, int height, int channels) {
     // Leave the image empty unless the description is usable, so getWidth() never disagrees with getData().
@@ -49,34 +58,6 @@ Image::Image(const uint8_t* data, int width, int height, int channels) {
     width_ = width;
     height_ = height;
     channels_ = channels;
-}
-
-bool Image::loadFromFile(const std::string& file_path, bool flip_vertically, int desired_channels) {
-    clear();
-    if (desired_channels < 0 || desired_channels > 4) {
-        return false;
-    }
-
-    int width = 0;
-    int height = 0;
-    int channels = 0;
-    // The decoder's buffer is released on every path, including an allocation failure while copying it below.
-    const std::unique_ptr<uint8_t, void (*)(uint8_t*)> data(
-        image_utils::loadImage(file_path, &width, &height, &channels, desired_channels, flip_vertically),
-        &image_utils::freeImage);
-    if (!data) {
-        return false;
-    }
-    if (desired_channels != 0) {
-        channels = desired_channels;  // stb reports the file's count, but the buffer holds the requested one
-    }
-
-    const size_t data_size = static_cast<size_t>(width) * static_cast<size_t>(height) * static_cast<size_t>(channels);
-    data_.assign(data.get(), data.get() + data_size);  // may throw: the size fields stay zero until it succeeds
-    width_ = width;
-    height_ = height;
-    channels_ = channels;
-    return true;
 }
 
 bool Image::convertChannels(int new_channels) {
@@ -130,14 +111,6 @@ bool Image::convertChannels(int new_channels) {
     data_ = std::move(out);
     channels_ = new_channels;
     return true;
-}
-
-bool Image::saveToFile(const std::string& file_path, const std::string& format) {
-    if (isEmpty()) {
-        return false;
-    }
-
-    return image_utils::saveImage(file_path, data_.data(), width_, height_, channels_, format);
 }
 
 const uint8_t* Image::getData() const noexcept {
@@ -226,52 +199,111 @@ bool Image::isEmpty() const noexcept {
     return data_.empty() || width_ <= 0 || height_ <= 0 || channels_ <= 0;
 }
 
-void Image::clear() {
-    data_.clear();
-    width_ = 0;
-    height_ = 0;
-    channels_ = 0;
-}
-
-namespace image_utils {
-
-uint8_t* loadImage(
-    const std::string& file_path, int* width, int* height, int* channels, int desired_channels, bool flip_vertically) {
-    // The flip flag is thread-local, so concurrent loads with different flags never interfere.
-    stbi_set_flip_vertically_on_load_thread(flip_vertically ? 1 : 0);
-    return stbi_load(file_path.c_str(), width, height, channels, desired_channels);
-}
-
-void freeImage(uint8_t* data) {
-    if (data) {
-        stbi_image_free(data);
+vne::io::Result<Image> loadImage(const std::string& path, const ImageLoadOptions& options) {
+    try {
+        if (options.desired_channels < 0 || options.desired_channels > 4) {
+            return failLoad(vne::io::ErrorCode::eInvalidArgument, "desired_channels must be 0 to 4", path);
+        }
+        std::error_code ec;
+        if (!std::filesystem::is_regular_file(path, ec)) {
+            return failLoad(vne::io::ErrorCode::eFileNotFound, "file not found", path);
+        }
+        int width = 0;
+        int height = 0;
+        int channels = 0;
+        // The flip flag is thread-local, so concurrent loads with different flags never interfere.
+        stbi_set_flip_vertically_on_load_thread(options.flip_vertically ? 1 : 0);
+        // The decoder's buffer is released on every path, including an allocation failure while copying it below.
+        const std::unique_ptr<stbi_uc, void (*)(void*)> data(
+            stbi_load(path.c_str(), &width, &height, &channels, options.desired_channels),
+            &stbi_image_free);
+        if (!data) {
+            return failLoad(vne::io::ErrorCode::eParseError, "cannot decode the file as an image", path);
+        }
+        if (options.desired_channels != 0) {
+            channels =
+                options.desired_channels;  // stb reports the file's count, but the buffer holds the requested one
+        }
+        Image image(data.get(), width, height, channels);
+        if (image.isEmpty()) {
+            return failLoad(vne::io::ErrorCode::eInvalidDimensions, "decoded image has unusable dimensions", path);
+        }
+        return vne::io::Result<Image>::success(std::move(image));
+    } catch (const std::bad_alloc&) {
+        return vne::io::Result<Image>::failure(vne::io::Status::createOutOfMemory(path, kSubsystem));
     }
 }
 
-bool saveImage(
-    const std::string& file_path, const uint8_t* data, int width, int height, int channels, const std::string& format) {
-    if (!data || width <= 0 || height <= 0 || channels < 1 || channels > 4 || width > INT_MAX / channels) {
-        return false;
-    }
-
-    int result = 0;
-    const int stride = width * channels;  // cannot overflow: checked above
-
-    if (format == "png") {
-        result = stbi_write_png(file_path.c_str(), width, height, channels, data, stride);
-    } else if (format == "jpg" || format == "jpeg") {
-        result = stbi_write_jpg(file_path.c_str(), width, height, channels, data, kDefaultJpegQuality);
-    } else if (format == "bmp") {
-        result = stbi_write_bmp(file_path.c_str(), width, height, channels, data);
-    } else if (format == "tga") {
-        result = stbi_write_tga(file_path.c_str(), width, height, channels, data);
-    } else {
-        return false;  // unknown format: do not silently write something else
-    }
-
-    return result != 0;
+vne::io::Result<Image> loadImageRgba8(const std::string& path, bool flip_vertically) {
+    return loadImage(path, ImageLoadOptions{flip_vertically, 4});
 }
 
-}  // namespace image_utils
+vne::io::Status saveImage(const std::string& path, const Image& image, ImageFormat format) {
+    constexpr const char* kSaver = "ImageWriter";
+    if (image.isEmpty()) {
+        return vne::io::Status::create(vne::io::ErrorCode::eInvalidArgument,
+                                       "cannot save an empty image",
+                                       path,
+                                       kSaver);
+    }
+    const int width = image.getWidth();
+    const int channels = image.getChannels();
+    if (channels < 1 || channels > 4 || width > INT_MAX / channels) {
+        return vne::io::Status::create(vne::io::ErrorCode::eInvalidDimensions,
+                                       "image is too wide to write",
+                                       path,
+                                       kSaver);
+    }
+    if (format != ImageFormat::ePng && format != ImageFormat::eJpg && format != ImageFormat::eBmp
+        && format != ImageFormat::eTga) {
+        return vne::io::Status::create(vne::io::ErrorCode::eInvalidArgument, "unknown image format", path, kSaver);
+    }
+    const int height = image.getHeight();
+    const uint8_t* data = image.getData();
+    int written = 0;
+    switch (format) {
+        case ImageFormat::ePng:
+            written = stbi_write_png(path.c_str(), width, height, channels, data, width * channels);
+            break;
+        case ImageFormat::eJpg:
+            written = stbi_write_jpg(path.c_str(), width, height, channels, data, kDefaultJpegQuality);
+            break;
+        case ImageFormat::eBmp:
+            written = stbi_write_bmp(path.c_str(), width, height, channels, data);
+            break;
+        case ImageFormat::eTga:
+            written = stbi_write_tga(path.c_str(), width, height, channels, data);
+            break;
+    }
+    if (written == 0) {
+        return vne::io::Status::create(vne::io::ErrorCode::eFileWriteFailed,
+                                       "cannot write the image file",
+                                       path,
+                                       kSaver);
+    }
+    return vne::io::Status::okStatus();
+}
+
+std::optional<ImageFormat> imageFormatFromName(std::string_view name) {
+    const std::string lower = vne::io::toLower(std::string(name));
+    if (lower == "png") {
+        return ImageFormat::ePng;
+    }
+    if (lower == "jpg" || lower == "jpeg") {
+        return ImageFormat::eJpg;
+    }
+    if (lower == "bmp") {
+        return ImageFormat::eBmp;
+    }
+    if (lower == "tga") {
+        return ImageFormat::eTga;
+    }
+    return std::nullopt;
+}
+
+bool isSupportedImagePath(const std::string& path) {
+    const std::string ext = vne::io::extensionLower(path);
+    return ext == ".png" || ext == ".jpg" || ext == ".jpeg" || ext == ".bmp" || ext == ".tga" || ext == ".hdr";
+}
 
 }  // namespace vne::io::image
