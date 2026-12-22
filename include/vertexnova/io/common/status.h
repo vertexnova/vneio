@@ -51,12 +51,12 @@ enum class ErrorCode : int {
     eThirdPartyError = -18,     //!< Error from third-party library.
 };
 
+[[nodiscard]] inline const char* errorCodeName(ErrorCode code) noexcept;
+
 /**
  * @struct Status
  * @brief Result of an operation: error code plus optional message, path, subsystem.
  */
-[[nodiscard]] inline const char* errorCodeName(ErrorCode code) noexcept;
-
 struct VNEIO_API Status {
     ErrorCode code = ErrorCode::eOk;  //!< Error code.
     std::string message;              //!< Human-readable message.
@@ -112,14 +112,18 @@ struct Result {
     T value{};        //!< The loaded or computed value.
     Status status{};  //!< Status of the operation.
 
-    /** @brief Successful result holding @p v. */
-    [[nodiscard]] static Result success(T v) {
-        Result r;
-        r.value = std::move(v);
-        return r;
-    }
+    /**
+     * @brief Successful result holding @p v.
+     *
+     * Builds the Result directly from the moved payload, so @p T may be move-only, const-qualified, or have no
+     * default constructor.
+     */
+    [[nodiscard]] static Result success(T v) { return Result{std::move(v), Status{}}; }
 
-    /** @brief Failed result carrying @p s. A success status is turned into eUnknown so failure never reads as ok. */
+    /**
+     * @brief Failed result carrying @p s. A success status is turned into eUnknown so failure never reads as ok.
+     * @note The value is default-constructed, so failure() needs a default-constructible @p T.
+     */
     [[nodiscard]] static Result failure(Status s) {
         Result r;
         if (s.ok()) {

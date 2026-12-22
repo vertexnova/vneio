@@ -19,6 +19,7 @@
 
 #include <memory>
 #include <string>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -120,6 +121,41 @@ TEST(Result, ConstAccessors) {
     const auto r = Result<std::string>::success("abc");
     EXPECT_EQ(*r, "abc");
     EXPECT_EQ(r->size(), 3U);
+}
+
+namespace {
+
+/** No default constructor and not assignable: success() must still be able to hold it. */
+struct Pinned {
+    explicit Pinned(int v)
+        : id(v) {}
+    Pinned(Pinned&&) = default;
+    Pinned& operator=(Pinned&&) = delete;
+    const int id;
+};
+
+}  // namespace
+
+TEST(Result, SuccessAcceptsPayloadWithoutDefaultConstructor) {
+    static_assert(!std::is_default_constructible_v<Pinned>);
+    auto r = Result<Pinned>::success(Pinned{42});
+    ASSERT_TRUE(r.ok());
+    EXPECT_EQ(r->id, 42);
+    EXPECT_TRUE(r.status.ok());
+}
+
+TEST(Result, SuccessAcceptsConstPayload) {
+    const auto r = Result<const std::string>::success("const payload");
+    ASSERT_TRUE(r.ok());
+    EXPECT_EQ(*r, "const payload");
+}
+
+TEST(Result, SuccessMovesTheValueIn) {
+    std::vector<int> big(1000, 7);
+    const int* original = big.data();
+    auto r = Result<std::vector<int>>::success(std::move(big));
+    ASSERT_TRUE(r.ok());
+    EXPECT_EQ(r->data(), original);  // moved, not copied
 }
 
 TEST(Result, MoveOnlyPayloadsWork) {
