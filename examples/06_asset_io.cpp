@@ -89,7 +89,8 @@ int main(int argc, char** argv) {
     if (argc > 1) {
         paths.assign(argv + 1, argv + argc);
     } else {
-        paths = {examples::testdataPath("textures/sample.jpg"), examples::testdataPath("meshes/minimal.stl"),
+        paths = {examples::testdataPath("textures/sample.jpg"),
+                 examples::testdataPath("meshes/minimal.stl"),
                  examples::testdataPath("volumes/small3d.nrrd")};
     }
 

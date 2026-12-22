@@ -31,9 +31,21 @@ int main(int argc, char** argv) {
 
     VNE_LOG_INFO << "vneio " << kVersionString;
 
-    std::vector<std::string> paths = {"photo.png", "photo.JPG", "hdr.hdr", "anim.gif", "scan.nrrd", "scan.nhdr",
-                                      "scan.mha", "CThead.tar.gz", "brain.bin-gz", "brain.gz", "model.obj",
-                                      "model.glb", "part.stl", "scene.usd", "notes.txt"};
+    std::vector<std::string> paths = {"photo.png",
+                                      "photo.JPG",
+                                      "hdr.hdr",
+                                      "anim.gif",
+                                      "scan.nrrd",
+                                      "scan.nhdr",
+                                      "scan.mha",
+                                      "CThead.tar.gz",
+                                      "brain.bin-gz",
+                                      "brain.gz",
+                                      "model.obj",
+                                      "model.glb",
+                                      "part.stl",
+                                      "scene.usd",
+                                      "notes.txt"};
     if (argc > 1) {
         paths.assign(argv + 1, argv + argc);
     }

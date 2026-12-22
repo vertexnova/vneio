@@ -29,14 +29,14 @@ using vne::io::ErrorCode;
 using vne::io::Result;
 using vne::io::Status;
 
-TEST(Status, DefaultIsOk) {
+TEST(StatusTest, DefaultIsOk) {
     const Status s;
     EXPECT_TRUE(s.ok());
     EXPECT_TRUE(static_cast<bool>(s));
     EXPECT_EQ(s.toString(), "ok");
 }
 
-TEST(Status, MakeKeepsAllFields) {
+TEST(StatusTest, CreateKeepsAllFields) {
     const Status s = Status::create(ErrorCode::eFileNotFound, "missing", "a/b.png", "ImageLoader");
     EXPECT_FALSE(s.ok());
     EXPECT_EQ(s.code, ErrorCode::eFileNotFound);
@@ -45,17 +45,17 @@ TEST(Status, MakeKeepsAllFields) {
     EXPECT_EQ(s.subsystem, "ImageLoader");
 }
 
-TEST(Status, ToStringNamesSubsystemMessagePathAndCode) {
+TEST(StatusTest, ToStringNamesSubsystemMessagePathAndCode) {
     const Status s = Status::create(ErrorCode::eParseError, "bad header", "vol.nrrd", "NrrdLoader");
     EXPECT_EQ(s.toString(), "[NrrdLoader] bad header (vol.nrrd) [ParseError]");
 }
 
-TEST(Status, ToStringOmitsEmptyParts) {
+TEST(StatusTest, ToStringOmitsEmptyParts) {
     EXPECT_EQ(Status::create(ErrorCode::eUnknown, "boom").toString(), "boom [Unknown]");
     EXPECT_EQ(Status::create(ErrorCode::eDataCorrupt, "").toString(), "failed [DataCorrupt]");
 }
 
-TEST(Status, EveryErrorCodeHasADistinctName) {
+TEST(StatusTest, EveryErrorCodeHasADistinctName) {
     const std::vector<ErrorCode> codes = {
         ErrorCode::eOk,
         ErrorCode::eUnknown,
@@ -88,12 +88,12 @@ TEST(Status, EveryErrorCodeHasADistinctName) {
     EXPECT_STREQ(vne::io::errorCodeName(static_cast<ErrorCode>(-99)), "Unknown");
 }
 
-TEST(Status, FailureCodeNeverReturnsOk) {
+TEST(StatusTest, FailureCodeNeverReturnsOk) {
     EXPECT_EQ(vne::io::failureCode(ErrorCode::eOk), ErrorCode::eUnknown);
     EXPECT_EQ(vne::io::failureCode(ErrorCode::eDataCorrupt), ErrorCode::eDataCorrupt);
 }
 
-TEST(Result, SuccessHoldsValue) {
+TEST(ResultTest, SuccessHoldsValue) {
     auto r = Result<std::vector<int>>::success({1, 2, 3});
     ASSERT_TRUE(r.ok());
     EXPECT_TRUE(static_cast<bool>(r));
@@ -103,21 +103,21 @@ TEST(Result, SuccessHoldsValue) {
     EXPECT_EQ(r.value.size(), 4U);
 }
 
-TEST(Result, FailureCarriesStatusAndDefaultValue) {
+TEST(ResultTest, FailureCarriesStatusAndDefaultValue) {
     const auto r = Result<int>::failure(Status::create(ErrorCode::eFileNotFound, "nope"));
     EXPECT_FALSE(r.ok());
     EXPECT_EQ(r.status.code, ErrorCode::eFileNotFound);
     EXPECT_EQ(r.value, 0);
 }
 
-TEST(Result, FailureFromOkStatusStillFails) {
+TEST(ResultTest, FailureFromOkStatusStillFails) {
     // A caller that forwards a Status it never set must not produce something that reads as success.
     const auto r = Result<int>::failure(Status{});
     EXPECT_FALSE(r.ok());
     EXPECT_EQ(r.status.code, ErrorCode::eUnknown);
 }
 
-TEST(Result, ConstAccessors) {
+TEST(ResultTest, ConstAccessors) {
     const auto r = Result<std::string>::success("abc");
     EXPECT_EQ(*r, "abc");
     EXPECT_EQ(r->size(), 3U);
@@ -136,7 +136,7 @@ struct Pinned {
 
 }  // namespace
 
-TEST(Result, SuccessAcceptsPayloadWithoutDefaultConstructor) {
+TEST(ResultTest, SuccessAcceptsPayloadWithoutDefaultConstructor) {
     static_assert(!std::is_default_constructible_v<Pinned>);
     auto r = Result<Pinned>::success(Pinned{42});
     ASSERT_TRUE(r.ok());
@@ -144,13 +144,13 @@ TEST(Result, SuccessAcceptsPayloadWithoutDefaultConstructor) {
     EXPECT_TRUE(r.status.ok());
 }
 
-TEST(Result, SuccessAcceptsConstPayload) {
+TEST(ResultTest, SuccessAcceptsConstPayload) {
     const auto r = Result<const std::string>::success("const payload");
     ASSERT_TRUE(r.ok());
     EXPECT_EQ(*r, "const payload");
 }
 
-TEST(Result, SuccessMovesTheValueIn) {
+TEST(ResultTest, SuccessMovesTheValueIn) {
     std::vector<int> big(1000, 7);
     const int* original = big.data();
     auto r = Result<std::vector<int>>::success(std::move(big));
@@ -158,16 +158,10 @@ TEST(Result, SuccessMovesTheValueIn) {
     EXPECT_EQ(r->data(), original);  // moved, not copied
 }
 
-TEST(Result, MoveOnlyPayloadsWork) {
+TEST(ResultTest, MoveOnlyPayloadsWork) {
     auto r = Result<std::unique_ptr<int>>::success(std::make_unique<int>(7));
     ASSERT_TRUE(r.ok());
     EXPECT_EQ(**r, 7);
     auto moved = std::move(r);
     EXPECT_EQ(**moved, 7);
-}
-
-TEST(Status, FailureCodeNeverMeansSuccess) {
-    EXPECT_EQ(vne::io::failureCode(ErrorCode::eOk), ErrorCode::eUnknown);
-    EXPECT_EQ(vne::io::failureCode(ErrorCode::eFileNotFound), ErrorCode::eFileNotFound);
-    EXPECT_EQ(vne::io::failureCode(ErrorCode::eUnknown), ErrorCode::eUnknown);
 }

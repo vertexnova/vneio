@@ -1,138 +1,104 @@
 /* ---------------------------------------------------------------------
- * Copyright (c) 2026 Ajeet Singh Yadav. All rights reserved.
+ * Copyright (c) 2025 Ajeet Singh Yadav. All rights reserved.
  * Licensed under the Apache License, Version 2.0 (the "License")
  *
  * Author:    Ajeet Singh Yadav
- * Created:   November 2026
+ * Created:   April 2026
  *
  * Autodoc:   yes
  * ---------------------------------------------------------------------- */
 
 /**
- * @file 09_mesh_processing.cpp
- * @brief Example 09: smooth normals, split a mesh by material and export OBJ.
+ * @file 08_mesh_processing.cpp
+ * @brief Example 08: smooth normals with a crease angle, split a mesh by material, and export the parts as OBJ.
+ *
+ * Usage: 08_MeshProcessing [mesh]   (also smooths the given mesh on load; default: testdata/meshes/minimal.stl)
  */
 
 #include "example_utils.h"
 
 #include "vertexnova/io/mesh/assimp_loader.h"
-#include "vertexnova/io/mesh/mesh.h"
 #include "vertexnova/io/mesh/mesh_exporter.h"
 #include "vertexnova/io/mesh/mesh_utils.h"
 
 #include <cmath>
+#include <cstddef>
 #include <string>
 
 namespace {
 
-/** Two quads sharing an edge: a 40-degree fold, with a different material on each half. */
-vne::io::mesh::Mesh makeFoldedTwoMaterialMesh() {
-    using vne::io::mesh::Material;
-    using vne::io::mesh::Submesh;
-    vne::io::mesh::Mesh m;
-    const float a = 40.0f * 3.14159265f / 180.0f;
-    const float bx = std::cos(a);
-    const float bz = std::sin(a);
-    const float pos[6][3] = {{0, 0, 0}, {1, 0, 0}, {0, 1, 0}, {0, 0, 0}, {0, 1, 0}, {-bx, 0, bz}};
-    m.vertices.resize(6);
+/** Two triangles that meet at a 40-degree fold, each with its own material and flat (per-face) normals. */
+vne::io::mesh::Mesh createFoldedTwoMaterialMesh() {
+    using namespace vne::io::mesh;
+    constexpr float kFoldRadians = 40.0f * 3.14159265f / 180.0f;
+    const float positions[6][3] =
+        {{0, 0, 0}, {1, 0, 0}, {0, 1, 0}, {0, 0, 0}, {0, 1, 0}, {-std::cos(kFoldRadians), 0, std::sin(kFoldRadians)}};
+    const float normals[2][3] = {{0, 0, 1}, {std::sin(kFoldRadians), 0, std::cos(kFoldRadians)}};
+    Mesh mesh;
+    mesh.vertices.resize(6);
     for (std::size_t i = 0; i < 6; ++i) {
         for (int k = 0; k < 3; ++k) {
-            m.vertices[i].position[k] = pos[i][k];
+            mesh.vertices[i].position[k] = positions[i][k];
+            mesh.vertices[i].normal[k] = normals[i / 3][k];
         }
     }
-    m.indices = {0, 1, 2, 3, 4, 5};
-    Material left;
-    left.name = "left";
-    Material right;
-    right.name = "right";
-    m.materials = {left, right};
-    m.parts = {Submesh{0, 3, 0}, Submesh{3, 3, 1}};
-    // Flat shading: each triangle carries its own face normal.
-    for (std::size_t f = 0; f < 2; ++f) {
-        const auto& p0 = m.vertices[f * 3].position;
-        const auto& p1 = m.vertices[f * 3 + 1].position;
-        const auto& p2 = m.vertices[f * 3 + 2].position;
-        const float e1[3] = {p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]};
-        const float e2[3] = {p2[0] - p0[0], p2[1] - p0[1], p2[2] - p0[2]};
-        const float n[3] = {e1[1] * e2[2] - e1[2] * e2[1],
-                            e1[2] * e2[0] - e1[0] * e2[2],
-                            e1[0] * e2[1] - e1[1] * e2[0]};
-        const float len = std::sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
-        for (std::size_t k = 0; k < 3; ++k) {
-            for (int c = 0; c < 3; ++c) {
-                m.vertices[f * 3 + k].normal[c] = n[c] / len;
-            }
-        }
-    }
-    m.has_normals = true;
-    vne::io::mesh::recomputeBounds(m);
-    return m;
+    mesh.indices = {0, 1, 2, 3, 4, 5};
+    mesh.materials.resize(2);
+    mesh.materials[0].name = "left";
+    mesh.materials[1].name = "right";
+    mesh.parts = {Submesh{0, 3, 0}, Submesh{3, 3, 1}};
+    mesh.has_normals = true;
+    recomputeBounds(mesh);
+    return mesh;
 }
 
-float dot(const float* a, const float* b) {
-    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+/** Cosine of the angle between the normals of vertices @p a and @p b (1 = identical). */
+float normalAgreement(const vne::io::mesh::Mesh& mesh, std::size_t a, std::size_t b) {
+    const float* n0 = mesh.vertices[a].normal;
+    const float* n1 = mesh.vertices[b].normal;
+    return n0[0] * n1[0] + n0[1] * n1[1] + n0[2] * n1[2];
 }
 
 }  // namespace
 
-namespace vne::io::examples {
+int main(int argc, char** argv) {
+    using namespace vne::io;
+    examples::LoggingGuard logging;
 
-int runMeshProcessingExample();
-
-int runMeshProcessingExample() {
-    LoggingGuard logging_guard;
-
-    printSection("Smooth normals across a gentle fold");
-    vne::io::mesh::Mesh mesh = makeFoldedTwoMaterialMesh();
-    // Vertices 0 and 3 share a position on the fold but belong to different faces.
-    VNE_LOG_INFO << "  before: cos(angle between the two fold normals) = "
-                 << dot(mesh.vertices[0].normal, mesh.vertices[3].normal);
-    vne::io::mesh::smoothNormals(mesh, 60.0f);
-    const float after = dot(mesh.vertices[0].normal, mesh.vertices[3].normal);
-    VNE_LOG_INFO << "  after 60 degree smoothing: " << after;
-    if (!check(after > 0.999f, "fold normals now agree")) {
-        return 1;
-    }
-    vne::io::mesh::Mesh creased = makeFoldedTwoMaterialMesh();
-    vne::io::mesh::smoothNormals(creased, 20.0f);  // the fold is 40 degrees, so it stays a crease
-    if (!check(dot(creased.vertices[0].normal, creased.vertices[3].normal) < 0.9f,
-               "a 20 degree limit keeps the crease")) {
+    examples::printSection("Smooth normals with a crease angle");
+    // Vertices 0 and 3 sit on the fold, one in each triangle.
+    mesh::Mesh smooth = createFoldedTwoMaterialMesh();
+    mesh::Mesh creased = createFoldedTwoMaterialMesh();
+    VNE_LOG_INFO << "  before: normals on the fold agree by " << normalAgreement(smooth, 0, 3);
+    mesh::smoothNormals(smooth, 60.0f);   // the 40-degree fold is below the limit: averaged
+    mesh::smoothNormals(creased, 20.0f);  // above the limit: stays a hard edge
+    VNE_LOG_INFO << "  60 degree limit: " << normalAgreement(smooth, 0, 3)
+                 << ", 20 degree limit: " << normalAgreement(creased, 0, 3);
+    if (!examples::check(normalAgreement(smooth, 0, 3) > 0.999f && normalAgreement(creased, 0, 3) < 0.9f,
+                         "smoothing respects the crease angle")) {
         return 1;
     }
 
-    printSection("Split by material");
-    const vne::io::mesh::Mesh right = vne::io::mesh::extractMaterial(mesh, "RIGHT");
-    const vne::io::mesh::Mesh rest = vne::io::mesh::excludeMaterials(mesh, {"right"});
-    printMeshInfo(right, "extractMaterial(\"RIGHT\")");
-    printMeshInfo(rest, "excludeMaterials({\"right\"})");
-    if (!check(right.getVertexCount() == 3 && rest.getVertexCount() == 3, "each half has its own 3 vertices")) {
+    examples::printSection("Split by material and export");
+    const mesh::Mesh right = mesh::extractMaterial(smooth, "RIGHT");  // material names compare case-insensitively
+    const mesh::Mesh rest = mesh::excludeMaterials(smooth, {"right"});
+    examples::printMeshInfo(right, "material \"right\"");
+    examples::printMeshInfo(rest, "everything else");
+    const std::string right_obj = examples::outputPath("mesh_processing_right.obj");
+    const std::string rest_obj = examples::outputPath("mesh_processing_rest.obj");
+    if (!examples::succeeded(mesh::exportObj(right_obj, right), "exportObj " + right_obj)
+        || !examples::succeeded(mesh::exportObj(rest_obj, rest), "exportObj " + rest_obj)) {
         return 1;
     }
 
-    printSection("Export OBJ");
-    const std::string out = tmpPath("mesh_processing_right.obj");
-    std::string error;
-    if (!check(vne::io::mesh::exportObj(out, right, {}, &error), ("exportObj: " + out).c_str())) {
-        VNE_LOG_ERROR << error;
-        return 1;
-    }
-
-    printSection("Smoothing while loading");
-    vne::io::mesh::AssimpLoader loader;
-    vne::io::mesh::MeshLoadOptions options;
+    examples::printSection("Smooth while loading");
+    const std::string path = examples::inputPath(argc, argv, "meshes/minimal.stl");
+    mesh::MeshLoadOptions options;
     options.smooth_normals_max_angle_deg = 45.0f;
-    vne::io::mesh::Mesh loaded;
-    const std::string stl = std::string(VNEIO_TESTDATA_DIR) + "/meshes/minimal.stl";
-    if (!check(loader.loadFile(stl, loaded, options), ("loadFile with smoothing: " + stl).c_str())) {
-        VNE_LOG_ERROR << loader.getLastError();
+    const auto loaded = mesh::loadMesh(path, options);
+    if (!examples::succeeded(loaded.status, "loadMesh " + path)) {
         return 1;
     }
-    printMeshInfo(loaded, "minimal.stl");
+    examples::printMeshInfo(*loaded, "smoothed on load");
     return 0;
-}
-
-}  // namespace vne::io::examples
-
-int main() {
-    return vne::io::examples::runMeshProcessingExample();
 }

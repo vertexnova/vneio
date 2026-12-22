@@ -9,7 +9,7 @@
  * ---------------------------------------------------------------------- */
 
 /**
- * @file video_test.cpp
+ * @file video_source_test.cpp
  * @brief Video API that needs no media backend: VideoFrame validity, the null source and the factory.
  */
 
@@ -22,7 +22,7 @@
 
 using namespace vne::io::video;
 
-TEST(VideoFrameTest, ValidityRequiresExactSizeAndSaneDimensions) {
+TEST(VideoSourceTest, FrameValidityRequiresExactSizeAndSaneDimensions) {
     VideoFrame f;
     EXPECT_FALSE(f.isValid());  // empty
     f.width = 4;
@@ -38,7 +38,7 @@ TEST(VideoFrameTest, ValidityRequiresExactSizeAndSaneDimensions) {
     EXPECT_FALSE(f.isValid());
 }
 
-TEST(VideoFrameTest, OversizedDimensionsAreInvalidWithoutAllocating) {
+TEST(VideoSourceTest, FrameOversizedDimensionsAreInvalidWithoutAllocating) {
     VideoFrame f;
     f.width = kMaxVideoFrameSide + 1U;
     f.height = 1;
@@ -48,7 +48,7 @@ TEST(VideoFrameTest, OversizedDimensionsAreInvalidWithoutAllocating) {
     EXPECT_FALSE(f.isValid());
 }
 
-TEST(NullVideoSource, EveryOpenFailsAndNothingIsPlaying) {
+TEST(VideoSourceTest, NullSourceEveryOpenFailsAndNothingIsPlaying) {
     const auto source = createNullVideoSource();
     ASSERT_NE(source, nullptr);
     EXPECT_FALSE(source->openFile("anything.mp4"));
@@ -63,7 +63,7 @@ TEST(NullVideoSource, EveryOpenFailsAndNothingIsPlaying) {
     EXPECT_FALSE(source->pollFrame().has_value());
 }
 
-TEST(VideoFactory, CreatesASourceAndNamesItsBackend) {
+TEST(VideoSourceTest, FactoryCreatesASourceAndNamesItsBackend) {
     const std::string name = videoBackendName();
     EXPECT_TRUE(name == "ffmpeg" || name == "avfoundation" || name == "web" || name == "null") << name;
     const auto source = createVideoSource();
@@ -73,7 +73,7 @@ TEST(VideoFactory, CreatesASourceAndNamesItsBackend) {
     EXPECT_FALSE(source->pollFrame().has_value());  // nothing open: no frame, no crash
 }
 
-TEST(VideoFactory, EachCallReturnsAnIndependentSource) {
+TEST(VideoSourceTest, FactoryEachCallReturnsAnIndependentSource) {
     const auto a = createVideoSource();
     const auto b = createVideoSource();
     EXPECT_NE(a.get(), b.get());

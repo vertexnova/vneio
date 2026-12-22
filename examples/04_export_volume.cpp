@@ -28,7 +28,7 @@
 namespace {
 
 /** A 32^3 uint16 sphere with 0.5 x 0.5 x 1 mm voxels and an origin away from zero. */
-vne::io::volume::Volume makeSphere() {
+vne::io::volume::Volume createSphereVolume() {
     vne::io::volume::Volume v;
     v.dims[0] = v.dims[1] = v.dims[2] = 32;
     v.spacing[0] = 0.5f;
@@ -79,7 +79,7 @@ int main(int argc, char** argv) {
         }
         source = std::move(loaded.value);
     } else {
-        source = makeSphere();
+        source = createSphereVolume();
     }
     examples::printVolumeInfo(source, "source");
 

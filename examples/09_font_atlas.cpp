@@ -9,8 +9,10 @@
  * ---------------------------------------------------------------------- */
 
 /**
- * @file 10_font_atlas.cpp
- * @brief Example 10: bake an SDF atlas from a TTF and load an msdf-atlas-gen atlas.
+ * @file 09_font_atlas.cpp
+ * @brief Example 09: generate an SDF atlas from a TTF at run time, and load an atlas made offline by msdf-atlas-gen.
+ *
+ * Usage: 09_FontAtlas [font.ttf]   (default: testdata/fonts/Karla-Regular.ttf; use trusted fonts only)
  */
 
 #include "example_utils.h"
@@ -18,67 +20,57 @@
 #include "vertexnova/io/font/font_atlas.h"
 #include "vertexnova/io/font/msdf_atlas_loader.h"
 #include "vertexnova/io/font/sdf_atlas_generator.h"
+#include "vertexnova/io/image/image.h"
 
 #include <string>
 
-namespace vne::io::examples {
+namespace {
 
-int runFontAtlasExample();
+void printGlyph(const vne::io::font::FontAtlas& atlas, char character) {
+    if (const vne::io::font::FontGlyph* g = atlas.findGlyph(static_cast<unsigned char>(character))) {
+        VNE_LOG_INFO << "  '" << character << "': advance " << g->advance << " em, atlas box (" << g->atlas_left << ", "
+                     << g->atlas_top << ") - (" << g->atlas_right << ", " << g->atlas_bottom << ")";
+    } else {
+        VNE_LOG_INFO << "  '" << character << "': not in the atlas";
+    }
+}
 
-int runFontAtlasExample() {
-    LoggingGuard logging_guard;
-    const std::string fonts = std::string(VNEIO_TESTDATA_DIR) + "/fonts";
+}  // namespace
 
-    printSection("Bake a signed distance field atlas from a TTF (trusted fonts only)");
+int main(int argc, char** argv) {
+    using namespace vne::io;
+    examples::LoggingGuard logging;
+    const std::string ttf = examples::inputPath(argc, argv, "fonts/Karla-Regular.ttf");
+
+    examples::printSection("Generate a signed distance field atlas from a TTF");
     font::SdfAtlasOptions options;
     options.em_pixels = 40.0f;
     options.padding = 5;
-    const auto baked = font::generateSdfAtlasFromFile(fonts + "/Karla-Regular.ttf", options);
-    if (!check(baked.ok(), "bake Karla-Regular.ttf")) {
-        printStatus(baked.status);
+    const auto generated = font::generateSdfAtlasFromFile(ttf, options);
+    if (!examples::succeeded(generated.status, "generateSdfAtlasFromFile " + ttf)) {
         return 1;
     }
-    const font::FontAtlas& atlas = baked.value;
-    VNE_LOG_INFO << "  atlas " << atlas.width << "x" << atlas.height << ", " << atlas.glyphs.size() << " glyphs, "
-                 << atlas.kerning.size() << " kerning pairs, distance range " << atlas.distance_range << " px";
-    VNE_LOG_INFO << "  line height " << atlas.metrics.line_height << " em, ascender " << atlas.metrics.ascender
-                 << ", descender " << atlas.metrics.descender << ", cap height " << atlas.metrics.cap_height;
-    const font::FontGlyph* a = atlas.findGlyph('A');
-    if (!check(a != nullptr && a->hasBitmap(), "glyph 'A' has a bitmap")) {
-        return 1;
-    }
-    VNE_LOG_INFO << "  'A': advance " << a->advance << " em, atlas box (" << a->atlas_left << "," << a->atlas_top
-                 << ")-(" << a->atlas_right << "," << a->atlas_bottom << ")";
-    VNE_LOG_INFO << "  kerning 'A','V' = " << atlas.kerningBetween('A', 'V') << " em";
-
-    const std::string png = tmpPath("font_atlas_sdf.png");
-    vne::io::image::Image image = atlas.toImage();
-    if (!check(!image.isEmpty() && image.saveToFile(png, "png"), ("wrote " + png).c_str())) {
+    const font::FontAtlas& sdf = *generated;
+    VNE_LOG_INFO << "  " << sdf.width << " x " << sdf.height << " px, " << sdf.glyphs.size() << " glyphs, "
+                 << sdf.kerning.size() << " kerning pairs, line height " << sdf.metrics.line_height << " em";
+    printGlyph(sdf, 'A');
+    VNE_LOG_INFO << "  kerning between 'A' and 'V': " << sdf.kerningBetween('A', 'V') << " em";
+    const std::string png = examples::outputPath("font_atlas_sdf.png");
+    if (!examples::succeeded(image::saveImage(png, sdf.toImage()), "saveImage " + png)) {
         return 1;
     }
 
-    printSection("Load an atlas generated offline by msdf-atlas-gen");
-    const auto loaded = font::loadMsdfAtlas(fonts + "/noto_sans_regular.json", fonts + "/noto_sans_regular.png");
-    if (!check(loaded.ok(), "load noto_sans_regular")) {
-        printStatus(loaded.status);
+    examples::printSection("Load an msdf-atlas-gen atlas (JSON layout + PNG bitmap)");
+    const font::MsdfAtlasPaths paths = font::findMsdfAtlas(examples::testdataPath("fonts"), "noto_sans_regular");
+    if (!examples::check(paths.is_available, "noto_sans_regular.json and .png exist")) {
         return 1;
     }
-    const font::FontAtlas& noto = loaded.value;
-    VNE_LOG_INFO << "  type " << static_cast<int>(noto.type) << " (5 = mtsdf), " << noto.width << "x" << noto.height
-                 << " px, " << noto.channels << " channels, " << noto.glyphs.size() << " glyphs, distance range "
-                 << noto.distance_range;
-    const font::FontGlyph* h = noto.findGlyph('H');
-    if (!check(h != nullptr, "glyph 'H' present")) {
+    const auto loaded = font::loadMsdfAtlas(paths.json_path, paths.png_path);
+    if (!examples::succeeded(loaded.status, "loadMsdfAtlas")) {
         return 1;
     }
-    VNE_LOG_INFO << "  'H': advance " << h->advance << " em, atlas box (" << h->atlas_left << "," << h->atlas_top
-                 << ")-(" << h->atlas_right << "," << h->atlas_bottom << ")";
-    const font::MsdfAtlasPaths paths = font::findMsdfAtlas(fonts, "noto_sans_regular");
-    return check(paths.is_available, "findMsdfAtlas sees both files") ? 0 : 1;
-}
-
-}  // namespace vne::io::examples
-
-int main() {
-    return vne::io::examples::runFontAtlasExample();
+    VNE_LOG_INFO << "  " << loaded->width << " x " << loaded->height << " px, " << loaded->channels << " channels, "
+                 << loaded->glyphs.size() << " glyphs, distance range " << loaded->distance_range << " px";
+    printGlyph(*loaded, 'H');
+    return 0;
 }

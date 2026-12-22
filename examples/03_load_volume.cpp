@@ -52,15 +52,18 @@ int main(int argc, char** argv) {
 
     examples::printSection("Self-describing headers: NRRD and MetaImage");
     bool ok = true;
-    for (const char* rel : {"volumes/small3d.nrrd", "volumes/small3d.mhd", "volumes/small3d.mha",
-                            "volumes/checkerboard/checkerboard.nrrd", "volumes/checkerboard/checkerboard.mhd"}) {
+    for (const char* rel : {"volumes/small3d.nrrd",
+                            "volumes/small3d.mhd",
+                            "volumes/small3d.mha",
+                            "volumes/checkerboard/checkerboard.nrrd",
+                            "volumes/checkerboard/checkerboard.mhd"}) {
         ok = loadAndPrint(examples::testdataPath(rel)) && ok;
     }
 
     examples::printSection("Slice stack in a tar archive (layout detected from the member names)");
     // resolveVolumeArchiveVariant picks whichever of .tar.gz / .tar exists on disk.
-    const std::string tar = volume::resolveVolumeArchiveVariant(
-        examples::testdataPath("volumes/archives/slices_4x4x4_u16be.tar.gz"));
+    const std::string tar =
+        volume::resolveVolumeArchiveVariant(examples::testdataPath("volumes/archives/slices_4x4x4_u16be.tar.gz"));
     ok = loadAndPrint(tar) && ok;
 
     examples::printSection("Dense grid in gzip, with an explicit layout hint");

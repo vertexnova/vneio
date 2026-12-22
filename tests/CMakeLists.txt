@@ -64,10 +64,13 @@ endforeach()
 set(TEST_SOURCES
     main.cpp
     asset_io_test.cpp
-    common/common_test.cpp
+    common/compression_test.cpp
     common/paths_test.cpp
+    common/referenced_path_test.cpp
+    common/safe_size_test.cpp
     common/status_test.cpp
     image/image_test.cpp
+    image/stb_image_loader_test.cpp
     mesh/assimp_loader_test.cpp
     mesh/mesh_exporter_test.cpp
     mesh/mesh_test.cpp
@@ -89,7 +92,7 @@ endif()
 # Video: the null-source/factory tests always run when the component is built; the decode tests need a real
 # backend (FFmpeg or AVFoundation).
 if(TARGET vneio_video)
-    list(APPEND TEST_SOURCES video/video_test.cpp)
+    list(APPEND TEST_SOURCES video/video_source_test.cpp)
     if(VNEIO_VIDEO_BACKEND_SELECTED STREQUAL "ffmpeg" OR VNEIO_VIDEO_BACKEND_SELECTED STREQUAL "avfoundation")
         list(APPEND TEST_SOURCES video/video_decode_test.cpp)
     endif()
