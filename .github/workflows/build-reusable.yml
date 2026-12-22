@@ -61,7 +61,7 @@ on:
         type: string
         default: ""
       install_ffmpeg:
-        description: "Install the FFmpeg development packages (Linux) for the video component"
+        description: "Install FFmpeg for the video component: the dev packages on Linux, a prebuilt LGPL shared build (FFMPEG_ROOT) on Windows"
         required: false
         type: boolean
         default: false
@@ -83,6 +83,10 @@ jobs:
   build-and-test:
     name: "Build + Test (${{ inputs.platform }}, ${{ inputs.build_type }}${{ format(', {0}', inputs.lib_type || 'shared') }})"
     runs-on: ${{ inputs.runner }}
+    env:
+      # Windows video jobs: FFmpeg's LGPL shared build from the 8.1 release branch (updated for 8.1.x fixes only).
+      FFMPEG_WIN_URL: https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/latest
+      FFMPEG_WIN_ZIP: ffmpeg-n8.1-latest-win64-lgpl-shared-8.1.zip
 
     steps:
       - name: Use HTTPS for GitHub (CI runners have no SSH key)
@@ -142,6 +146,32 @@ jobs:
       - name: Install FFmpeg (Linux, video component)
         if: runner.os == 'Linux' && inputs.install_ffmpeg
         run: sudo apt-get install -y libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libavdevice-dev
+
+      # Windows: FFmpeg's own LGPL shared build (import libs + DLLs), from the 8.1 release branch. CMake finds it
+      # through FFMPEG_ROOT and stages the DLLs next to TestVneIo; bin/ is deliberately not put on PATH, so a missing
+      # DLL staging step fails the tests instead of being hidden.
+      - name: Cache FFmpeg (Windows, video component)
+        if: runner.os == 'Windows' && inputs.install_ffmpeg
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/ffmpeg
+          key: ffmpeg-win64-lgpl-shared-${{ env.FFMPEG_WIN_ZIP }}
+
+      - name: Install FFmpeg (Windows, video component)
+        if: runner.os == 'Windows' && inputs.install_ffmpeg
+        shell: bash
+        run: |
+          set -euo pipefail
+          DEST="$RUNNER_TEMP/ffmpeg"
+          if [[ ! -d "$DEST" ]] || ! find "$DEST" -path '*/include/libavformat/avformat.h' | grep -q .; then
+              rm -rf "$DEST" && mkdir -p "$DEST"
+              curl -fsSL --retry 3 -o "$RUNNER_TEMP/ffmpeg.zip" "$FFMPEG_WIN_URL/$FFMPEG_WIN_ZIP"
+              unzip -q "$RUNNER_TEMP/ffmpeg.zip" -d "$DEST"
+          fi
+          ROOT="$(dirname "$(dirname "$(dirname "$(find "$DEST" -path '*/include/libavformat/avformat.h' | head -n 1)")")")"
+          echo "FFmpeg: $ROOT"
+          ls "$ROOT/bin" "$ROOT/lib"
+          echo "FFMPEG_ROOT=$(cygpath -m "$ROOT")" >> "$GITHUB_ENV"
 
       - name: Install system Assimp (Linux)
         if: runner.os == 'Linux' && !inputs.vendored_assimp

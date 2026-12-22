@@ -206,10 +206,11 @@ inline void expectSameGeometry(const Volume& want, const Volume& got, const std:
     ASSERT_EQ(got.pixel_type, want.pixel_type) << label;
     ASSERT_EQ(got.data, want.data) << label << ": voxel bytes differ";
     for (int i = 0; i < 3; ++i) {
-        EXPECT_NEAR(got.spacing[i], want.spacing[i], 1e-5f * std::max(1.0f, want.spacing[i]))
-            << label << " spacing " << i;
-        EXPECT_NEAR(got.origin[i], want.origin[i], 1e-4f * std::max(1.0f, std::fabs(want.origin[i])))
-            << label << " origin " << i;
+        // Relative tolerances: text headers round-trip floats to about six significant digits.
+        const float spacing_tolerance = 1e-5f * std::max(1.0f, want.spacing[i]);
+        const float origin_tolerance = 1e-4f * std::max(1.0f, std::fabs(want.origin[i]));
+        EXPECT_NEAR(got.spacing[i], want.spacing[i], spacing_tolerance) << label << " spacing " << i;
+        EXPECT_NEAR(got.origin[i], want.origin[i], origin_tolerance) << label << " origin " << i;
     }
     if (check_direction) {
         for (int i = 0; i < 9; ++i) {

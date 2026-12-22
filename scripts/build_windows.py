@@ -277,6 +277,8 @@ def main():
     parser.add_argument("--library-only", action="store_true", help="Library only (no tests or examples)")
     parser.add_argument("--no-mesh", action="store_true", help="Skip the mesh component (no Assimp)")
     parser.add_argument("--with-video", action="store_true", help="Build the video component")
+    parser.add_argument("--ffmpeg-root", metavar="DIR",
+                        help="FFmpeg shared build (bin/, include/, lib/) for the video component; implies --with-video")
     parser.add_argument("--with-usd", action="store_true", help="Enable USD import (needs mesh)")
     parser.add_argument("-D", dest="cmake_defs", action="append", default=[], metavar="VAR=VALUE",
                         help="Extra CMake cache entry, e.g. -D VNEIO_BUILD_FONT=OFF (repeatable)")
@@ -293,9 +295,15 @@ def main():
     config.with_tests = args.with_tests
     config.with_examples = args.with_examples
     config.with_mesh = not args.no_mesh
-    config.with_video = args.with_video
+    config.with_video = args.with_video or bool(args.ffmpeg_root)
     config.with_usd = args.with_usd
     config.extra_cmake_args = [f"-D{d}" for d in args.cmake_defs]
+    if args.ffmpeg_root:
+        ffmpeg_root = Path(args.ffmpeg_root).resolve()
+        if not (ffmpeg_root / "include" / "libavformat" / "avformat.h").exists():
+            parser.error(f"--ffmpeg-root {ffmpeg_root}: no include/libavformat/avformat.h there")
+        # Before the -D entries, so an explicit -D FFMPEG_ROOT=... still wins.
+        config.extra_cmake_args.insert(0, f"-DFFMPEG_ROOT={ffmpeg_root.as_posix()}")
     config.jobs = args.jobs
     config.clean_build = args.clean
     config.interactive = args.interactive

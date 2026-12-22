@@ -10,7 +10,11 @@
 
 /**
  * @file ffmpeg_camera_dshow.cpp
- * @brief Windows camera through FFmpeg's dshow input, with DirectShow device enumeration.
+ * @brief Windows cameras through FFmpeg's dshow input, with DirectShow device enumeration.
+ *
+ * A camera's id is its DirectShow friendly name ("Integrated Camera"). When two cameras share a name, or the name
+ * holds a ':' (which dshow reads as a separator), the id is the moniker's display name with ':' replaced by '_',
+ * which is the "alternative name" FFmpeg's dshow input also accepts, so identical cameras can still be told apart.
  *
  * CMake defines WIN32_LEAN_AND_MEAN and NOMINMAX for this file.
  */
@@ -19,8 +23,12 @@
 
 #include <windows.h>
 #include <dshow.h>
+#include <objbase.h>
+#include <oleauto.h>
 
+#include <algorithm>
 #include <string>
+#include <utility>
 #include <vector>
 
 extern "C" {
@@ -28,6 +36,8 @@ extern "C" {
 }
 
 namespace {
+
+using vne::io::video::CameraInfo;
 
 [[nodiscard]] std::string wideToUtf8(const wchar_t* wide) {
     if (wide == nullptr || wide[0] == L'\0') {
@@ -42,14 +52,54 @@ namespace {
     return utf8;
 }
 
-/** Enumerates DirectShow video capture devices as FFmpeg dshow URLs ("video=<FriendlyName>"). */
-[[nodiscard]] std::vector<std::string> enumerateDshowVideoDeviceUrls() {
-    std::vector<std::string> urls;
+/** One DirectShow video input: its friendly name and its moniker display name in dshow's ':'-free spelling. */
+struct DshowDevice {
+    std::string friendly_name;
+    std::string unique_name;
+};
+
+/** The moniker's display name with ':' replaced by '_', as FFmpeg's dshow input spells alternative names. */
+[[nodiscard]] std::string uniqueName(IMoniker* moniker) {
+    IBindCtx* bind_ctx = nullptr;
+    if (FAILED(CreateBindCtx(0, &bind_ctx)) || bind_ctx == nullptr) {
+        return {};
+    }
+    LPOLESTR display_name = nullptr;
+    std::string name;
+    if (SUCCEEDED(moniker->GetDisplayName(bind_ctx, nullptr, &display_name)) && display_name != nullptr) {
+        name = wideToUtf8(display_name);
+        CoTaskMemFree(display_name);
+    }
+    bind_ctx->Release();
+    std::replace(name.begin(), name.end(), ':', '_');
+    return name;
+}
+
+[[nodiscard]] std::string friendlyName(IMoniker* moniker) {
+    IPropertyBag* props = nullptr;
+    if (FAILED(moniker->BindToStorage(nullptr, nullptr, IID_IPropertyBag, reinterpret_cast<void**>(&props)))
+        || props == nullptr) {
+        return {};
+    }
+    std::string friendly;
+    VARIANT value;
+    VariantInit(&value);
+    if (SUCCEEDED(props->Read(L"FriendlyName", &value, nullptr)) && value.vt == VT_BSTR && value.bstrVal != nullptr) {
+        friendly = wideToUtf8(value.bstrVal);
+    }
+    VariantClear(&value);
+    props->Release();
+    return friendly;
+}
+
+/** Enumerates the DirectShow video input devices. COM is initialised for the call when the thread has none. */
+[[nodiscard]] std::vector<DshowDevice> enumerateDshowVideoDevices() {
+    std::vector<DshowDevice> devices;
 
     const HRESULT init_hr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
-    const bool should_uninit = (init_hr == S_OK);
+    const bool should_uninit = SUCCEEDED(init_hr);  // S_OK or S_FALSE both need a matching CoUninitialize
     if (FAILED(init_hr) && init_hr != RPC_E_CHANGED_MODE) {
-        return urls;
+        return devices;
     }
 
     ICreateDevEnum* dev_enum = nullptr;
@@ -58,50 +108,29 @@ namespace {
                                   CLSCTX_INPROC_SERVER,
                                   IID_ICreateDevEnum,
                                   reinterpret_cast<void**>(&dev_enum));
-    if (FAILED(hr) || dev_enum == nullptr) {
-        if (should_uninit) {
-            CoUninitialize();
-        }
-        return urls;
-    }
-
     IEnumMoniker* enum_moniker = nullptr;
-    hr = dev_enum->CreateClassEnumerator(CLSID_VideoInputDeviceCategory, &enum_moniker, 0);
-    if (hr != S_OK || enum_moniker == nullptr) {
-        dev_enum->Release();
-        if (should_uninit) {
-            CoUninitialize();
-        }
-        return urls;
+    if (SUCCEEDED(hr) && dev_enum != nullptr) {
+        hr = dev_enum->CreateClassEnumerator(CLSID_VideoInputDeviceCategory, &enum_moniker, 0);
     }
-
-    IMoniker* moniker = nullptr;
-    while (enum_moniker->Next(1, &moniker, nullptr) == S_OK && moniker != nullptr) {
-        IPropertyBag* props = nullptr;
-        hr = moniker->BindToStorage(nullptr, nullptr, IID_IPropertyBag, reinterpret_cast<void**>(&props));
-        if (SUCCEEDED(hr) && props != nullptr) {
-            VARIANT name;
-            VariantInit(&name);
-            if (SUCCEEDED(props->Read(L"FriendlyName", &name, nullptr)) && name.vt == VT_BSTR
-                && name.bstrVal != nullptr) {
-                const std::string friendly = wideToUtf8(name.bstrVal);
-                if (!friendly.empty()) {
-                    urls.push_back("video=" + friendly);
-                }
+    if (hr == S_OK && enum_moniker != nullptr) {
+        IMoniker* moniker = nullptr;
+        while (enum_moniker->Next(1, &moniker, nullptr) == S_OK && moniker != nullptr) {
+            DshowDevice device{friendlyName(moniker), uniqueName(moniker)};
+            if (!device.friendly_name.empty() || !device.unique_name.empty()) {
+                devices.push_back(std::move(device));
             }
-            VariantClear(&name);
-            props->Release();
+            moniker->Release();
+            moniker = nullptr;
         }
-        moniker->Release();
-        moniker = nullptr;
+        enum_moniker->Release();
     }
-
-    enum_moniker->Release();
-    dev_enum->Release();
+    if (dev_enum != nullptr) {
+        dev_enum->Release();
+    }
     if (should_uninit) {
         CoUninitialize();
     }
-    return urls;
+    return devices;
 }
 
 }  // namespace
@@ -112,19 +141,40 @@ void registerCameraDevices() {
     avdevice_register_all();
 }
 
-CameraSpec defaultCameraSpec() {
-    // Prefer the live DirectShow names; fall back to common labels if enumeration finds nothing.
-    CameraSpec spec{"dshow", enumerateDshowVideoDeviceUrls()};
-    for (const char* fallback : {"video=Integrated Camera", "video=USB Camera"}) {
-        bool has_url = false;
-        for (const std::string& url : spec.urls) {
-            has_url = has_url || url == fallback;
+CameraInput cameraInput() {
+    CameraInput input;
+    input.input_format = "dshow";
+    input.modes = {
+        {{"video_size", "640x480"}, {"framerate", "30"}, {"vcodec", "mjpeg"}},  // light on USB 2 bandwidth
+        {{"video_size", "640x480"}, {"framerate", "30"}},
+        {},  // the device's own default mode
+    };
+    // The real-time buffer default (3 MB) overflows within a second of raw HD frames.
+    input.live_options = {{"rtbufsize", "64M"}};
+    return input;
+}
+
+std::vector<CameraInfo> listCameraDevices() {
+    const std::vector<DshowDevice> devices = enumerateDshowVideoDevices();
+    std::vector<CameraInfo> cameras;
+    cameras.reserve(devices.size());
+    for (const DshowDevice& device : devices) {
+        const auto same_name = std::count_if(devices.begin(), devices.end(), [&device](const DshowDevice& other) {
+            return other.friendly_name == device.friendly_name;
+        });
+        const bool friendly_is_usable =
+            !device.friendly_name.empty() && same_name == 1 && device.friendly_name.find(':') == std::string::npos;
+        std::string id = (friendly_is_usable || device.unique_name.empty()) ? device.friendly_name : device.unique_name;
+        if (id.empty()) {
+            continue;
         }
-        if (!has_url) {
-            spec.urls.emplace_back(fallback);
-        }
+        cameras.push_back({std::move(id), device.friendly_name.empty() ? device.unique_name : device.friendly_name});
     }
-    return spec;
+    return cameras;
+}
+
+std::string cameraUrl(const std::string& camera_id) {
+    return "video=" + camera_id;
 }
 
 }  // namespace vne::io::video::detail

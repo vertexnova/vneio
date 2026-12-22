@@ -10,12 +10,16 @@
 
 /**
  * @file video_source_test.cpp
- * @brief Video API that needs no media backend: VideoFrame validity, the null source and the factory.
+ * @brief Video API that needs no media or camera: VideoFrame validity, the null source, the factory, and the
+ *        camera API's listing and failure paths (CI machines have no camera, so capture itself is a manual check:
+ *        examples/10_VideoFrames --camera).
  */
 
 #include "vertexnova/io/video/video_source.h"
 
+#include <chrono>
 #include <cstdint>
+#include <set>
 #include <string>
 
 #include <gtest/gtest.h>
@@ -54,6 +58,9 @@ TEST(VideoSourceTest, NullSourceEveryOpenFailsAndNothingIsPlaying) {
     EXPECT_FALSE(source->openFile("anything.mp4"));
     EXPECT_FALSE(source->openFile(""));
     EXPECT_FALSE(source->openCamera());
+    EXPECT_FALSE(source->openCameraDevice("0"));
+    EXPECT_FALSE(source->openCameraDevice(""));
+    EXPECT_TRUE(source->listCameras().empty());
     EXPECT_FALSE(source->isOpen());
     EXPECT_FALSE(source->isPlaying());
     source->play();
@@ -77,4 +84,46 @@ TEST(VideoSourceTest, FactoryEachCallReturnsAnIndependentSource) {
     const auto a = createVideoSource();
     const auto b = createVideoSource();
     EXPECT_NE(a.get(), b.get());
+}
+
+TEST(VideoSourceTest, ListedCamerasHaveUniqueNonEmptyIdsAndNames) {
+    const auto source = createVideoSource();
+    const auto cameras = source->listCameras();  // may be empty: no camera, or a backend that cannot enumerate
+    std::set<std::string> ids;
+    for (const CameraInfo& camera : cameras) {
+        EXPECT_FALSE(camera.id.empty());
+        EXPECT_FALSE(camera.name.empty()) << camera.id;
+        EXPECT_TRUE(ids.insert(camera.id).second) << "duplicate camera id " << camera.id;
+    }
+    EXPECT_FALSE(source->isOpen()) << "listing opens nothing";
+    EXPECT_EQ(source->listCameras().size(), cameras.size()) << "listing twice gives the same cameras";
+}
+
+TEST(VideoSourceTest, AnUnknownCameraFailsQuicklyAndLeavesTheSourceClosed) {
+    const auto source = createVideoSource();
+    const auto start = std::chrono::steady_clock::now();
+    EXPECT_FALSE(source->openCameraDevice("no-such-camera-vneio-test"));
+    EXPECT_LT(std::chrono::steady_clock::now() - start, std::chrono::seconds(5));
+    EXPECT_FALSE(source->isOpen());
+    EXPECT_FALSE(source->isPlaying());
+    EXPECT_FALSE(source->pollFrame().has_value());
+    source->close();  // closing after a failed open is fine
+}
+
+TEST(VideoSourceTest, AnEmptyCameraIdIsRejectedOutsideTheBrowser) {
+    const auto source = createVideoSource();
+    if (std::string(videoBackendName()) == "web") {
+        GTEST_SKIP() << "the web backend takes an empty id as the browser's default camera";
+    }
+    EXPECT_FALSE(source->openCameraDevice(""));
+    EXPECT_FALSE(source->isOpen());
+}
+
+TEST(VideoSourceTest, AFailedCameraOpenClosesWhatWasOpenBefore) {
+    // Every open*() closes the previous input first, also when the new one then fails.
+    const auto source = createVideoSource();
+    (void)source->openFile(std::string(VNEIO_TESTDATA_DIR) + "/videos/tiny_64x64_1s.mp4");
+    EXPECT_FALSE(source->openCameraDevice("no-such-camera-vneio-test"));
+    EXPECT_FALSE(source->isOpen());
+    EXPECT_FALSE(source->isPlaying());
 }

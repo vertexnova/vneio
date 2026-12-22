@@ -19,8 +19,16 @@ namespace vne::io::video::detail {
 
 void registerCameraDevices() {}
 
-CameraSpec defaultCameraSpec() {
+CameraInput cameraInput() {
     return {};
+}
+
+std::vector<CameraInfo> listCameraDevices() {
+    return {};
+}
+
+std::string cameraUrl(const std::string& camera_id) {
+    return camera_id;
 }
 
 }  // namespace vne::io::video::detail

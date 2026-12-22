@@ -46,6 +46,7 @@ CREATE_VNE_LOGGER_CATEGORY("vne.io.video.avfoundation")
 
 namespace {
 
+using vne::io::video::CameraInfo;
 using vne::io::video::IVideoSource;
 using vne::io::video::kMaxVideoFrameSide;
 using vne::io::video::VideoFrame;
@@ -114,6 +115,35 @@ using vne::io::video::VideoFrame;
     return true;
 }
 
+/** UTF-8 copy of @p text, or an empty string for nil. */
+[[nodiscard]] std::string toStdString(NSString* text) {
+    const char* utf8 = (text != nil) ? [text UTF8String] : nullptr;
+    return (utf8 != nullptr) ? std::string(utf8) : std::string();
+}
+
+/**
+ * Video capture devices, the system default first. Built-in cameras are always found; external ones (USB, Continuity)
+ * from macOS 14 / iOS 17. The default device is added if discovery missed it, so older systems still list one.
+ */
+[[nodiscard]] NSArray<AVCaptureDevice*>* videoCaptureDevices() {
+    NSMutableArray<AVCaptureDeviceType>* types =
+        [NSMutableArray arrayWithObject:AVCaptureDeviceTypeBuiltInWideAngleCamera];
+    if (@available(macOS 14.0, iOS 17.0, *)) {
+        [types addObject:AVCaptureDeviceTypeExternal];
+    }
+    AVCaptureDeviceDiscoverySession* discovery =
+        [AVCaptureDeviceDiscoverySession discoverySessionWithDeviceTypes:types
+                                                               mediaType:AVMediaTypeVideo
+                                                                position:AVCaptureDevicePositionUnspecified];
+    NSMutableArray<AVCaptureDevice*>* devices = [NSMutableArray arrayWithArray:discovery.devices];
+    AVCaptureDevice* default_device = [AVCaptureDevice defaultDeviceWithMediaType:AVMediaTypeVideo];
+    if (default_device != nil) {
+        [devices removeObject:default_device];
+        [devices insertObject:default_device atIndex:0];
+    }
+    return devices;
+}
+
 /**
  * @brief Decodes local video files and captures the default webcam via AVFoundation.
  * @note Available on macOS / iOS builds only. The header stays ObjC-free.
@@ -125,11 +155,14 @@ class AvFoundationVideoSource final : public IVideoSource {
 
     AvFoundationVideoSource(const AvFoundationVideoSource&) = delete;
     AvFoundationVideoSource& operator=(const AvFoundationVideoSource&) = delete;
-    AvFoundationVideoSource(AvFoundationVideoSource&&) noexcept;
-    AvFoundationVideoSource& operator=(AvFoundationVideoSource&&) noexcept;
+    // Not movable: the decode thread and capture callbacks hold pointers into the source.
+    AvFoundationVideoSource(AvFoundationVideoSource&&) = delete;
+    AvFoundationVideoSource& operator=(AvFoundationVideoSource&&) = delete;
 
     [[nodiscard]] bool openFile(const std::string& path) override;
     [[nodiscard]] bool openCamera() override;
+    [[nodiscard]] bool openCameraDevice(const std::string& camera_id) override;
+    [[nodiscard]] std::vector<CameraInfo> listCameras() override;
     void close() override;
 
     void play() override;
@@ -141,6 +174,9 @@ class AvFoundationVideoSource final : public IVideoSource {
     [[nodiscard]] bool isPlaying() const noexcept override;
 
    private:
+    /** Starts a capture session on @p device; the source must be closed. */
+    [[nodiscard]] bool openCaptureDevice(AVCaptureDevice* device);
+
     struct Impl;
     /** ObjC capture delegate bridge (defined in `.mm`). */
     friend struct AvFoundationVideoCaptureBridge;
@@ -350,9 +386,6 @@ AvFoundationVideoSource::~AvFoundationVideoSource() {
     close();
 }
 
-AvFoundationVideoSource::AvFoundationVideoSource(AvFoundationVideoSource&&) noexcept = default;
-AvFoundationVideoSource& AvFoundationVideoSource::operator=(AvFoundationVideoSource&&) noexcept = default;
-
 bool AvFoundationVideoSource::openFile(const std::string& file_path) {
     close();
     if (file_path.empty()) {
@@ -389,26 +422,59 @@ bool AvFoundationVideoSource::openFile(const std::string& file_path) {
 
 bool AvFoundationVideoSource::openCamera() {
     close();
-
     @autoreleasepool {
-        AVCaptureDevice* device = [AVCaptureDevice defaultDeviceWithMediaType:AVMediaTypeVideo];
-        if (device == nil) {
+        NSArray<AVCaptureDevice*>* devices = videoCaptureDevices();
+        if (devices.count == 0) {
             VNE_LOG_WARN << "AvFoundationVideoSource::openCamera: no video device available";
             return false;
         }
+        for (AVCaptureDevice* device in devices) {
+            if (openCaptureDevice(device)) {
+                return true;
+            }
+        }
+        return false;
+    }
+}
 
+bool AvFoundationVideoSource::openCameraDevice(const std::string& camera_id) {
+    close();
+    @autoreleasepool {
+        NSString* unique_id = camera_id.empty() ? nil : [NSString stringWithUTF8String:camera_id.c_str()];
+        AVCaptureDevice* device = (unique_id != nil) ? [AVCaptureDevice deviceWithUniqueID:unique_id] : nil;
+        if (device == nil || ![device hasMediaType:AVMediaTypeVideo]) {
+            VNE_LOG_WARN << "AvFoundationVideoSource::openCameraDevice: no video device '" << camera_id << "'";
+            return false;
+        }
+        return openCaptureDevice(device);
+    }
+}
+
+std::vector<CameraInfo> AvFoundationVideoSource::listCameras() {
+    std::vector<CameraInfo> cameras;
+    @autoreleasepool {
+        for (AVCaptureDevice* device in videoCaptureDevices()) {
+            cameras.push_back({toStdString(device.uniqueID), toStdString(device.localizedName)});
+        }
+    }
+    return cameras;
+}
+
+bool AvFoundationVideoSource::openCaptureDevice(AVCaptureDevice* device) {
+    @autoreleasepool {
         NSError* error = nil;
         AVCaptureDeviceInput* input = [AVCaptureDeviceInput deviceInputWithDevice:device error:&error];
         if (input == nil) {
             const char* msg = (error != nil) ? [[error localizedDescription] UTF8String] : "unknown";
-            VNE_LOG_WARN << "AvFoundationVideoSource::openCamera: device input failed: " << (msg != nullptr ? msg : "");
+            VNE_LOG_WARN << "AvFoundationVideoSource: camera input failed for '" << toStdString(device.localizedName)
+                         << "': " << (msg != nullptr ? msg : "");
             return false;
         }
 
         AVCaptureSession* session = [[AVCaptureSession alloc] init];
         session.sessionPreset = AVCaptureSessionPreset640x480;
         if (![session canAddInput:input]) {
-            VNE_LOG_ERROR << "AvFoundationVideoSource::openCamera: cannot add input";
+            VNE_LOG_ERROR << "AvFoundationVideoSource: cannot add input";
             return false;
         }
         [session addInput:input];
@@ -419,7 +485,7 @@ bool AvFoundationVideoSource::openCamera() {
             (id)kCVPixelBufferPixelFormatTypeKey : @(kCVPixelFormatType_32BGRA),
         };
         if (![session canAddOutput:output]) {
-            VNE_LOG_ERROR << "AvFoundationVideoSource::openCamera: cannot add output";
+            VNE_LOG_ERROR << "AvFoundationVideoSource: cannot add output";
             return false;
         }
         [session addOutput:output];
@@ -439,7 +505,7 @@ bool AvFoundationVideoSource::openCamera() {
         impl_->clearFrame();
 
         [session startRunning];
-        VNE_LOG_DEBUG << "AvFoundationVideoSource: camera started";
+        VNE_LOG_DEBUG << "AvFoundationVideoSource: camera '" << toStdString(device.localizedName) << "' started";
         return true;
     }
 }

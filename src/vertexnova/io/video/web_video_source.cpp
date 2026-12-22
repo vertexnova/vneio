@@ -212,11 +212,14 @@ class WebVideoSource final : public IVideoSource {
 
     WebVideoSource(const WebVideoSource&) = delete;
     WebVideoSource& operator=(const WebVideoSource&) = delete;
-    WebVideoSource(WebVideoSource&&) noexcept = default;
-    WebVideoSource& operator=(WebVideoSource&&) noexcept = default;
+    // Not movable: a source is used through std::unique_ptr<IVideoSource>.
+    WebVideoSource(WebVideoSource&&) = delete;
+    WebVideoSource& operator=(WebVideoSource&&) = delete;
 
     [[nodiscard]] bool openFile(const std::string& path) override;
     [[nodiscard]] bool openCamera() override;
+    [[nodiscard]] bool openCameraDevice(const std::string& camera_id) override;
+    [[nodiscard]] std::vector<vne::io::video::CameraInfo> listCameras() override;
     void close() override;
 
     void play() override;
@@ -290,6 +293,20 @@ bool WebVideoSource::openCamera() {
     is_camera_pending_ = true;
     VNE_LOG_DEBUG << "WebVideoSource: camera permission requested";
     return true;
+}
+
+bool WebVideoSource::openCameraDevice(const std::string& camera_id) {
+    // The browser picks the camera (and asks the user); only its default can be requested from here.
+    if (!camera_id.empty()) {
+        VNE_LOG_WARN << "WebVideoSource::openCameraDevice: the browser chooses the camera; '" << camera_id
+                     << "' cannot be selected (pass an empty id for the default)";
+        return false;
+    }
+    return openCamera();
+}
+
+std::vector<vne::io::video::CameraInfo> WebVideoSource::listCameras() {
+    return {};  // device labels need a permission prompt first; the browser offers its own picker
 }
 
 void WebVideoSource::close() {

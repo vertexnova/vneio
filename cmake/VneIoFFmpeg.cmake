@@ -16,6 +16,10 @@
 #   VNEIO_FFMPEG_HAS_AVDEVICE   TRUE when libavdevice was found too
 #   VNEIO_FFMPEG_INCLUDE_DIR    include directory
 #   VNEIO_FFMPEG_LIBRARIES      full paths of the libraries to link
+#   VNEIO_FFMPEG_RUNTIME_DLLS   Windows only: the DLLs next to the import libraries (<root>/bin), to stage and install
+#
+# Defines vneio_stage_ffmpeg_runtime(<target>): on Windows, copies VNEIO_FFMPEG_RUNTIME_DLLS next to <target> after
+# each build so it runs without FFmpeg on PATH; elsewhere it does nothing.
 #
 # FFmpeg is licensed under the LGPL (or GPL, depending on how it was configured). VneIo only links it, and
 # should be linked dynamically so applications can replace the library; see docs/vertexnova/io/vneio.md.
@@ -70,6 +74,44 @@ else()
     set(VNEIO_FFMPEG_FOUND FALSE)
     message(STATUS "VneIo FFmpeg: not found (set FFMPEG_ROOT to an install with libavformat/avcodec/avutil/swscale)")
 endif()
+
+# Windows: FFmpeg's shared builds keep the import libraries in lib/ and the DLLs in bin/ (avformat-61.dll, ...).
+set(VNEIO_FFMPEG_RUNTIME_DLLS "")
+if(WIN32 AND VNEIO_FFMPEG_FOUND)
+    foreach(_vneio_ffmpeg_lib IN LISTS VNEIO_FFMPEG_LIBRARIES)
+        get_filename_component(_vneio_ffmpeg_lib_dir "${_vneio_ffmpeg_lib}" DIRECTORY)
+        get_filename_component(_vneio_ffmpeg_lib_name "${_vneio_ffmpeg_lib}" NAME_WE)
+        string(REGEX REPLACE "^lib" "" _vneio_ffmpeg_lib_name "${_vneio_ffmpeg_lib_name}")
+        # bin/ is a sibling of lib/ (or of lib/x64).
+        file(GLOB _vneio_ffmpeg_dlls
+             "${_vneio_ffmpeg_lib_dir}/../bin/${_vneio_ffmpeg_lib_name}*.dll"
+             "${_vneio_ffmpeg_lib_dir}/../../bin/${_vneio_ffmpeg_lib_name}*.dll")
+        list(APPEND VNEIO_FFMPEG_RUNTIME_DLLS ${_vneio_ffmpeg_dlls})
+    endforeach()
+    # avformat and avcodec depend on these even though VneIo does not link them.
+    if(VNEIO_FFMPEG_RUNTIME_DLLS)
+        list(GET VNEIO_FFMPEG_RUNTIME_DLLS 0 _vneio_ffmpeg_first_dll)
+        get_filename_component(_vneio_ffmpeg_bin_dir "${_vneio_ffmpeg_first_dll}" DIRECTORY)
+        file(GLOB _vneio_ffmpeg_extra_dlls "${_vneio_ffmpeg_bin_dir}/swresample*.dll" "${_vneio_ffmpeg_bin_dir}/avfilter*.dll"
+             "${_vneio_ffmpeg_bin_dir}/postproc*.dll")
+        list(APPEND VNEIO_FFMPEG_RUNTIME_DLLS ${_vneio_ffmpeg_extra_dlls})
+        list(REMOVE_DUPLICATES VNEIO_FFMPEG_RUNTIME_DLLS)
+        message(STATUS "VneIo FFmpeg: runtime DLLs in ${_vneio_ffmpeg_bin_dir}")
+    else()
+        message(STATUS "VneIo FFmpeg: no runtime DLLs found next to the import libraries; put FFmpeg's bin on PATH")
+    endif()
+endif()
+
+function(vneio_stage_ffmpeg_runtime target_name)
+    if(NOT WIN32 OR NOT VNEIO_FFMPEG_RUNTIME_DLLS OR NOT TARGET ${target_name})
+        return()
+    endif()
+    add_custom_command(TARGET ${target_name} POST_BUILD
+                       COMMAND ${CMAKE_COMMAND} -E copy_if_different ${VNEIO_FFMPEG_RUNTIME_DLLS}
+                               "$<TARGET_FILE_DIR:${target_name}>"
+                       COMMENT "Staging FFmpeg DLLs next to ${target_name}"
+                       VERBATIM)
+endfunction()
 
 mark_as_advanced(VNEIO_FFMPEG_INCLUDE_DIR VNEIO_FFMPEG_AVFORMAT_LIBRARY VNEIO_FFMPEG_AVCODEC_LIBRARY
                  VNEIO_FFMPEG_AVUTIL_LIBRARY VNEIO_FFMPEG_SWSCALE_LIBRARY VNEIO_FFMPEG_AVDEVICE_LIBRARY)

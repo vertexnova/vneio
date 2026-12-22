@@ -12,6 +12,14 @@
  * @file ffmpeg_video_source.cpp
  * @brief FFmpeg video backend: a worker thread decodes, pollFrame() takes the newest due frame. Defines
  *        createVideoSource() for builds configured with VNEIO_VIDEO_BACKEND=ffmpeg.
+ *
+ * Every FFmpeg I/O call made for an open source can be interrupted: close() raises an abort flag that FFmpeg's
+ * interrupt callback reports, so a camera that stops delivering frames or a stalled network stream cannot keep
+ * close() waiting on the decode thread.
+ *
+ * FFmpeg's own messages go to vnelogging (category vne.io.video.ffmpeg) instead of stderr: errors as errors,
+ * warnings as warnings, information as debug. Installing the callback is process-wide, as FFmpeg has one log
+ * callback; it happens once, when the first source is created.
  */
 
 #include "vertexnova/io/video/video_source.h"
@@ -24,6 +32,8 @@
 #include <chrono>
 #include <cmath>
 #include <condition_variable>
+#include <cstdarg>
+#include <cstddef>
 #include <cstdint>
 #include <cstring>
 #include <exception>
@@ -40,6 +50,7 @@ extern "C" {
 #include <libavutil/avutil.h>
 #include <libavutil/error.h>
 #include <libavutil/imgutils.h>
+#include <libavutil/log.h>
 #include <libswscale/swscale.h>
 }
 
@@ -47,13 +58,85 @@ CREATE_VNE_LOGGER_CATEGORY("vne.io.video.ffmpeg")
 
 namespace {
 
+using vne::io::video::CameraInfo;
 using vne::io::video::IVideoSource;
 using vne::io::video::kMaxVideoFrameSide;
 using vne::io::video::VideoFrame;
+using vne::io::video::detail::AvOptionList;
 
 /** How long the worker sleeps while paused, and between retries when no frame was ready. */
 constexpr std::chrono::milliseconds kPausedWait{10};
 constexpr std::chrono::milliseconds kRetryDelay{5};
+
+/** Longest FFmpeg log line passed on; FFmpeg truncates longer ones. */
+constexpr std::size_t kMaxFfmpegLogLine = 1024;
+
+/**
+ * Set while this thread tries camera capture modes one after another: a mode the device rejects is expected, so
+ * FFmpeg's errors and warnings about it are logged as debug, and openCameraIn() reports the outcome itself.
+ */
+thread_local bool g_is_probing_camera_modes = false;
+
+/** Marks the current thread as probing camera modes for its lifetime. */
+class CameraModeProbe {
+   public:
+    CameraModeProbe() noexcept { g_is_probing_camera_modes = true; }
+    ~CameraModeProbe() { g_is_probing_camera_modes = false; }
+    CameraModeProbe(const CameraModeProbe&) = delete;
+    CameraModeProbe& operator=(const CameraModeProbe&) = delete;
+    CameraModeProbe(CameraModeProbe&&) = delete;
+    CameraModeProbe& operator=(CameraModeProbe&&) = delete;
+};
+
+/**
+ * FFmpeg's log callback: formats the message with FFmpeg's own "[component @ address]" prefix and hands it to
+ * vnelogging at the matching level. Verbose and debug output is dropped before it is formatted.
+ */
+void ffmpegLogCallback(void* av_class_ptr, const int level, const char* format, va_list args) {
+    if (level > AV_LOG_INFO || format == nullptr) {
+        return;
+    }
+    thread_local int s_print_prefix = 1;  // FFmpeg tracks whether the next chunk starts a new line
+    char line[kMaxFfmpegLogLine];
+    va_list args_copy;
+    va_copy(args_copy, args);
+    const int written = av_log_format_line2(av_class_ptr,
+                                            level,
+                                            format,
+                                            args_copy,
+                                            line,
+                                            static_cast<int>(sizeof(line)),
+                                            &s_print_prefix);
+    va_end(args_copy);
+    if (written <= 0) {
+        return;
+    }
+    std::string message(line);
+    while (!message.empty() && (message.back() == '\n' || message.back() == '\r')) {
+        message.pop_back();
+    }
+    if (message.empty()) {
+        return;
+    }
+    // libswscale warns when it has no CPU-specific code for a conversion (yuv420p to RGBA on many ARM builds) and
+    // then uses its portable code: same pixels, so it is information, not a problem with the video.
+    const bool is_performance_note = message.find("No accelerated colorspace conversion") != std::string::npos;
+    if (is_performance_note) {
+        VNE_LOG_DEBUG << "FFmpeg: " << message;
+    } else if (level <= AV_LOG_ERROR && !g_is_probing_camera_modes) {
+        VNE_LOG_ERROR << "FFmpeg: " << message;
+    } else if (level <= AV_LOG_WARNING && !g_is_probing_camera_modes) {
+        VNE_LOG_WARN << "FFmpeg: " << message;
+    } else {
+        VNE_LOG_DEBUG << "FFmpeg: " << message;
+    }
+}
+
+/** Routes FFmpeg's log into vnelogging; once per process. */
+void installFfmpegLogCallback() {
+    static std::once_flag s_once;
+    std::call_once(s_once, []() { av_log_set_callback(&ffmpegLogCallback); });
+}
 
 [[nodiscard]] std::string avErrorString(const int err) {
     char buf[AV_ERROR_MAX_STRING_SIZE];
@@ -63,14 +146,37 @@ constexpr std::chrono::milliseconds kRetryDelay{5};
     return "unknown FFmpeg error";
 }
 
+/**
+ * Camera opens trade probing for start-up time: frames are not buffered ahead, and stream analysis stops after
+ * half a second instead of the five seconds FFmpeg allows a file.
+ */
+[[nodiscard]] const AvOptionList& liveCameraOptions() {
+    static const AvOptionList kOptions = {{"fflags", "nobuffer"},
+                                          {"analyzeduration", "500000"},
+                                          {"probesize", "2000000"}};
+    return kOptions;
+}
+
+/** "key=value key=value", for logging which capture mode opened. */
+[[nodiscard]] std::string describeOptions(const AvOptionList& options) {
+    if (options.empty()) {
+        return "device default";
+    }
+    std::string text;
+    for (const auto& [key, value] : options) {
+        text += (text.empty() ? "" : " ") + key + "=" + value;
+    }
+    return text;
+}
+
 [[nodiscard]] bool frameSizeAcceptable(const int width, const int height) noexcept {
     return width > 0 && height > 0 && static_cast<std::uint32_t>(width) <= kMaxVideoFrameSide
            && static_cast<std::uint32_t>(height) <= kMaxVideoFrameSide;
 }
 
 /**
- * @brief Decodes local video files and captures the default camera with FFmpeg.
- * @note The camera needs libavdevice; without it openCamera() fails with a warning.
+ * @brief Decodes local video files and captures cameras with FFmpeg (V4L2 on Linux, DirectShow on Windows).
+ * @note Cameras need libavdevice; without it listCameras() is empty and openCamera() fails with a warning.
  */
 class FfmpegVideoSource final : public IVideoSource {
    public:
@@ -78,11 +184,14 @@ class FfmpegVideoSource final : public IVideoSource {
     ~FfmpegVideoSource() override;
     FfmpegVideoSource(const FfmpegVideoSource&) = delete;
     FfmpegVideoSource& operator=(const FfmpegVideoSource&) = delete;
-    FfmpegVideoSource(FfmpegVideoSource&&) noexcept;
-    FfmpegVideoSource& operator=(FfmpegVideoSource&&) noexcept;
+    // Not movable: the decode thread and capture callbacks hold pointers into the source.
+    FfmpegVideoSource(FfmpegVideoSource&&) = delete;
+    FfmpegVideoSource& operator=(FfmpegVideoSource&&) = delete;
 
     [[nodiscard]] bool openFile(const std::string& path) override;
     [[nodiscard]] bool openCamera() override;
+    [[nodiscard]] bool openCameraDevice(const std::string& camera_id) override;
+    [[nodiscard]] std::vector<CameraInfo> listCameras() override;
     void close() override;
     void play() override;
     void pause() override;
@@ -91,6 +200,12 @@ class FfmpegVideoSource final : public IVideoSource {
     [[nodiscard]] bool isPlaying() const noexcept override;
 
    private:
+    /** Opens @p camera_id in the first capture mode it accepts; the source must be closed. */
+    [[nodiscard]] bool openCameraIn(const vne::io::video::detail::CameraInput& input,
+                                    const AVInputFormat* input_format,
+                                    const std::string& camera_id);
+    void startCapture();
+
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };
@@ -140,6 +255,8 @@ struct FfmpegVideoSource::Impl {
 
     std::thread worker;
     std::atomic<bool> worker_running{false};
+    // Raised while the worker is being stopped; FFmpeg polls it through interruptCallback and abandons blocking I/O.
+    std::atomic<bool> abort_requested{false};
     std::mutex worker_mutex;
     std::condition_variable worker_cv;
 
@@ -187,12 +304,19 @@ struct FfmpegVideoSource::Impl {
         is_file_clock_active = true;
     }
 
+    /** FFmpeg's AVIOInterruptCB: non-zero makes the blocking call it guards return AVERROR_EXIT. */
+    static int interruptCallback(void* opaque) {
+        return static_cast<const Impl*>(opaque)->abort_requested.load() ? 1 : 0;
+    }
+
     void stopWorker() {
+        abort_requested.store(true);  // unblocks a worker stuck in av_read_frame
         worker_running.store(false);
         worker_cv.notify_all();
         if (worker.joinable()) {
             worker.join();
         }
+        abort_requested.store(false);
     }
 
     void startWorker() {
@@ -290,22 +414,38 @@ struct FfmpegVideoSource::Impl {
         return true;
     }
 
-    [[nodiscard]] bool openInput(const char* url, const AVInputFormat* input_format) {
+    /**
+     * Opens @p url with @p input_format (nullptr for a file) and the given dictionary options, then sets up the
+     * decoder. A failure to open is logged at @p open_failure_is_error level, since trying camera modes in turn
+     * expects some to fail.
+     */
+    [[nodiscard]] bool openInput(const std::string& url,
+                                 const AVInputFormat* input_format,
+                                 const AvOptionList& option_list,
+                                 const bool open_failure_is_error) {
         freeContexts();
 
-        AVDictionary* options = nullptr;
-        // Prefer a modest capture size for webcams when the device allows it.
-        if (input_format != nullptr) {
-            av_dict_set(&options, "framerate", "30", 0);
-            av_dict_set(&options, "video_size", "640x480", 0);
+        AVFormatContext* fmt = avformat_alloc_context();
+        if (fmt == nullptr) {
+            VNE_LOG_ERROR << "FfmpegVideoSource: avformat_alloc_context failed";
+            return false;
         }
+        fmt->interrupt_callback.callback = &Impl::interruptCallback;
+        fmt->interrupt_callback.opaque = this;
 
-        AVFormatContext* fmt = nullptr;
-        const int open_rc = avformat_open_input(&fmt, url, input_format, &options);
+        AVDictionary* options = nullptr;
+        for (const auto& [key, value] : option_list) {
+            av_dict_set(&options, key.c_str(), value.c_str(), 0);
+        }
+        const int open_rc = avformat_open_input(&fmt, url.c_str(), input_format, &options);  // frees fmt on failure
         av_dict_free(&options);
         if (open_rc < 0) {
-            VNE_LOG_ERROR << "FfmpegVideoSource: avformat_open_input failed for '" << url
-                          << "': " << avErrorString(open_rc);
+            if (open_failure_is_error) {
+                VNE_LOG_ERROR << "FfmpegVideoSource: cannot open '" << url << "': " << avErrorString(open_rc);
+            } else {
+                VNE_LOG_DEBUG << "FfmpegVideoSource: cannot open '" << url << "' (" << describeOptions(option_list)
+                              << "): " << avErrorString(open_rc);
+            }
             return false;
         }
         format_ctx = fmt;
@@ -351,7 +491,10 @@ struct FfmpegVideoSource::Impl {
             freeContexts();
             return false;
         }
-        if (!configureScaler(codec_ctx->width, codec_ctx->height, codec_ctx->pix_fmt)) {
+        // Some inputs (an MJPEG camera, for one) only know their pixel format once a frame is decoded; the scaler
+        // is then built for the first frame by convertCurrentFrameToRgba().
+        if (codec_ctx->pix_fmt != AV_PIX_FMT_NONE && codec_ctx->width > 0 && codec_ctx->height > 0
+            && !configureScaler(codec_ctx->width, codec_ctx->height, codec_ctx->pix_fmt)) {
             freeContexts();
             return false;
         }
@@ -543,6 +686,7 @@ struct FfmpegVideoSource::Impl {
 
 FfmpegVideoSource::FfmpegVideoSource()
     : impl_(std::make_unique<Impl>()) {
+    installFfmpegLogCallback();
     vne::io::video::detail::registerCameraDevices();
 }
 
@@ -550,16 +694,13 @@ FfmpegVideoSource::~FfmpegVideoSource() {
     close();
 }
 
-FfmpegVideoSource::FfmpegVideoSource(FfmpegVideoSource&&) noexcept = default;
-FfmpegVideoSource& FfmpegVideoSource::operator=(FfmpegVideoSource&&) noexcept = default;
-
 bool FfmpegVideoSource::openFile(const std::string& path) {
     close();
     if (path.empty()) {
         VNE_LOG_WARN << "FfmpegVideoSource::openFile: empty path";
         return false;
     }
-    if (!impl_->openInput(path.c_str(), nullptr)) {
+    if (!impl_->openInput(path, nullptr, {}, true)) {
         return false;
     }
     impl_->mode.store(Impl::Mode::eFile);
@@ -574,41 +715,88 @@ bool FfmpegVideoSource::openFile(const std::string& path) {
 
 bool FfmpegVideoSource::openCamera() {
     close();
-
-    const vne::io::video::detail::CameraSpec spec = vne::io::video::detail::defaultCameraSpec();
-    if (spec.input_format.empty()) {
+    const vne::io::video::detail::CameraInput input = vne::io::video::detail::cameraInput();
+    if (input.input_format.empty()) {
         VNE_LOG_WARN << "FfmpegVideoSource::openCamera: no camera support in this build or platform";
         return false;
     }
-    const AVInputFormat* input_format = av_find_input_format(spec.input_format.c_str());
+    const AVInputFormat* input_format = av_find_input_format(input.input_format.c_str());
     if (input_format == nullptr) {
-        VNE_LOG_WARN << "FfmpegVideoSource::openCamera: input format '" << spec.input_format << "' not found";
+        VNE_LOG_WARN << "FfmpegVideoSource::openCamera: FFmpeg has no '" << input.input_format << "' input";
         return false;
     }
-    if (spec.urls.empty()) {
-        VNE_LOG_WARN << "FfmpegVideoSource::openCamera: no camera device candidates";
+    const std::vector<CameraInfo> cameras = vne::io::video::detail::listCameraDevices();
+    if (cameras.empty()) {
+        VNE_LOG_WARN << "FfmpegVideoSource::openCamera: no camera found";
         return false;
     }
-
-    bool is_opened = false;
-    for (const std::string& url : spec.urls) {
-        if (impl_->openInput(url.c_str(), input_format)) {
-            is_opened = true;
-            VNE_LOG_DEBUG << "FfmpegVideoSource: opened camera device '" << url << "'";
-            break;
+    for (const CameraInfo& camera : cameras) {
+        if (openCameraIn(input, input_format, camera.id)) {
+            return true;
         }
     }
-    if (!is_opened) {
-        VNE_LOG_WARN << "FfmpegVideoSource::openCamera: failed to open a camera (format=" << spec.input_format << ")";
+    VNE_LOG_WARN << "FfmpegVideoSource::openCamera: none of the " << cameras.size() << " camera(s) opened";
+    return false;
+}
+
+bool FfmpegVideoSource::openCameraDevice(const std::string& camera_id) {
+    close();
+    if (camera_id.empty()) {
+        VNE_LOG_WARN << "FfmpegVideoSource::openCameraDevice: empty camera id";
         return false;
     }
+    const vne::io::video::detail::CameraInput input = vne::io::video::detail::cameraInput();
+    if (input.input_format.empty()) {
+        VNE_LOG_WARN << "FfmpegVideoSource::openCameraDevice: no camera support in this build or platform";
+        return false;
+    }
+    const AVInputFormat* input_format = av_find_input_format(input.input_format.c_str());
+    if (input_format == nullptr) {
+        VNE_LOG_WARN << "FfmpegVideoSource::openCameraDevice: FFmpeg has no '" << input.input_format << "' input";
+        return false;
+    }
+    if (!openCameraIn(input, input_format, camera_id)) {
+        VNE_LOG_WARN << "FfmpegVideoSource::openCameraDevice: cannot open camera '" << camera_id << "'";
+        return false;
+    }
+    return true;
+}
 
+std::vector<CameraInfo> FfmpegVideoSource::listCameras() {
+    return vne::io::video::detail::listCameraDevices();
+}
+
+bool FfmpegVideoSource::openCameraIn(const vne::io::video::detail::CameraInput& input,
+                                     const AVInputFormat* input_format,
+                                     const std::string& camera_id) {
+    const std::string url = vne::io::video::detail::cameraUrl(camera_id);
+    const std::vector<AvOptionList> default_mode_only = {{}};
+    const std::vector<AvOptionList>& modes = input.modes.empty() ? default_mode_only : input.modes;
+    for (const AvOptionList& mode : modes) {
+        AvOptionList options = liveCameraOptions();
+        options.insert(options.end(), input.live_options.begin(), input.live_options.end());
+        options.insert(options.end(), mode.begin(), mode.end());
+        bool is_opened = false;
+        {
+            const CameraModeProbe probe;
+            is_opened = impl_->openInput(url, input_format, options, false);
+        }
+        if (is_opened) {
+            VNE_LOG_INFO << "FfmpegVideoSource: opened camera '" << url << "' (" << describeOptions(mode) << ", "
+                         << impl_->codec_ctx->width << "x" << impl_->codec_ctx->height << ")";
+            startCapture();
+            return true;
+        }
+    }
+    return false;
+}
+
+void FfmpegVideoSource::startCapture() {
     impl_->mode.store(Impl::Mode::eCamera);
     impl_->camera_start = std::chrono::steady_clock::now();
     impl_->clearFrame();
     impl_->is_playing.store(true);
     impl_->startWorker();
-    return true;
 }
 
 void FfmpegVideoSource::close() {

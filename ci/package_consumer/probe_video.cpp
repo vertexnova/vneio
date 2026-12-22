@@ -17,12 +17,17 @@
 
 #include "vertexnova/io/video/video_source.h"
 
+#include <cstddef>
+#include <string>
+
 bool probeVideo(const std::string& testdata, std::string& report) {
     const auto source = vne::io::video::createVideoSource();
     const bool opened = source->openFile(testdata + "/videos/tiny_64x64_1s.mp4");
     source->close();
+    const std::size_t camera_count = source->listCameras().size();  // links the camera API; CI has no camera
     report = std::string("video: backend ") + vne::io::video::videoBackendName()
-             + (opened ? ", opened the clip" : ", could not open the clip");
+             + (opened ? ", opened the clip" : ", could not open the clip") + ", " + std::to_string(camera_count)
+             + " camera(s)";
     // The null backend cannot open anything and that is correct for it.
     return opened || std::string(vne::io::video::videoBackendName()) == "null";
 }
