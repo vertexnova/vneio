@@ -142,7 +142,13 @@ OBJ export is included. Call `exportObj(path, mesh, options)` -> `Status` (`mesh
 
 #### `Image`
 
-Self-contained 2D image class. Loads on construction (`Image img("texture.png")`) or via `loadFromFile`. Provides `getData()`, `getWidth()`, `getHeight()`, `getChannels()`, `resize(w, h)`, `flipVertically()`, `convertChannels(n)` (gray / gray+alpha / RGB / RGBA), `saveToFile(path)`, and `isEmpty()`. `loadFromFile(path, flip, desired_channels)` can convert while decoding. An `Image` moves instead of copying and is not thread-safe for mutation (loading into separate objects from several threads is fine).
+A 2D 8-bit image: `getData()`, `getWidth()`, `getHeight()`, `getChannels()`, `isEmpty()`, and in-place `resize(w, h)`, `flipVertically()` and `convertChannels(n)` (gray / gray+alpha / RGB / RGBA). Files are read and written by free functions in `image/image.h`:
+
+- `loadImage(path, ImageLoadOptions)` -> `Result<Image>`. `ImageLoadOptions{flip_vertically = false, desired_channels = 0}` (0 keeps the file's channel count). Failures come back in `status`: `eFileNotFound`, `eParseError`, `eInvalidArgument`, `eOutOfMemory`.
+- `loadImageRgba8(path, flip_vertically = false)` -> `Result<Image>`: four 8-bit channels, top row first, ready for a GPU upload.
+- `saveImage(path, image, ImageFormat)` -> `Status` (`ePng`, `eJpg`, `eBmp`, `eTga`; `imageFormatFromName("png")` maps a name). An empty image or a value outside the enum is `eInvalidArgument`; a write error is `eFileWriteFailed`.
+
+Loading into separate images from several threads is safe; one `Image` must not be changed from two threads at once.
 
 #### `StbImageLoader`
 
@@ -266,11 +272,15 @@ io.registerMeshLoader(std::make_unique<vne::io::mesh::AssimpLoader>(opts));
 ```cpp
 #include <vertexnova/io/image/image.h>
 
-vne::io::image::Image img("texture.png");
-if (!img.isEmpty()) {
-    int w = img.getWidth(), h = img.getHeight();
-    const uint8_t* data = img.getData(); // ready for GPU upload
+const auto loaded = vne::io::image::loadImageRgba8("texture.png");
+if (!loaded.ok()) {
+    fprintf(stderr, "%s\n", loaded.status.toString().c_str());
+    return;
 }
+const vne::io::image::Image& img = loaded.value;
+const uint8_t* data = img.getData();  // width * height * 4 bytes, top row first
+
+const vne::io::Status saved = vne::io::image::saveImage("copy.png", img, vne::io::image::ImageFormat::ePng);
 ```
 
 ### Volume

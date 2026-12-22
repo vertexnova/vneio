@@ -176,8 +176,15 @@ struct SliceGroup {
     bool is_uniform_size = true;
 };
 
-/** Splits "dir/prefix123" into subdir "dir/", prefix "prefix" and index 123 (digits must run to the end). */
+/**
+ * Splits "dir/prefix123" into subdir "dir/", prefix "prefix" and index 123 (digits must run to the end).
+ *
+ * With a non-empty @p wanted_prefix the member must start with exactly that prefix and the index is whatever digits
+ * follow it, so a prefix that itself ends in a digit ("s0" for "s01", "s02") still matches. Without one, the prefix
+ * ends at the first digit.
+ */
 [[nodiscard]] bool parseSliceMember(const std::string& name,
+                                    const std::string& wanted_prefix,
                                     std::string& out_prefix,
                                     std::string& out_subdir,
                                     int& out_index) {
@@ -186,9 +193,17 @@ struct SliceGroup {
     }
     const std::size_t slash = name.find_last_of('/');
     const std::string tail = (slash == std::string::npos) ? name : name.substr(slash + 1U);
-    const std::size_t digit_start = tail.find_first_of("0123456789");
-    if (digit_start == std::string::npos || (slash == std::string::npos && digit_start == 0)) {
-        return false;
+    std::size_t digit_start = std::string::npos;
+    if (!wanted_prefix.empty()) {
+        if (tail.size() <= wanted_prefix.size() || tail.compare(0, wanted_prefix.size(), wanted_prefix) != 0) {
+            return false;
+        }
+        digit_start = wanted_prefix.size();
+    } else {
+        digit_start = tail.find_first_of("0123456789");
+        if (digit_start == std::string::npos || (slash == std::string::npos && digit_start == 0)) {
+            return false;
+        }
     }
     int value = 0;
     const char* first = tail.data() + digit_start;
@@ -244,7 +259,7 @@ struct SliceGroup {
         std::string prefix;
         std::string subdir;
         int index_num = 0;
-        if (!parseSliceMember(name, prefix, subdir, index_num)) {
+        if (!parseSliceMember(name, inout_layout.member_prefix, prefix, subdir, index_num)) {
             continue;
         }
         SliceGroup& group = groups[subdir + "|" + prefix];
