@@ -21,22 +21,22 @@
 
 ## About
 
-**vneio** is a C++20 asset I/O library extracted from VertexNova core. It does **not** provide rendering, windowing, or GPU state - your application loads files and receives plain C++ structs (`Mesh`, `Image`, `Volume`, `DicomSeries`) ready for upload or further processing.
+**vneio** is a C++20 library for CPU-side asset I/O. It decodes meshes, images, 3D volumes, font atlases and video frames into plain C++ types (`Mesh`, `Image`, `Volume`, `FontAtlas`, `VideoFrame`) whose buffers can be uploaded to a GPU or processed directly. Each component builds and links separately, and every operation reports errors through a typed `Status`.
 
-It is independent of **vnescene**, **vnemath**, and **vneevents**. **vnelogging** and **vnecommon** are required; they follow the same `deps/internal` layout as other VertexNova repos.
+vneio depends only on **vnelogging** and **vnecommon**, which use the same `deps/internal` layout as other VertexNova repositories.
 
 ## Features
 
-- **Mesh** - `loadMesh()` wraps the [Assimp](https://github.com/assimp/assimp) import library. The **default vendored Assimp** build disables all importers by default and enables **OBJ, STL, and PLY** only (see root `CMakeLists.txt` Assimp flags). FBX, glTF 2.0, Collada, and other formats require enabling additional Assimp importers or linking another Assimp build. `MeshLoadOptions` (`assimp_loader.h`) controls triangulation, normals/tangents, UV flip, winding, barycentrics, and normalization. `AssimpLoader` adapts it for `AssetIO`. `exportObj()` writes OBJ + MTL.
-- **Image** - `loadImage()`, `loadImageRgba8()` and `saveImage()` wrap [stb_image](https://github.com/nothings/stb); PNG, JPG, BMP, TGA, HDR. `Image` provides resize, flip, channel conversion and raw pixel access for GPU upload; `StbImageLoader` adapts loading for `AssetIO`.
-- **Volume** - `loadVolume()` reads NRRD (through [Teem NrrdIO](https://teem.sourceforge.net/nrrd/lib.html)), MetaImage, `.tar`/`.tar.gz` slice stacks and `.bin-gz` dense grids with full spatial metadata (dims, spacing, origin, direction matrix, pixel type); `loadNrrd()`, `loadMhd()`, `loadTarSliceVolume()` and `loadGzipFlatVolume()` read one format each. `exportNrrd()` and `exportMhd()` write volumes; `VolumeFileLoader` adapts loading for `AssetIO`.
-- **Font** - `vne::io::font` (`VNEIO_BUILD_FONT`, on by default): `loadMsdfAtlas` reads the JSON + PNG pair written by [msdf-atlas-gen](https://github.com/Chlumsky/msdf-atlas-gen) (glyph metrics, kerning, bottom- or top-origin atlases, all validated), and `generateSdfAtlas()` rasterizes a TTF/OTF into a signed-distance-field atlas with stb_truetype. **Trusted fonts only** for the generator: stb_truetype does no range checking of the font's internal offsets.
-- **Video** - `vne::io::video` (`VNEIO_BUILD_VIDEO`: **on** in local dev builds, **off** for consumers and CI): `IVideoSource` decodes a file or captures a camera into RGBA frames, and lists the cameras for a picker (`listCameras()`, `openCameraDevice(id)`). One backend per build, chosen by CMake: AVFoundation (Apple), the HTML video element (Emscripten), or FFmpeg on Linux (V4L2 cameras) and Windows (DirectShow cameras; `FFMPEG_ROOT`, DLLs staged automatically). FFmpeg is LGPL: link it dynamically.
-- **Helpers** - `Image::convertChannels`, `volume_utils.h` (value range, windowing to 8 bits, `.tar`/`.tar.gz` lookup, Stanford CThead / MRbrain / BrainWeb layouts) and `mesh_utils.h` (crease-angle normal smoothing, split by material, bounds), so applications do not each re-implement them.
-- **Hostile input** - Volume headers and archives are checked before anything is allocated (overflow-safe size products, a 4 GiB cap, sidecar files must stay beside the header, decompression is bounded).
-- **Unified registry** - `AssetIO` registers any combination of loaders and routes `LoadRequest` by asset type and file extension.
-- **Stable error model** - Loaders return `Result<T>` (value plus `Status`: stable `ErrorCode`, message, path, subsystem) and writers return `Status`. Loaders keep no state, so they are thread-safe. No exception leaves a loader; allocation failures become `eOutOfMemory`.
-- **Cross-platform** - Linux, macOS, Windows; mobile and Web follow vnescene / vnemath toolchains where those targets are enabled.
+- **Mesh** - `loadMesh()` imports OBJ, STL and PLY (and USD with `VNEIO_BUILD_USD`) through [Assimp](https://github.com/assimp/assimp) into an indexed `Mesh` with submeshes, materials and bounds. `MeshLoadOptions` controls triangulation, normal and tangent generation, UV flip, winding, barycentrics and unit-sphere normalization. `exportObj()` writes OBJ + MTL. Other Assimp importers can be enabled at build time.
+- **Image** - `loadImage()`, `loadImageRgba8()` and `saveImage()` read and write PNG, JPG, BMP, TGA and HDR through [stb_image](https://github.com/nothings/stb). `Image` provides resize, vertical flip, channel conversion and direct pixel access.
+- **Volume** - `loadVolume()` reads NRRD (through [Teem NrrdIO](https://teem.sourceforge.net/nrrd/lib.html)), MetaImage, `.tar`/`.tar.gz` slice stacks and `.bin-gz` dense grids, selecting the reader from the path. The result carries full spatial metadata: dims, spacing, origin, direction matrix, anatomical space and pixel type. `loadNrrd()`, `loadMhd()`, `loadTarSliceVolume()` and `loadGzipFlatVolume()` read a single format each, and `exportNrrd()` / `exportMhd()` write attached, detached or inline data.
+- **Font** - `loadMsdfAtlas()` loads [msdf-atlas-gen](https://github.com/Chlumsky/msdf-atlas-gen) JSON + PNG output with glyph metrics and kerning. `generateSdfAtlas()` bakes a TTF/OTF into a signed-distance-field atlas at run time with stb_truetype; use it with trusted fonts.
+- **Video** - `IVideoSource` decodes files and captures cameras into RGBA8 frames through a non-blocking `pollFrame()`, with camera enumeration (`listCameras()`, `openCameraDevice(id)`). CMake selects one backend per platform: FFmpeg on Linux (V4L2) and Windows (DirectShow), AVFoundation on Apple platforms, the HTML video element on Emscripten. Enabled with `VNEIO_BUILD_VIDEO` (default ON in dev builds); FFmpeg is linked dynamically (LGPL).
+- **Processing helpers** - `Image::convertChannels`; `volume_utils.h` for value ranges, 8-bit windowing, archive lookup and dataset layout presets (Stanford CThead / MRbrain, BrainWeb); `mesh_utils.h` for crease-angle normal smoothing, per-material extraction and bounds.
+- **Validated input** - Volume headers and archives are validated before allocation: overflow-safe size arithmetic, a 4 GiB cap, same-folder sidecar files and bounded decompression.
+- **Optional registry** - `AssetIO` routes a `LoadRequest` to registered `StbImageLoader`, `AssimpLoader` and `VolumeFileLoader` adapters by asset type and extension.
+- **Error model** - Loaders return `Result<T>` (value plus `Status`: stable `ErrorCode`, message, path, subsystem); writers return `Status`. Loaders are stateless and thread-safe, and no exception crosses the API.
+- **Platforms** - Linux, macOS, Windows, iOS / visionOS, Android and WebAssembly.
 
 System, class, component, and runtime pipeline diagrams live in [Architecture & usage](docs/vertexnova/io/vneio.md) (sources under [`docs/vertexnova/io/diagrams/`](docs/vertexnova/io/diagrams/)).
 
@@ -57,9 +57,8 @@ target_link_libraries(your_target PRIVATE vne::io)
 # Or selectively: vne::io::mesh, vne::io::image, vne::io::font, vne::io::video, vne::io::AssetIO
 ```
 
-Adding vneio twice in one build (for example through two libraries that both depend on it) is safe: the second
-`add_subdirectory` reuses the first. If your project already provides `vne::logging`, vneio uses it instead of
-adding its own.
+Multiple `add_subdirectory` calls for vneio in one build (for example through two dependent libraries) resolve to a
+single instance. An existing `vne::logging` target in the parent project is reused.
 
 ### Option 2: FetchContent
 
@@ -164,7 +163,7 @@ Default is **`static`** (`VNEIO_LIB_TYPE=static`). Use **`shared`** for separate
 
 ## Using vneio from vnerhi, vnegfx and other VertexNova libraries
 
-vneio keeps what those projects set and reference: the `VNEIO_*` cache options (`VNEIO_CI`, `VNEIO_DEV`, `VNEIO_LIB_TYPE`, `VNEIO_BUILD_TESTS`, `VNEIO_BUILD_EXAMPLES`, `VNEIO_BUILD_MESH`, `VNEIO_BUILD_IMAGE`, `VNEIO_BUILD_USD`, `VNEIO_DEPS_INTERNAL_DIR`), the aliases `vne::io`, `vne::io::mesh`, `vne::io::image`, and the targets `vneio_mesh`, `vneio_image`, `stb_image`, `NrrdIO`, `assimp`, `zlibstatic`. A library switches to a newer vneio by moving its `deps/internal/vneio` submodule pointer; no code change is needed. To try a local checkout first, replace that submodule directory with a symlink to your vneio clone and undo it with `git submodule update --force`.
+vneio keeps what those projects set and reference: the `VNEIO_*` cache options (`VNEIO_CI`, `VNEIO_DEV`, `VNEIO_LIB_TYPE`, `VNEIO_BUILD_TESTS`, `VNEIO_BUILD_EXAMPLES`, `VNEIO_BUILD_MESH`, `VNEIO_BUILD_IMAGE`, `VNEIO_BUILD_USD`, `VNEIO_DEPS_INTERNAL_DIR`), the aliases `vne::io`, `vne::io::mesh`, `vne::io::image`, and the targets `vneio_mesh`, `vneio_image`, `stb_image`, `NrrdIO`, `assimp`, `zlibstatic`. Moving from 1.8 to 1.9 needs source changes, though: `vne::image` and `vne::mesh` became `vne::io::image`, `vne::io::volume` and `vne::io::mesh`, the volume headers moved from `image/` to `volume/`, the per-format loader classes (`NrrdLoader`, `MhdLoader`, ...) became free functions (`loadNrrd`, `loadMhd`, `loadVolume`, ...), and the DICOM interfaces were removed. A library then switches to the new vneio by moving its `deps/internal/vneio` submodule pointer. To try a local checkout first, replace that submodule directory with a symlink to your vneio clone and undo it with `git submodule update --force`.
 
 ## Quick Start
 
@@ -311,7 +310,7 @@ cmake --build build
 ctest --test-dir build --output-on-failure      # or ./scripts/build_macos.sh -a test --dev
 ```
 
-The GoogleTest suite (about 220 tests, 230+ with video) covers every loader, the registry and the helpers. Besides
+The GoogleTest suite (about 250 tests, 300 with the FFmpeg video backend) covers every loader, the registry and the helpers. Besides
 example-based tests it has seeded property tests (round trips for every pixel type and export mode, differential tests
 against independently built archives), a mutation fuzzer for volume headers, and hostile-input cases: overflowing
 dimensions, path traversal, decompression bombs, truncated archives and fonts. Missing fixtures are failures, not
