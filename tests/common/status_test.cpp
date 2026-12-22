@@ -29,6 +29,19 @@ using vne::io::ErrorCode;
 using vne::io::Result;
 using vne::io::Status;
 
+namespace {
+
+/** No default constructor and not assignable: success() must still be able to hold it. */
+struct Pinned {
+    explicit Pinned(int v)
+        : id(v) {}
+    Pinned(Pinned&&) = default;
+    Pinned& operator=(Pinned&&) = delete;
+    const int id;
+};
+
+}  // namespace
+
 TEST(StatusTest, DefaultIsOk) {
     const Status s;
     EXPECT_TRUE(s.ok());
@@ -122,19 +135,6 @@ TEST(ResultTest, ConstAccessors) {
     EXPECT_EQ(*r, "abc");
     EXPECT_EQ(r->size(), 3U);
 }
-
-namespace {
-
-/** No default constructor and not assignable: success() must still be able to hold it. */
-struct Pinned {
-    explicit Pinned(int v)
-        : id(v) {}
-    Pinned(Pinned&&) = default;
-    Pinned& operator=(Pinned&&) = delete;
-    const int id;
-};
-
-}  // namespace
 
 TEST(ResultTest, SuccessAcceptsPayloadWithoutDefaultConstructor) {
     static_assert(!std::is_default_constructible_v<Pinned>);

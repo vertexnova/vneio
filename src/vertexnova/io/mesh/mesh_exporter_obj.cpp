@@ -26,6 +26,9 @@
 
 namespace {
 
+using vne::io::mesh::Mesh;
+using vne::io::mesh::ObjExportOptions;
+
 std::string dirname(const std::string& p) {
     std::filesystem::path pp(p);
     return pp.parent_path().string();
@@ -42,14 +45,10 @@ void setError(std::string* out_error, const std::string& msg) {
     }
 }
 
-}  // namespace
-
-namespace vne::io::mesh {
-
-static bool exportObjImpl(const std::string& obj_path,
-                          const Mesh& mesh,
-                          const ObjExportOptions& opts,
-                          std::string* out_error) {
+bool exportObjImpl(const std::string& obj_path,
+                   const Mesh& mesh,
+                   const ObjExportOptions& opts,
+                   std::string* out_error) {
     if (mesh.vertices.empty() || mesh.indices.empty()) {
         setError(out_error, "ExportObj: mesh is empty");
         return false;
@@ -186,6 +185,10 @@ static bool exportObjImpl(const std::string& obj_path,
 
     return true;
 }
+
+}  // namespace
+
+namespace vne::io::mesh {
 
 vne::io::Status exportObj(const std::string& obj_path, const Mesh& mesh, const ObjExportOptions& opts) {
     std::string error;
