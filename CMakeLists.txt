@@ -146,7 +146,15 @@ if(_VNEIO_IS_TOP_LEVEL)
             # (stb, NrrdIO, Assimp) is not reported, and optimised, multi-threaded decoders such as stb_image
             # produced negative gcov counts that make lcov 2.x fail the capture. Atomic updates keep the counts
             # of vneio's own code exact while tests decode on several threads.
-            set(VNEIO_COVERAGE_COMPILE_OPTIONS --coverage -fprofile-update=atomic)
+            # vnecmake's FindCoverage appends coverage flags to the global CMAKE_CXX_FLAGS, which instruments every
+            # dependency too (and its -O0 loses to the build type's -O2/-O3). Take them back out of this directory
+            # scope; vneio's components get their own flags, with -O0 placed after the build type's level.
+            foreach(_vneio_cov_flag IN ITEMS --coverage -O0 -fprofile-arcs -ftest-coverage)
+                string(REPLACE " ${_vneio_cov_flag}" "" CMAKE_CXX_FLAGS " ${CMAKE_CXX_FLAGS}")
+                string(STRIP "${CMAKE_CXX_FLAGS}" CMAKE_CXX_FLAGS)
+            endforeach()
+            string(REPLACE "--coverage" "" CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS}")
+            set(VNEIO_COVERAGE_COMPILE_OPTIONS --coverage -O0 -fprofile-update=atomic)
             add_link_options(--coverage)
         endif()
         set(VNEIO_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
